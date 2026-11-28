@@ -449,7 +449,7 @@ function hcRenderList(){
     imgs.forEach(im => ob.observe(im));
   } else imgs.forEach(load);
   // Fichiers sans miniature (envoyés avant, ou depuis le PC) : on la fabrique en arrière-plan.
-  if(window.HCThumbs) L.filter(f => !f.hasThumb && !f.offline && ['image', 'video', 'pdf', 'audio'].includes(window.HCThumbs.kind(f.name, f.mime))).forEach(hcBackfill);
+  if(window.HCThumbs) L.filter(f => !f.hasThumb && !f.offline && !f.encrypted && window.HCThumbs.canThumb && window.HCThumbs.canThumb(f.name, f.mime)).forEach(hcBackfill);
 }
 
 // ---------- Miniatures (photo, vidéo, PDF, pochette de musique) ----------
@@ -481,10 +481,13 @@ async function hcRunBackfill(){
   if(hcBackBusy) return; hcBackBusy = true;
   while(HC_BACK.length){
     const f = HC_BACK.shift();
+    if(f.encrypted) continue; // jamais de miniature pour un fichier chiffré
+    // Les RAW/PSD se lisent en entier pour trouver leur aperçu : pas en tâche de fond sur données mobiles ou en économie de données.
+    const cx = navigator.connection;
+    if(window.HCThumbs.thumbKind(f.name, f.mime) === 'embedded' && cx && (cx.saveData || cx.type === 'cellular')) continue; // on réessaiera plus tard
     HC_TRIED.add(f.id);
     try { localStorage.setItem('hc_thumb_tried', JSON.stringify([...HC_TRIED].slice(-1000))); } catch(e){}
-    const k = window.HCThumbs.kind(f.name, f.mime);
-    if((k === 'image' && f.size > 40e6) || (k === 'pdf' && f.size > 60e6)) continue; // trop gros à relire
+    if(f.size > window.HCThumbs.maxBytes(f.name, f.mime)) continue; // trop gros à relire
     try {
       const { url } = await hcApi('GET', `/files/${f.id}/download`);
       const data = await window.HCThumbs.make(url, f.name, f.mime);
@@ -501,7 +504,7 @@ function hcShowThumb(id, data){
   im.src = data; th.appendChild(im);
 }
 // Le lecteur de PDF (pdf.js) et la fabrique de miniatures : chargés une fois.
-(function(){ if(window.HCThumbs) return; const sc = document.createElement('script'); sc.src = 'henzo-miniatures.js?v=2'; document.head.appendChild(sc); })();
+(function(){ if(window.HCThumbs) return; const sc = document.createElement('script'); sc.src = 'henzo-miniatures.js?v=3'; document.head.appendChild(sc); })();
 (function(){ if(window.HCOffice) return; const sc = document.createElement('script'); sc.src = 'henzo-office.js?v=2'; document.head.appendChild(sc); })();
 
 window.hcSearch = v => { HC_ST.q = v; hcRenderList(); };
