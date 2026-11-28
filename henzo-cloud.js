@@ -233,6 +233,7 @@ async function hcOpen(){
 // ============================================================
 const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30, cat: hcLs.get('hc_cat') || 'all', cwd: [], colors: {} };
 const HC_IC = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
+const HC_SHIELD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/></svg>';
 const HC_PC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
 const HC_DATE = d => { try { return new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); } catch(e){ return ''; } };
 
@@ -323,6 +324,9 @@ function hcStyle(){
     .hc-dirth svg{width:48px;height:36px}
     .hc-grp{margin:12px 0 2px;font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
     .hc-tag{color:var(--accent-2,var(--accent))}
+    .hc-imp{display:flex;align-items:flex-start;gap:10px;margin:4px 0 8px;font-size:.88rem;cursor:pointer}
+    .hc-imp small{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
+    .hc-a button.imp{color:var(--accent)}
     .hc-th,.hc-in{cursor:pointer}
     #hcViewer{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;background:rgba(0,0,0,.94);color:#fff}
     #hcViewer .hv-bar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:rgba(0,0,0,.5)}
@@ -373,8 +377,11 @@ function hcManager(user, files, usage){
     <div class="hc-row2">
       <label class="btn-primary">${HC_IC('download', 16).replace('<svg', '<svg style="transform:rotate(180deg)"')} Envoyer des fichiers
         <input type="file" multiple hidden onchange="hcPicked(this)"></label>
+      <label class="btn-secondary" style="cursor:pointer;margin:0">Envoyer un dossier
+        <input type="file" webkitdirectory multiple hidden onchange="hcPickedFolder(this)"></label>
       ${pcOn ? `<select id="hcTarget" title="Où ranger les fichiers"><option value="auto">Automatique</option><option value="pc">Sur mon PC</option></select>` : ''}
     </div>
+    <label class="hc-imp"><input type="checkbox" id="hcImportant" class="hc-ck"> <span><b>🛡 Fichier important</b><small>Pour tes RAW, presets et retouches : gardé en ligne sur une place réservée, copié sur ton PC et sur tes Google Drive.</small></span></label>
     <div class="hc-drop">Glisse tes fichiers ou dossiers ici, ou touche « Envoyer des fichiers ».</div>
     <details class="hc-note" id="hcNoteBox" ontoggle="hcNoteToggle(this)">
       <summary><b>Envoyer du texte</b> <span style="color:var(--muted);font-size:.8rem">(à copier-coller)</span></summary>
@@ -548,6 +555,7 @@ function hcRenderList(){
       ${th}
       <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(label)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${badges}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
       <div class="hc-a">
+        <button class="${f.important ? 'imp' : ''}" title="${f.important ? 'Retirer « Important » (et les copies de sauvegarde)' : 'Marquer comme Important : copie sur ton PC et tes Google Drive'}" onclick="hcImportant('${HC_E(f.id)}')" ${f.location === 'pc' || f.encrypted ? 'disabled' : ''}>${HC_SHIELD}</button>
         <button title="Télécharger" onclick="hcDownload('${HC_E(f.id)}')" ${f.offline ? 'disabled' : ''}>${HC_IC('download', 16)}</button>
         ${canMove ? `<button title="Déplacer sur mon PC (libère la place en ligne)" onclick="hcMove('${HC_E(f.id)}')" ${f.moving || f.toPc ? 'disabled' : ''}>${HC_PC}</button>` : ''}
         <button class="del" title="Mettre à la corbeille" onclick="hcDelete('${HC_E(f.id)}')">${HC_IC('trash', 16)}</button>
@@ -705,6 +713,20 @@ window.hcDownload = async function(id, view){
   } catch(e){ alert(e.message); }
 };
 
+window.hcImportant = async function(id){
+  const f = HC_ST.files.find(x => x.id === id); if(!f) return;
+  try {
+    const b = { value: !f.important };
+    if(f.important){
+      if(!await hcAsk(`Retirer la protection « Important » de « ${f.name} » ?\n\nIl pourra de nouveau être déplacé sur ton PC.`)) return;
+      if(((f.drive || []).length || f.pcCopy) && await hcAsk('Supprimer aussi ses copies de sauvegarde (Google Drive et PC) ?\n\nOK = oui, supprimer les copies\nAnnuler = non, les garder')) b.removeDrive = true;
+    }
+    await hcApi('POST', `/files/${id}/important`, b);
+    HC_TOAST(f.important ? 'Protection retirée' : '🛡 Marqué comme important');
+    hcRefresh();
+  } catch(e){ alert(e.message); }
+};
+
 window.hcDelete = async function(id){
   const f = HC_ST.files.find(x => x.id === id); if(!f) return;
   if(!await hcAsk(`Mettre « ${f.name} » à la corbeille ?\nTu pourras le récupérer pendant 30 jours (bouton Corbeille).`)) return;
@@ -838,7 +860,7 @@ let hcUpId = 0;
 
 function hcAddFiles(list, onDone){
   const target = document.getElementById('hcTarget')?.value || 'auto';
-  for(const file of list) HC_ST.ups.unshift({ id: ++hcUpId, file, name: file.name, size: file.size, pct: 0, msg: 'En attente...', state: '', target, onDone });
+  for(const file of list) HC_ST.ups.unshift({ id: ++hcUpId, file, name: file.name, size: file.size, pct: 0, msg: 'En attente...', state: '', target, important: !!document.getElementById('hcImportant')?.checked, onDone });
   hcRenderUps();
   hcQueue();
 }
@@ -888,12 +910,22 @@ window.hcSendNote = function(){
 };
 
 // ---------- Glisser-déposer : fichiers et dossiers, sur la fenêtre « Fichiers » ----------
+// Dossier choisi ou déposé : on garde le chemin dans le nom (« Dossier › sous-dossier › fichier »), comme sur Henzo Cloud.
+const hcWithPath = (f, path) => {
+  const parts = (path || '').split('/').filter(Boolean);
+  if(parts.length < 2) return f;
+  return new File([f], parts.join(' › ').slice(0, 290), { type: f.type, lastModified: f.lastModified });
+};
+window.hcPickedFolder = function(input){
+  const picked = [...input.files].map(f => hcWithPath(f, f.webkitRelativePath)); input.value = '';
+  if(picked.length) hcAddFiles(picked);
+};
 async function hcFilesFromDrop(dt){
   const entries = [...(dt.items || [])].map(i => (i.kind === 'file' && i.webkitGetAsEntry ? i.webkitGetAsEntry() : null));
   if(!entries.length || entries.some(e => !e)) return [...dt.files].filter(f => f.size > 0 || f.type);
   const out = [];
   async function walk(en){
-    if(en.isFile){ try { out.push(await new Promise((ok, ko) => en.file(ok, ko))); } catch(e){} return; }
+    if(en.isFile){ try { out.push(hcWithPath(await new Promise((ok, ko) => en.file(ok, ko)), en.fullPath)); } catch(e){} return; }
     const rd = en.createReader();
     for(;;){
       const batch = await new Promise((ok, ko) => rd.readEntries(ok, ko)).catch(() => []);
@@ -929,7 +961,7 @@ async function hcQueue(){
       await hcUploadOne(u);
     }
   } finally {
-    HC_ST.busy = false;
+    HC_ST.busy = false; HC_ST.batchChoice = null;
     // On garde seulement les 5 derniers envois réussis à l'écran.
     let okSeen = 0; HC_ST.ups = HC_ST.ups.filter(u => u.state !== 'ok' || ++okSeen <= 5);
     hcRenderUps();
@@ -954,7 +986,21 @@ async function hcUploadOne(u){
   const fingerprint = `${file.name}|${file.size}|${file.lastModified}`;
   try {
     set(0, 'Préparation...');
-    const init = await hcApi('POST', '/uploads/init', { name: file.name, size: file.size, type: file.type, fingerprint, target: u.target, device: hcDevice() });
+    const body = { name: file.name, size: file.size, type: file.type, fingerprint, target: u.target, device: hcDevice(), ...(u.important ? { important: true } : {}) };
+    let init = await hcApi('POST', '/uploads/init', body);
+    // Un fichier important du même nom existe déjà : on demande avant de le remplacer.
+    if(init.conflict){
+      let choice = HC_ST.batchChoice;
+      if(!choice){
+        const e = init.existing;
+        choice = await hcAsk(`Un fichier important « ${e.name} » existe déjà (${HC_SIZE(e.size)}, envoyé le ${HC_DATE(e.createdAt)}).\n\nLe remplacer par cette nouvelle version (${HC_SIZE(file.size)}) ?\nL'ancien reste 30 jours dans la corbeille.`) ? 'replace' : 'skip';
+        const waiting = HC_ST.ups.filter(x => x.state === '').length;
+        if(waiting && await hcAsk(`Faire la même chose pour les ${waiting} autres fichiers en attente qui existent déjà ?`)) HC_ST.batchChoice = choice;
+      }
+      if(choice === 'skip'){ u.state = 'ok'; u.file = null; set(100, "Non envoyé : tu as gardé l'ancienne version."); return; }
+      init = await hcApi('POST', '/uploads/init', { ...body, replace: true });
+    }
+    if(init.skipped){ u.state = 'ok'; u.file = null; if(u.onDone) u.onDone(true); set(100, 'Déjà sauvegardé (fichier identique)'); hcRefresh(); return; }
     const { fileId, partSize, totalParts } = init;
     const done = new Set(init.doneParts);
     const sizeOf = n => Math.min(partSize, file.size - (n - 1) * partSize);
