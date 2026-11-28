@@ -1017,6 +1017,7 @@ const AG_ICONS = {
   unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6"/>',
   flame: '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.5 1.5 1.5 2.5 3 2.5-1-3 0-6 0-8z"/>',
@@ -1722,4 +1723,4 @@ function agToggleMontants(force){
   window.addEventListener('pagehide', () => agToggleMontants(false));
 })();
 // Lien avec Henzo Cloud (coffre à fichiers) : voir henzo-cloud.js
-(function(){ const sc = document.createElement('script'); sc.src = 'henzo-cloud.js?v=11'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'henzo-cloud.js?v=12'; document.body.appendChild(sc); })();

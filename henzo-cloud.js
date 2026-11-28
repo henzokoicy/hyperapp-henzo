@@ -231,7 +231,7 @@ async function hcOpen(){
 // Les fichiers vont directement de l'appareil vers le stockage (Cloudflare ou ton PC),
 // par morceaux, avec reprise : la Super App ne fait que demander les "laissez-passer".
 // ============================================================
-const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30 };
+const HC_ST = { open: new Set(), user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30 };
 const HC_IC = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
 const HC_PC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
 const HC_DATE = d => { try { return new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); } catch(e){ return ''; } };
@@ -362,9 +362,11 @@ function hcManager(user, files, usage){
     <div class="hc-row2">
       <label class="btn-primary">${HC_IC('download', 16).replace('<svg', '<svg style="transform:rotate(180deg)"')} Envoyer des fichiers
         <input type="file" multiple hidden onchange="hcPicked(this)"></label>
+      <label class="btn-secondary" style="margin:0;cursor:pointer">Envoyer un dossier
+        <input type="file" webkitdirectory multiple hidden onchange="hcPickedFolder(this)"></label>
       ${pcOn ? `<select id="hcTarget" title="Où ranger les fichiers"><option value="auto">Automatique</option><option value="pc">Sur mon PC</option></select>` : ''}
     </div>
-    <div class="hc-drop">Glisse tes fichiers ou dossiers ici, ou touche « Envoyer des fichiers ».</div>
+    <div class="hc-drop">Glisse tes fichiers ou dossiers ici, ou touche « Envoyer des fichiers » ou « Envoyer un dossier ».</div>
     <details class="hc-note" id="hcNoteBox" ontoggle="hcNoteToggle(this)">
       <summary><b>Envoyer du texte</b> <span style="color:var(--muted);font-size:.8rem">(à copier-coller)</span></summary>
       <div class="ag-hint" style="margin:6px 0 0">Écris ou colle un texte (lien, code, adresse...) : il est rangé comme un fichier .txt, à copier depuis n'importe quel appareil.</div>
@@ -421,7 +423,7 @@ function hcRenderList(){
   [...HC_ST.sel].forEach(id => { if(!ids.has(id)) HC_ST.sel.delete(id); }); // fichiers disparus
   hcRenderSel(L);
   if(!L.length){ box.innerHTML = `<div class="ag-empty">${q ? 'Aucun fichier ne correspond.' : 'Aucun fichier pour l\'instant. Touche « Envoyer des fichiers ».'}</div>`; return; }
-  box.innerHTML = L.map(f => {
+  const rowHtml = (f, label) => {
     const T = window.HCThumbs;
     const k = T ? T.kind(f.name, f.mime) : 'file';
     const ext = (f.name.split('.').pop() || '').slice(0, 4).toUpperCase();
@@ -433,13 +435,37 @@ function hcRenderList(){
     return `<div class="hc-f${on ? ' on' : ''}">
       <input type="checkbox" class="hc-ck" title="Sélectionner" ${on ? 'checked' : ''} onchange="hcToggle('${HC_E(f.id)}', this.checked)">
       <div class="hc-th k-${k}" data-th="${HC_E(f.id)}" onclick="hcView('${HC_E(f.id)}')">${T ? T.icon(k, 20) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${HC_E(f.id)}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>
-      <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(f.name)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
+      <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(label)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
       <div class="hc-a">
         <button title="Télécharger" onclick="hcDownload('${HC_E(f.id)}')" ${f.offline ? 'disabled' : ''}>${HC_IC('download', 16)}</button>
         ${canMove ? `<button title="Déplacer sur mon PC (libère la place en ligne)" onclick="hcMove('${HC_E(f.id)}')" ${f.moving || f.toPc ? 'disabled' : ''}>${HC_PC}</button>` : ''}
         <button class="del" title="Mettre à la corbeille" onclick="hcDelete('${HC_E(f.id)}')">${HC_IC('trash', 16)}</button>
       </div></div>`;
+  };
+  // Fichiers envoyés avec un dossier (« Dossier › sous › fichier ») : rangés sous un seul dossier, comme sur Henzo Cloud.
+  const mkNode = () => ({ dirs: new Map(), files: [], order: [] });
+  const root = mkNode();
+  for(const f of L){
+    const parts = String(f.name).split(HC_SEP);
+    let node = root, path = '';
+    for(const d of parts.slice(0, -1)){
+      path += (path ? HC_SEP : '') + d;
+      if(!node.dirs.has(d)){ node.dirs.set(d, Object.assign(mkNode(), { path })); node.order.push({ dir: d }); }
+      node = node.dirs.get(d);
+    }
+    const it = { f, label: parts[parts.length - 1] }; node.files.push(it); node.order.push({ file: it });
+  }
+  const allIn = n => [...n.files.map(x => x.f), ...[...n.dirs.values()].flatMap(allIn)];
+  const nodeHtml = node => node.order.map(o => {
+    if(o.file) return rowHtml(o.file.f, o.file.label);
+    const sub = node.dirs.get(o.dir), list = allIn(sub), total = list.reduce((t, f) => t + f.size, 0);
+    const open = HC_ST.open.has(sub.path) || !!q;
+    return `<div class="hc-f hc-folder"><div class="hc-th" onclick="hcFolder('${HC_E(encodeURIComponent(sub.path))}')">${HC_IC('folder', 20)}</div>
+      <div class="hc-in" onclick="hcFolder('${HC_E(encodeURIComponent(sub.path))}')"><div class="hc-n">${HC_E(o.dir)}</div><div class="hc-d">${list.length} fichier${list.length > 1 ? 's' : ''} · ${HC_SIZE(total)}</div></div>
+      <div class="hc-a"><button class="del" title="Mettre tout le dossier à la corbeille" onclick="hcDeleteFolder('${HC_E(encodeURIComponent(sub.path))}')">${HC_IC('trash', 16)}</button></div></div>
+      <div class="hc-folder-in" style="${open ? '' : 'display:none;'}margin-left:16px;padding-left:8px;border-left:2px solid var(--border-2)">${nodeHtml(sub)}</div>`;
   }).join('');
+  box.innerHTML = nodeHtml(root);
   L.filter(f => f.moving).forEach(f => hcWatchMove(f.id));
   // Miniatures : demandées par paquets quand elles apparaissent à l'écran.
   const imgs = box.querySelectorAll('img[data-hcid]');
@@ -586,6 +612,24 @@ window.hcDownload = async function(id, view){
   } catch(e){ alert(e.message); }
 };
 
+window.hcFolder = function(enc){
+  const p = decodeURIComponent(enc);
+  if(HC_ST.open.has(p)) HC_ST.open.delete(p); else HC_ST.open.add(p);
+  hcRenderList();
+};
+window.hcDeleteFolder = async function(enc){
+  const p = decodeURIComponent(enc);
+  const list = HC_ST.files.filter(f => f.name === p || f.name.startsWith(p + HC_SEP));
+  if(!list.length) return;
+  if(!await hcAsk(`Mettre le dossier « ${p.split(HC_SEP).pop()} » (${list.length} fichier${list.length > 1 ? 's' : ''}, sous-dossiers compris) à la corbeille ?\nTu pourras le récupérer pendant 30 jours (bouton Corbeille).`)) return;
+  try {
+    for(const f of list) await hcApi('DELETE', `/files/${f.id}`);
+    const ids = new Set(list.map(f => f.id));
+    HC_ST.files = HC_ST.files.filter(f => !ids.has(f.id));
+    hcRenderList(); hcRefresh();
+    HC_TOAST('Dossier mis à la corbeille');
+  } catch(e){ alert(e.message); await hcRefresh(); }
+};
 window.hcDelete = async function(id){
   const f = HC_ST.files.find(x => x.id === id); if(!f) return;
   if(!await hcAsk(`Mettre « ${f.name} » à la corbeille ?\nTu pourras le récupérer pendant 30 jours (bouton Corbeille).`)) return;
@@ -727,6 +771,17 @@ window.hcPicked = function(input){
   const picked = [...input.files]; input.value = '';
   hcAddFiles(picked);
 };
+// Un dossier envoyé garde son chemin dans le nom (« Dossier › sous-dossier › fichier »), comme sur Henzo Cloud.
+const HC_SEP = ' › ';
+const hcWithPath = (f, path) => {
+  const parts = String(path || '').split('/').filter(Boolean);
+  if(parts.length < 2) return f;
+  return new File([f], parts.join(HC_SEP).slice(0, 290), { type: f.type, lastModified: f.lastModified });
+};
+window.hcPickedFolder = function(input){
+  const picked = [...input.files].map(f => hcWithPath(f, f.webkitRelativePath)); input.value = '';
+  if(picked.length) hcAddFiles(picked); else HC_TOAST('Ce dossier est vide');
+};
 
 // ---------- Envoyer du texte (rangé comme un fichier .txt) ----------
 const hcStamp = () => new Date().toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(/[/:]/g, '-').replace(',', '');
@@ -774,7 +829,7 @@ async function hcFilesFromDrop(dt){
   if(!entries.length || entries.some(e => !e)) return [...dt.files].filter(f => f.size > 0 || f.type);
   const out = [];
   async function walk(en){
-    if(en.isFile){ try { out.push(await new Promise((ok, ko) => en.file(ok, ko))); } catch(e){} return; }
+    if(en.isFile){ try { out.push(hcWithPath(await new Promise((ok, ko) => en.file(ok, ko)), en.fullPath)); } catch(e){} return; }
     const rd = en.createReader();
     for(;;){
       const batch = await new Promise((ok, ko) => rd.readEntries(ok, ko)).catch(() => []);
