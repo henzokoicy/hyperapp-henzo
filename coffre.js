@@ -203,7 +203,7 @@ async function loadRecord(){
 function mergeData(a, b){
   const m = new Map();
   [].concat(a.items || [], b.items || []).forEach(i => { const o = m.get(i.id); if(!o || (i.up || 0) > (o.up || 0)) m.set(i.id, i); });
-  return Object.assign({}, a, { items: [...m.values()] });
+  return Object.assign({}, a, { items: [...m.values()], keys: a.keys || b.keys });
 }
 async function mergeRemote(){
   const { data, error } = await sb.from('coffre').select('*').maybeSingle();
@@ -269,7 +269,7 @@ async function unlockWith(vk, rec){
   if(ch) persist().catch(() => {});
   S.gen = Object.assign({}, GEN_DEF, V.data.settings.gen || {});
   S.stage = 'open'; S.view = 'list'; S.filter = 'all'; S.q = ''; S.id = null; S.edit = null; S.show = {}; S.msg = '';
-  startTimers(); render();
+  startTimers(); render(); shareBadge();
 }
 async function unlockMaster(pw){
   if(now() < failUntil) throw new Error('Trop d\'essais. Attends ' + Math.ceil((failUntil - now()) / 1000) + ' s.');
@@ -541,7 +541,7 @@ function top(){
   const sync = S.sync === 'off' ? 'hors ligne' : S.sync === 'err' ? 'erreur de synchro' : S.sync === 'ok' ? 'synchronisé' : '';
   return `<div class="cf-top"><h2>${ICON} Coffre-fort ${open && sync ? `<span class="cf-sync" id="cfSync">· ${sync}</span>` : '<span class="cf-sync" id="cfSync"></span>'}</h2>
   <button class="cf-btn cf-ic" data-a="close" aria-label="Fermer">✕</button></div>
-  ${open ? `<div class="cf-nav">${[['list', 'Éléments'], ['gen', 'Générateur'], ['audit', 'Audit'], ['settings', 'Réglages']].map(n => `<button class="cf-chip ${S.view === n[0] || (n[0] === 'list' && ['detail', 'edit'].includes(S.view)) ? 'on' : ''}" data-a="v:${n[0]}">${n[1]}</button>`).join('')}<button class="cf-chip" data-a="lock">🔒 Verrouiller</button></div>` : ''}`;
+  ${open ? `<div class="cf-nav">${[['list', 'Éléments'], ['gen', 'Générateur'], ['audit', 'Audit'], ['shares', 'Partages' + (V && V.inboxN ? ' (' + V.inboxN + ')' : '')], ['settings', 'Réglages']].map(n => `<button class="cf-chip ${S.view === n[0] || (n[0] === 'list' && ['detail', 'edit'].includes(S.view)) ? 'on' : ''}" data-a="v:${n[0]}">${n[1]}</button>`).join('')}<button class="cf-chip" data-a="lock">🔒 Verrouiller</button></div>` : ''}`;
 }
 function renderBar(){ const s = $('#cfSync'); if(s) s.textContent = S.sync === 'off' ? '· hors ligne' : S.sync === 'err' ? '· erreur de synchro' : S.sync === 'ok' ? '· synchronisé' : ''; }
 function render(){
@@ -587,6 +587,7 @@ function renderBody(){
   if(S.view === 'edit') return viewEdit(b);
   if(S.view === 'gen') return viewGen(b);
   if(S.view === 'audit') return viewAudit(b);
+  if(S.view === 'shares') return viewShares(b);
   if(S.view === 'settings') return viewSettings(b);
 }
 
@@ -635,7 +636,7 @@ function viewDetail(b){
   b.innerHTML = `<div class="cf-row" style="margin:0 0 12px"><button class="cf-btn sm" data-a="v:list">← Retour</button></div>
   <div class="cf-card"><div class="cf-it" style="cursor:default;padding:0">${av(i)}<div class="t"><b style="font-size:17px">${esc(i.name || 'Sans nom')}</b><small>${TYPES[i.type].l} · modifié le ${fmtDate(i.up)}</small></div></div>
   ${strength}${V.pwned[i.id] > 0 ? `<div class="cf-warn">⚠ Ce mot de passe apparaît dans ${V.pwned[i.id].toLocaleString('fr-FR')} fuites connues. Change-le.</div>` : ''}${rows}</div>${hist}
-  <div class="cf-row">${i.del ? `<button class="cf-btn pri" data-a="restore">Restaurer</button><button class="cf-btn dng" data-a="purge">Supprimer définitivement</button>` : `<button class="cf-btn pri" data-a="edit">Modifier</button><button class="cf-btn" data-a="fav">${i.fav ? '★ Retirer des favoris' : '☆ Favori'}</button><button class="cf-btn dng" data-a="trash">Corbeille</button>`}</div>`;
+  <div class="cf-row">${i.del ? `<button class="cf-btn pri" data-a="restore">Restaurer</button><button class="cf-btn dng" data-a="purge">Supprimer définitivement</button>` : `<button class="cf-btn pri" data-a="edit">Modifier</button><button class="cf-btn" data-a="share">Partager</button><button class="cf-btn" data-a="fav">${i.fav ? '★ Retirer des favoris' : '☆ Favori'}</button><button class="cf-btn dng" data-a="trash">Corbeille</button>`}</div>`;
   tick();
 }
 async function tick(){
@@ -728,6 +729,167 @@ function viewSettings(b){
   <div class="cf-card"><h3>Zone sensible</h3><div class="cf-row" style="margin-top:0"><button class="cf-btn dng" data-a="wipe">Supprimer tout le coffre</button></div></div>`;
 }
 
+
+// ============================================================
+// PARTAGE : lien à usage unique + envoi à un autre compte Henzo
+// (voir supabase/coffre-partage.sql et partage.html)
+// ============================================================
+const b64u = u8 => b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while(s.length % 4) s += '='; return unb64(s); };
+const cat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+const EC = { name: 'ECDH', namedCurve: 'P-256' };
+const cleanPub = k => ({ kty: 'EC', crv: 'P-256', x: String(k.x), y: String(k.y), ext: true });
+const SHARE_TTL = [['1 heure', 3600000], ['24 heures', 86400000], ['7 jours', 7 * 86400000]];
+function shareErr(e){
+  const m = (e && e.message) || '';
+  if(e && (e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42P01' || /coffre_|schema cache|does not exist/i.test(m))) return new Error('Le partage n\'est pas encore installé : colle supabase/coffre-partage.sql dans Supabase › SQL Editor, clique Run, puis réessaie.');
+  return new Error(m || 'Erreur de partage');
+}
+const sharable = it => TYPES[it.type].f.filter(([k]) => k !== 'name' && it[k]).map(([k, l, kind]) => ({ k, l, s: kind === 'secret' }));
+const sharePayload = (it, keys) => ({ v: 1, type: it.type, name: it.name, fields: sharable(it).filter(f => keys.includes(f.k)).map(f => ({ k: f.k, l: f.l, v: it[f.k], s: f.s })) });
+async function fingerprint(pub){
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(pub.x + '.' + pub.y)));
+  return [...h.slice(0, 6)].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase().replace(/(.{4})/g, '$1 ').trim();
+}
+// 1) Lien à usage unique : la clé reste dans la partie « # » de l'adresse, jamais envoyée au serveur.
+async function createLink(it, keys, ttl){
+  const raw = rnd(32), iv = rnd(12);
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(sharePayload(it, keys)))));
+  const id = b64u(rnd(16));
+  const { error } = await sb.from('coffre_liens').insert({ id, user_id: V.uid, blob: b64(cat(iv, ct)), label_enc: await encJson(V.vk, { name: it.name }), expires_at: new Date(now() + ttl).toISOString() });
+  if(error) throw shareErr(error);
+  return location.origin + '/partage.html#' + id + '.' + b64u(raw);
+}
+// 2) Envoi à un compte : chiffrement à clé publique (ECDH P-256 + AES-GCM). La clé privée vit dans le coffre chiffré.
+async function ensureKeys(){
+  if(V.data.keys) return V.data.keys;
+  const kp = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
+  V.data.keys = { priv: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: cleanPub(await crypto.subtle.exportKey('jwk', kp.publicKey)), at: now() };
+  await persist();
+  await publishKey();
+  return V.data.keys;
+}
+async function publishKey(){
+  const { error } = await sb.rpc('coffre_publier_cle', { p_pub: cleanPub(V.data.keys.pub) });
+  if(error) throw shareErr(error);
+}
+async function findRecipient(email){
+  const { data, error } = await sb.rpc('coffre_trouver_cle', { p_email: email });
+  if(error) throw shareErr(error);
+  return data && data[0] ? data[0] : null;
+}
+async function sendAccount(it, keys, target){
+  const eph = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
+  const rcp = await crypto.subtle.importKey('jwk', cleanPub(target.pub), EC, false, []);
+  const aes = await crypto.subtle.deriveKey({ name: 'ECDH', public: rcp }, eph.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const iv = rnd(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(target.user_id) }, aes, te.encode(JSON.stringify(sharePayload(it, keys)))));
+  const { error } = await sb.rpc('coffre_envoyer', { p_to: target.user_id, p_eph: cleanPub(await crypto.subtle.exportKey('jwk', eph.publicKey)), p_blob: b64(cat(iv, ct)), p_label: await encJson(V.vk, { name: it.name }) });
+  if(error) throw shareErr(error);
+}
+async function readIncoming(row){
+  const priv = await crypto.subtle.importKey('jwk', V.data.keys.priv, EC, false, ['deriveKey']);
+  const eph = await crypto.subtle.importKey('jwk', cleanPub(row.eph), EC, false, []);
+  const aes = await crypto.subtle.deriveKey({ name: 'ECDH', public: eph }, priv, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const u = unb64(row.blob);
+  return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12), additionalData: te.encode(V.uid) }, aes, u.subarray(12))));
+}
+function itemFromShare(p, from){
+  const type = TYPES[p.type] ? p.type : 'login', t = now();
+  const it = { id: newId(), type, name: String(p.name || 'Partagé').slice(0, 200), cr: t, up: t, pt: t, hist: [], from: String(from || '').slice(0, 200) };
+  const ok = TYPES[type].f.map(f => f[0]);
+  (Array.isArray(p.fields) ? p.fields : []).forEach(f => { if(f && ok.includes(f.k) && f.k !== 'name' && typeof f.v === 'string') it[f.k] = f.v.slice(0, 5000); });
+  it.notes = [it.notes, 'Partagé par ' + it.from].filter(Boolean).join('\n');
+  return it;
+}
+async function shareBadge(){
+  try {
+    if(!V) return;
+    const { count, error } = await sb.from('coffre_partages').select('id', { count: 'exact', head: true }).eq('to_user', V.uid);
+    if(!error && V){ V.inboxN = count || 0; if(S.stage === 'open') renderBody(); }
+  } catch(e){}
+}
+async function loadShares(){
+  const sh = { err: '', links: [], inbox: [], sent: [] };
+  try {
+    const [l, i, o] = await Promise.all([
+      sb.from('coffre_liens').select('id,label_enc,created_at,expires_at,viewed_at').order('created_at', { ascending: false }).limit(50),
+      sb.from('coffre_partages').select('*').eq('to_user', V.uid).order('created_at', { ascending: false }),
+      sb.from('coffre_partages').select('id,to_email,label_enc,created_at').eq('from_user', V.uid).order('created_at', { ascending: false })
+    ]);
+    const bad = l.error || i.error || o.error; if(bad) throw shareErr(bad);
+    for(const r of l.data) { let n = '?'; try { n = (await decJson(V.vk, r.label_enc)).name; } catch(e){} sh.links.push({ r, n }); }
+    for(const r of o.data) { let n = '?'; try { n = (await decJson(V.vk, r.label_enc)).name; } catch(e){} sh.sent.push({ r, n }); }
+    for(const r of i.data){
+      let p = null, er = '';
+      if(!V.data.keys) er = 'Active le partage entre comptes pour lire ce message.';
+      else { try { p = await readIncoming(r); } catch(e){ er = 'Illisible (clé différente ou message abîmé).'; } }
+      sh.inbox.push({ r, p, er });
+    }
+    V.inboxN = sh.inbox.length;
+  } catch(e){ sh.err = e.message; }
+  if(V) V.sh = sh;
+}
+async function viewShares(b){
+  if(!V.sh){ b.innerHTML = '<div class="cf-center"><p>Chargement…</p></div>'; const v = V; await loadShares(); if(V === v && S.view === 'shares') renderBody(); return; }
+  const sh = V.sh;
+  if(sh.err){ b.innerHTML = `<div class="cf-card"><div class="cf-err">${esc(sh.err)}</div><div class="cf-row"><button class="cf-btn" data-a="shReload">Réessayer</button></div></div>`; return; }
+  const keys = V.data.keys;
+  const me = keys ? '<span id="cfMyFp">…</span>' : '';
+  const inbox = sh.inbox.length ? sh.inbox.map(x => `<div class="cf-fl"><div class="k"><b>${esc(x.p ? x.p.name : 'Partage reçu')}</b><small>de ${esc(x.r.from_email)} · ${fmtDate(Date.parse(x.r.created_at))}${x.p ? ' · ' + (x.p.fields || []).length + ' champ(s)' : ''}</small>${x.er ? `<small class="cf-err">${esc(x.er)}</small>` : ''}</div>${x.p ? `<button class="cf-btn sm pri" data-a="shAccept:${esc(x.r.id)}">Ajouter à mon coffre</button>` : ''}<button class="cf-btn sm" data-a="shReject:${esc(x.r.id)}">Refuser</button></div>`).join('') : '<p style="color:var(--muted);font-size:13px;margin:0">Aucun partage reçu.</p>';
+  const sent = sh.sent.length ? sh.sent.map(x => `<div class="cf-fl"><div class="k"><b>${esc(x.n)}</b><small>à ${esc(x.r.to_email)} · ${fmtDate(Date.parse(x.r.created_at))} · pas encore ajouté</small></div><button class="cf-btn sm" data-a="shRevoke:${esc(x.r.id)}">Retirer</button></div>`).join('') : '<p style="color:var(--muted);font-size:13px;margin:0">Rien en attente.</p>';
+  const links = sh.links.length ? sh.links.map(x => {
+    const exp = Date.parse(x.r.expires_at), st = x.r.viewed_at ? `ouvert le ${new Date(x.r.viewed_at).toLocaleString('fr-FR')}` : exp < now() ? 'expiré, jamais ouvert' : `actif jusqu'au ${new Date(exp).toLocaleString('fr-FR')}`;
+    return `<div class="cf-fl"><div class="k"><b>${esc(x.n)}</b><small>${esc(st)}</small></div><button class="cf-btn sm" data-a="lnDel:${esc(x.r.id)}">${x.r.viewed_at || exp < now() ? 'Effacer' : 'Révoquer'}</button></div>`;
+  }).join('') : '<p style="color:var(--muted);font-size:13px;margin:0">Aucun lien créé.</p>';
+  b.innerHTML = `<div class="cf-card"><h3>Partage entre comptes Henzo</h3>${keys ? `<p style="font-size:13px;margin:0 0 6px">Activé. Une personne peut t'envoyer un mot de passe en tapant ton e-mail. Code de vérification de ta clé : <b>${me}</b></p><p style="font-size:12px;color:var(--muted);margin:0">Compare ce code avec l'expéditeur (appel, message) pour être sûr que c'est bien toi.</p>` : `<p style="font-size:13px;margin:0 0 8px;color:var(--muted)">Pas encore activé. Ça crée une paire de clés : la clé publique est enregistrée avec ton e-mail pour que d'autres puissent t'envoyer des secrets ; la clé privée reste dans ton coffre chiffré.</p><button class="cf-btn pri" data-a="shActivate">Activer le partage entre comptes</button>`}</div>
+  <div class="cf-card"><h3>Reçus (${sh.inbox.length})</h3>${inbox}</div>
+  <div class="cf-card"><h3>Envoyés à un compte, en attente</h3>${sent}</div>
+  <div class="cf-card"><h3>Liens à usage unique</h3>${links}</div>`;
+  if(keys) fingerprint(keys.pub).then(f => { const e = $('#cfMyFp'); if(e) e.textContent = f; });
+}
+async function shareOpen(it){
+  const fields = sharable(it);
+  if(!fields.length){ toast('Rien à partager dans cet élément.', 'error'); return; }
+  let target = null;
+  const body = `<label class="cf-lbl">Comment partager ?</label>
+  <label class="cf-chk"><input type="radio" name="mode" value="link" checked data-a-change="shmode"> Lien à usage unique (pour n'importe qui, sans compte)</label>
+  <label class="cf-chk"><input type="radio" name="mode" value="account" data-a-change="shmode"> Envoyer à un compte Henzo</label>
+  <label class="cf-lbl">Informations à partager</label>
+  ${fields.map(f => `<label class="cf-chk"><input type="checkbox" name="f_${f.k}" ${f.k === 'totp' ? '' : 'checked'}> ${esc(f.l)}</label>`).join('')}
+  <div data-sh="link"><label class="cf-lbl">Le lien expire après</label><select class="cf-sel" name="ttl">${SHARE_TTL.map((t, i) => `<option value="${t[1]}" ${i === 1 ? 'selected' : ''}>${t[0]}</option>`).join('')}</select>
+  <p style="font-size:12px;color:var(--muted)">Il ne marche qu'une fois : dès qu'il est ouvert, le contenu est effacé du serveur. La clé de déchiffrement est dans le lien lui-même, le serveur ne la voit jamais.</p></div>
+  <div data-sh="account" hidden><label class="cf-lbl">E-mail du compte Henzo</label><input class="cf-inp" name="email" type="email" autocomplete="off" placeholder="nom@exemple.com">
+  <p style="font-size:12px;color:var(--muted)">La personne doit avoir activé le partage dans son coffre. Le contenu est chiffré pour elle seule.</p></div>`;
+  const r = await modal('Partager « ' + (it.name || '') + ' »', body, 'Partager', async f => {
+    const keys = fields.filter(x => f['f_' + x.k] === 'on').map(x => x.k);
+    if(!keys.length) return 'Choisis au moins une information.';
+    if(f.mode === 'account'){
+      const email = String(f.email || '').trim();
+      if(!/^\S+@\S+\.\S+$/.test(email)) return 'Entre un e-mail valide.';
+      await ensureKeys();
+      target = await findRecipient(email);
+      if(!target) return 'Aucun compte Henzo avec le partage activé pour cet e-mail.';
+    }
+    return '';
+  });
+  if(!r) return;
+  const keys = fields.filter(x => r['f_' + x.k] === 'on').map(x => x.k);
+  if(r.mode === 'account'){
+    await sendAccount(it, keys, target);
+    V.sh = null;
+    const fp = await fingerprint(target.pub);
+    await modal('Envoyé', `<p style="font-size:13px">« ${esc(it.name)} » a été envoyé à <b>${esc(target.email)}</b>. Il apparaîtra dans l'onglet Partages de cette personne.</p><p style="font-size:12px;color:var(--muted)">Pour être sûr que c'est la bonne personne, vérifie avec elle que le code de sa clé est : <b>${esc(fp)}</b></p>`, 'Terminé');
+    return;
+  }
+  const link = await createLink(it, keys, +r.ttl);
+  V.sh = null;
+  await modal('Lien prêt', `<p style="font-size:13px">Envoie ce lien à la personne (message privé). Il ne marche qu'<b>une seule fois</b> et expire. Dans l'onglet Partages, tu verras s'il a été ouvert.</p>
+    <input class="cf-inp" readonly value="${esc(link)}" onfocus="this.select()">
+    <div class="cf-row"><button type="button" class="cf-btn pri" data-a="copyText" data-t="${esc(link)}">Copier le lien</button>${navigator.share ? `<button type="button" class="cf-btn" data-a="nativeShare" data-t="${esc(link)}">Envoyer…</button>` : ''}</div>`, 'Terminé');
+}
+
 // ---------- Événements ----------
 function actionNew(type, pass){
   S.edit = { id: newId(), type: type || 'login', name: '', pass: pass || '', cr: now(), up: now(), pt: now(), hist: [] }; S.view = 'edit'; renderBody();
@@ -743,7 +905,7 @@ async function actions(a, arg, el){
   if(!V && !['bioUnlock', 'pinUnlock'].includes(a)) return;
   const cur = V && S.id ? getItem(S.id) : null;
   switch(a){
-    case 'v': S.view = arg; S.show = {}; if(arg === 'list'){ S.id = null; } renderBody(); break;
+    case 'v': S.view = arg; S.show = {}; if(arg === 'list'){ S.id = null; } if(arg === 'shares') V.sh = null; renderBody(); break;
     case 'f': S.filter = arg; renderBody(); break;
     case 'open': S.id = arg; S.view = 'detail'; S.show = {}; renderBody(); break;
     case 'new': actionNew(); break;
@@ -754,6 +916,21 @@ async function actions(a, arg, el){
     case 'copy': copy(cur[arg], 'Copié'); break;
     case 'copyH': copy(cur.hist[+arg].p, 'Copié'); break;
     case 'copyTotp': { const c = $('[data-totp]'); if(c && c.dataset.code) copy(c.dataset.code, 'Code copié'); break; }
+    case 'share': await shareOpen(cur); break;
+    case 'shReload': V.sh = null; renderBody(); break;
+    case 'shActivate': await ensureKeys(); toast('Partage entre comptes activé'); V.sh = null; renderBody(); break;
+    case 'shAccept': {
+      const x = V.sh.inbox.find(y => y.r.id === arg); if(!x || !x.p) break;
+      V.data.items.push(itemFromShare(x.p, x.r.from_email)); await persist();
+      const { error } = await sb.from('coffre_partages').delete().eq('id', arg); if(error) throw shareErr(error);
+      toast('Ajouté à ton coffre'); V.sh = null; V.inboxN = Math.max(0, (V.inboxN || 1) - 1); renderBody(); break; }
+    case 'shReject': { if(!await confirmBox('Refuser et effacer ce partage ?')) break;
+      const { error } = await sb.from('coffre_partages').delete().eq('id', arg); if(error) throw shareErr(error);
+      V.sh = null; V.inboxN = Math.max(0, (V.inboxN || 1) - 1); renderBody(); break; }
+    case 'shRevoke': { const { error } = await sb.from('coffre_partages').delete().eq('id', arg); if(error) throw shareErr(error); toast('Partage retiré'); V.sh = null; renderBody(); break; }
+    case 'lnDel': { const { error } = await sb.from('coffre_liens').delete().eq('id', arg); if(error) throw shareErr(error); toast('Lien supprimé'); V.sh = null; renderBody(); break; }
+    case 'copyText': copy(el.dataset.t, 'Lien copié'); break;
+    case 'nativeShare': try { await navigator.share({ title: 'Partage sécurisé', url: el.dataset.t }); } catch(e){} break;
     case 'fav': cur.fav = !cur.fav; cur.up = now(); await persist(); renderBody(); break;
     case 'trash': cur.del = now(); cur.up = now(); await persist(); S.view = 'list'; S.id = null; renderBody(); toast('Déplacé dans la corbeille (30 jours).'); break;
     case 'restore': delete cur.del; cur.up = now(); await persist(); S.view = 'list'; S.filter = 'all'; renderBody(); break;
@@ -861,6 +1038,7 @@ function onChange(e){
     doGen(); return;
   }
   if(t.dataset.s){ st()[t.dataset.s] = +t.value; persist().catch(() => {}); bump(); return; }
+  if(t.dataset.aChange === 'shmode'){ const f = t.closest('form'); const acc = f.querySelector('[name=mode]:checked').value === 'account'; f.querySelector('[data-sh=link]').hidden = acc; f.querySelector('[data-sh=account]').hidden = !acc; return; }
   if(t.dataset.aChange === 'type'){ const f = t.closest('form'); S.edit = readForm(f, S.edit); S.edit.type = t.value; renderBody(); return; }
   if(t.dataset.imp && t.files && t.files[0]) doImport(t.dataset.imp, t.files[0]);
 }

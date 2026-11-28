@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Partage sécurisé</title>
+<style>
+  :root{--bg:#f5f6fa;--card:#fff;--text:#161a24;--muted:#667089;--accent:#4a6ee0;--border:#dfe3ee;--red:#d33;--green:#1a9b6c}
+  @media (prefers-color-scheme:dark){:root{--bg:#0a0c11;--card:#141822;--text:#eef1f8;--muted:#8d96ae;--accent:#6b8eff;--border:#232a3b;--red:#ff6b6b;--green:#34d399}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;padding:16px}
+  main{width:100%;max-width:460px;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:22px}
+  h1{font-size:19px;margin:0 0 6px}
+  p{margin:8px 0;color:var(--muted);font-size:14px}
+  button{font:600 14px inherit;font-family:inherit;border:1px solid var(--border);background:var(--card);color:var(--text);padding:10px 16px;border-radius:12px;cursor:pointer}
+  button.pri{background:var(--accent);border-color:var(--accent);color:#fff;width:100%;margin-top:10px}
+  .f{padding:10px 0;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center}
+  .f:last-child{border:0}
+  .k{flex:1;min-width:0}
+  .k small{display:block;color:var(--muted);font-size:12px}
+  .v{font:14px ui-monospace,Menlo,monospace;word-break:break-word;white-space:pre-wrap}
+  .sm{padding:6px 10px;font-size:12px}
+  .warn{background:rgba(224,164,58,.14);border:1px solid rgba(224,164,58,.4);border-radius:12px;padding:10px 12px;font-size:13px;margin:12px 0;color:var(--text)}
+  .err{color:var(--red)}
+  .ok{color:var(--green)}
+</style>
+</head>
+<body>
+<main id="m">
+  <h1>🔐 Partage sécurisé</h1>
+  <p id="t">Chargement…</p>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+  const m = document.getElementById('m');
+  const te = new TextEncoder(), td = new TextDecoder();
+  const unb64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while(s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+  const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+  const show = (title, msg, cls) => { m.replaceChildren(el('h1', { textContent: title }), el('p', { textContent: msg, className: cls || '' })); };
+
+  const h = location.hash.slice(1);
+  const dot = h.indexOf('.');
+  const id = dot > 0 ? h.slice(0, dot) : '', keyStr = dot > 0 ? h.slice(dot + 1) : '';
+  // Le contenu ne reste pas dans l'historique ni dans l'adresse : on retire la clé de la barre d'adresse.
+  try { history.replaceState(null, '', location.pathname); } catch(e){}
+  if(!/^[A-Za-z0-9_-]{20,64}$/.test(id) || !/^[A-Za-z0-9_-]{40,50}$/.test(keyStr)){ show('Lien invalide', "Cette adresse est incomplète. Demande à la personne de t'envoyer le lien en entier.", 'err'); return; }
+
+  m.replaceChildren(
+    el('h1', { textContent: '🔐 Quelqu\'un partage un secret avec toi' }),
+    el('p', { textContent: "Il est chiffré : seul ce lien peut l'ouvrir, et il ne marche qu'UNE seule fois. Une fois affiché, il sera effacé du serveur." }),
+    el('p', { textContent: "Ouvre-le seulement quand tu es prêt à le noter ou le copier." }),
+    Object.assign(el('button', { className: 'pri', textContent: 'Afficher le secret' }), { onclick: reveal })
+  );
+
+  async function reveal(ev){
+    const btn = ev.currentTarget; btn.disabled = true; btn.textContent = 'Ouverture…';
+    let blob;
+    try {
+      const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/coffre_lire_lien', {
+        method: 'POST',
+        headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_id: id })
+      });
+      if(!r.ok) throw new Error('serveur');
+      blob = await r.json();
+    } catch(e){ show('Impossible de se connecter', 'Vérifie ta connexion et réessaie. Le lien n\'a pas été utilisé.', 'err'); return; }
+    if(!blob){ show('Lien expiré ou déjà utilisé', "Ce lien ne marche plus : il a déjà été ouvert, ou sa durée est dépassée. Demande à la personne de t'en envoyer un nouveau.", 'err'); return; }
+    let data;
+    try {
+      const key = await crypto.subtle.importKey('raw', unb64u(keyStr), 'AES-GCM', false, ['decrypt']);
+      const u = Uint8Array.from(atob(blob), c => c.charCodeAt(0));
+      data = JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, key, u.subarray(12))));
+    } catch(e){ show('Lecture impossible', "Le lien est abîmé (il a peut-être été coupé en le copiant). Il est maintenant utilisé : demande-en un nouveau.", 'err'); return; }
+    render(data);
+  }
+
+  function render(d){
+    m.replaceChildren(el('h1', { textContent: String(d.name || 'Partage') }), el('p', { className: 'ok', textContent: 'Ce lien est maintenant effacé. Copie ce dont tu as besoin tout de suite.' }));
+    (d.fields || []).forEach(f => {
+      const secret = !!f.s; let shown = !secret;
+      const val = el('div', { className: 'v', textContent: shown ? String(f.v) : '••••••••••••' });
+      const row = el('div', { className: 'f' }, el('div', { className: 'k' }, el('small', { textContent: String(f.l || '') }), val));
+      if(secret){
+        const eye = el('button', { className: 'sm', textContent: 'Voir' });
+        eye.onclick = () => { shown = !shown; val.textContent = shown ? String(f.v) : '••••••••••••'; eye.textContent = shown ? 'Masquer' : 'Voir'; };
+        row.append(eye);
+      }
+      const cp = el('button', { className: 'sm', textContent: 'Copier' });
+      cp.onclick = async () => { try { await navigator.clipboard.writeText(String(f.v)); cp.textContent = 'Copié ✓'; setTimeout(() => cp.textContent = 'Copier', 1500); } catch(e){ cp.textContent = 'Échec'; } };
+      row.append(cp);
+      m.append(row);
+    });
+    m.append(el('div', { className: 'warn', textContent: "Ne garde pas ce secret dans un message ou un e-mail. Range-le dans ton gestionnaire de mots de passe." }));
+  }
+})();
+</script>
+</body>
+</html>
