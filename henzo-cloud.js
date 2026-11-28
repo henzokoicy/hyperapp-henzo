@@ -326,6 +326,11 @@ function hcStyle(){
     .hc-dirth svg{width:48px;height:36px}
     .hc-grp{margin:12px 0 2px;font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
     .hc-tag{color:var(--accent-2,var(--accent))}
+    .hc-st{border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin:0 0 10px}
+    .hc-bar{height:10px;border-radius:999px;background:color-mix(in srgb,var(--muted) 30%,transparent);overflow:hidden}
+    .hc-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--hc-ga),var(--hc-gb))}
+    .hc-help{font-size:.86rem;line-height:1.5;margin-top:6px}
+    .hc-help ul{margin:6px 0 0;padding-left:18px} .hc-help li{margin:4px 0}
     .hc-imp{display:flex;align-items:flex-start;gap:10px;margin:4px 0 8px;font-size:.88rem;cursor:pointer}
     .hc-imp small{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
     .hc-a button.imp{color:var(--accent)}
@@ -416,6 +421,8 @@ function hcManager(user, files, usage){
     <div class="hc-foot">
       <button class="btn-secondary" onclick="hcRefresh()">${HC_IC('refresh', 14)} Rafraîchir</button>
       <button class="btn-secondary" onclick="hcTrash()">${HC_IC('trash', 14)} Corbeille</button>
+      <button class="btn-secondary" onclick="hcStorage()">État des stockages</button>
+      <button class="btn-secondary" onclick="hcHelp()">❓ Aide</button>
       <button class="btn-secondary" id="hcVaultBtn" onclick="hcVaultToggle()">🔒 Coffre verrouillé</button>
       <button class="btn-secondary" onclick="hcDoUnlink()">Délier</button>
     </div>
@@ -1061,6 +1068,69 @@ async function hcWatchMove(id){
 }
 
 // ---------- Corbeille ----------
+// ---------- État des stockages (compte administrateur) : place utilisée / libre de chaque endroit, et son évolution ----------
+const hcPct = (used, total) => (total ? Math.min(100, (used / total) * 100) : 0);
+const hcFmtPct = p => (p < 10 ? p.toFixed(1).replace('.', ',') : String(Math.round(p))) + ' %';
+const hcDelta = b => (b === 0 ? 'stable' : (b > 0 ? '+' : '−') + HC_SIZE(Math.abs(b)));
+function hcSparkline(hist){
+  if(!hist || hist.length < 2) return { svg: '', text: "Pas encore d'historique : le suivi a commencé aujourd'hui, la courbe se dessine au fil des jours." };
+  const W = 320, H = 64, pad = 6, vals = hist.map(p => p.used), lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = i => pad + (i * (W - 2 * pad)) / (hist.length - 1), y = v => H - pad - ((v - lo) / span) * (H - 2 * pad);
+  const pts = hist.map((p, i) => `${x(i).toFixed(1)},${y(p.used).toFixed(1)}`);
+  const area = `M${x(0).toFixed(1)},${H - pad} L${pts.join(' L')} L${x(hist.length - 1).toFixed(1)},${H - pad} Z`;
+  const last = hist[hist.length - 1];
+  const weekAgo = [...hist].reverse().find(p => (Date.parse(last.day) - Date.parse(p.day)) / 86400000 >= 7) || hist[0];
+  const days = Math.round((Date.parse(last.day) - Date.parse(weekAgo.day)) / 86400000);
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:64px;display:block"><path d="${area}" fill="color-mix(in srgb,var(--accent) 22%,transparent)"/><polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${x(hist.length - 1).toFixed(1)}" cy="${y(last.used).toFixed(1)}" r="3.5" fill="var(--accent)"/></svg>`,
+    text: `${hcDelta(last.used - weekAgo.used)} sur ${days} jour${days > 1 ? 's' : ''} · ${hist.length} relevés (du ${HC_DATE(hist[0].day)} au ${HC_DATE(last.day)})` };
+}
+window.hcStorage = async function(){
+  hcStyle();
+  hcSheet(`<div class="ag-empty">Chargement de l'état des stockages...</div>`, 'storage');
+  let data;
+  try { data = await hcApi('GET', '/storage'); }
+  catch(e){
+    hcSheet(`<div class="ag-hint" style="margin-top:0;color:var(--red)">${HC_E(e.status === 403 ? "Cette page est réservée au compte administrateur de Henzo Cloud (celui qui a été relié)." : e.message)}</div><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button>`, 'storage');
+    return;
+  }
+  const cards = (data.sources || []).map(s => {
+    let h = `<div class="hc-st"><div class="hc-store-h"><b>${HC_E(s.label)}</b>${s.email ? `<span class="ag-hint" style="margin:0">(${HC_E(s.email)})</span>` : ''}${s.kind === 'pc' ? `<span class="hc-chip${s.online ? '' : ' off'}"><span class="dot"></span>${s.online ? 'allumé' : 'éteint'}</span>` : ''}</div>`;
+    if(s.error){ return h + `<div class="ag-hint" style="color:var(--red)">${HC_E(s.error)}</div></div>`; }
+    if(s.total){
+      const p = hcPct(s.used, s.total);
+      h += `<div style="margin:8px 0 4px"><b>${HC_SIZE(s.used)}</b> utilisés sur ${HC_SIZE(s.total)} <span style="color:var(--muted)">${hcFmtPct(p)}</span></div>
+        <div class="hc-bar"><i style="width:${p}%;${p >= 90 ? 'background:var(--red)' : p >= 75 ? 'background:#e0a43a' : ''}"></i></div>
+        <div class="ag-hint" style="margin:4px 0 0">Libre : ${HC_SIZE(s.free)}${p >= 90 ? ' - presque plein !' : ''}</div>`;
+    } else {
+      h += `<div style="margin:8px 0 4px"><b>${HC_SIZE(s.used)}</b>${s.total === null && s.kind === 'drive' ? ' utilisés (espace illimité)' : ' utilisés'}</div>
+        ${s.kind === 'drive' && s.free == null ? '' : `<div class="ag-hint" style="margin:0">${s.free == null ? "Place libre : inconnue (le PC ne l'a pas encore indiquée)" : 'Libre sur le disque : ' + HC_SIZE(s.free)}</div>`}`;
+    }
+    if(s.detailBytes) h += `<div class="ag-hint" style="margin:2px 0 0">dont ${HC_SIZE(s.detailBytes)} de ${HC_E(s.detailLabel)}</div>`;
+    if(s.kind === 'drive' && s.trashBytes) h += `<div class="ag-hint" style="margin:2px 0 0">Corbeille Google Drive : ${HC_SIZE(s.trashBytes)}</div>`;
+    if(s.kind === 'pc' && !s.online && s.lastSeen) h += `<div class="ag-hint" style="margin:2px 0 0">Vu pour la dernière fois le ${HC_E(new Date(s.lastSeen).toLocaleString('fr-FR'))}</div>`;
+    const sp = hcSparkline(s.history);
+    h += `<div style="margin-top:10px"><div class="ag-hint" style="margin:0 0 4px">Évolution (30 jours)</div>${sp.svg}<div class="ag-hint" style="margin:4px 0 0">${HC_E(sp.text)}</div></div></div>`;
+    return h;
+  }).join('');
+  hcSheet(`<div class="ag-hint" style="margin-top:0">La place utilisée et libre de chaque endroit où sont rangés tes fichiers, et comment elle évolue (un relevé par jour).</div>${cards || '<div class="ag-empty">Aucun stockage à afficher.</div>'}
+    <div class="hc-foot"><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button><button class="btn-secondary" onclick="hcStorage()">${HC_IC('refresh', 14)} Rafraîchir</button></div>`, 'storage');
+};
+
+// ---------- Aide intégrée ----------
+window.hcHelp = function(){
+  hcStyle();
+  const D = (t, inner, open) => `<details class="hc-note"${open ? ' open' : ''}><summary><b>${t}</b></summary><div class="hc-help">${inner}</div></details>`;
+  hcSheet(`<div class="ag-hint" style="margin-top:0">Henzo Cloud range tes fichiers à plusieurs endroits sûrs. Touche un titre pour lire l'explication.</div>
+  ${D('Les catégories', `<ul><li><b>Tout :</b> tes fichiers normaux, du plus récent au plus ancien. Les dossiers s'ouvrent d'un clic, le bouton « ‹ Retour » ramène en arrière.</li><li><b>🛡 Protégés :</b> tes fichiers importants (RAW, presets, retouches).</li><li><b>🔒 Chiffrés :</b> tes fichiers secrets, lisibles par toi seul.</li><li><b>Photos, Vidéos, Musique, Documents, Presets et créations, Autres :</b> le reste, classé par type.</li></ul>`, true)}
+  ${D('Envoyer un fichier ou un dossier', `<ul><li>« Envoyer des fichiers » ou « Envoyer un dossier » (ou glisse-les dans la zone en pointillés sur ordinateur).</li><li><b>Automatique</b> = en ligne d'abord, puis sur ton PC quand c'est plein. <b>Sur mon PC</b> = directement sur ton PC.</li><li>Les gros fichiers partent par morceaux : si la connexion coupe, touche « Réessayer », l'envoi reprend où il s'était arrêté.</li><li>Un simple texte (lien, code) s'envoie avec « Envoyer du texte » : il est rangé comme un fichier .txt.</li></ul>`)}
+  ${D('🛡 Fichier important : ne jamais le perdre', `<ul><li>Coche « 🛡 Fichier important » avant d'envoyer, ou touche le bouclier d'un fichier.</li><li>Il est gardé <b>en ligne</b> sur une place réservée et n'est jamais déplacé tout seul.</li><li>Il est copié sur <b>ton PC</b> et sur <b>tes deux Google Drive</b>.</li><li>Si tu renvoies un fichier important du même nom, on te <b>demande avant de le remplacer</b> (l'ancien reste 30 jours à la corbeille).</li><li>En retirant la protection, on te demande si les copies doivent être supprimées aussi.</li></ul>`)}
+  ${D('🔒 Fichier chiffré : que toi seul puisses le lire', `<ul><li>Coche « 🔒 Chiffrer avant l'envoi », ou appui long sur un fichier puis « Chiffrer ce fichier… ».</li><li>Le fichier est brouillé <b>dans ton navigateur</b> avec le mot de passe de ton coffre. Le site, Render, Cloudflare et Google ne voient que du contenu illisible, et le <b>nom</b> aussi est caché.</li><li>Pour voir les noms ou ouvrir un fichier chiffré, <b>ouvre le coffre</b> (bouton « 🔒 Coffre verrouillé ») et tape ton mot de passe.</li><li><b>Si tu oublies ce mot de passe, les fichiers chiffrés sont perdus pour toujours.</b> Personne ne peut le retrouver.</li><li>Pas de miniature ni d'aperçu rapide pour ces fichiers.</li><li>Pour remettre en clair : coffre ouvert, appui long puis « 🔓 Déchiffrer ».</li><li>Ce coffre est différent du coffre de mots de passe de la Super App.</li></ul>`)}
+  ${D('Où sont mes fichiers ?', `<ul><li><b>En ligne (Cloudflare R2) :</b> accessible partout, espace limité (voir « État des stockages »).</li><li><b>Mon PC :</b> sans limite pratique, mais accessible seulement quand le PC est <b>allumé</b> avec le programme Henzo Cloud lancé.</li><li><b>Google Drive :</b> les copies de sauvegarde de tes fichiers importants.</li></ul><p class="ag-hint">Sous chaque fichier, la ligne grise indique où il est : « Sur le PC », « 2 copies Drive », « copie PC ✓ »…</p>`)}
+  ${D('Appui long (ou clic droit)', `<ul><li><b>Sur un fichier :</b> Ouvrir, Télécharger, Renommer, Propriétés et note, Chiffrer, Important, Déplacer sur mon PC, Corbeille.</li><li><b>Sur un dossier :</b> Ouvrir, Renommer, Couleur (toutes les couleurs au choix), Propriétés, Corbeille.</li></ul>`)}
+  ${D('Supprimer et récupérer un fichier', `<ul><li>La corbeille met le fichier de côté pendant <b>30 jours</b> : tu peux le restaurer depuis « Corbeille ».</li><li>Après 30 jours, ou avec « Vider la corbeille », il est supprimé pour de bon, copies Drive et PC comprises.</li></ul>`)}
+  <div class="hc-foot"><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button></div>`, 'help');
+};
+
 window.hcTrash = async function(){
   hcStyle();
   if(HC_WIN.view !== 'trash' || !document.getElementById('hcSheet')) hcSheet(`<div class="ag-empty">Chargement de la corbeille...</div>`);
