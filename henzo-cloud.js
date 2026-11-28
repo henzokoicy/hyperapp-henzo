@@ -122,6 +122,7 @@ const hcLs = {
   set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} },
 };
 const HC_WIN = { view: null, top: null, restore: null, timer: null };
+const HC_FULL = ['files', 'send', 'trash', 'storage', 'drive', 'help'];
 function hcSheet(inner, view){
   const old = document.getElementById('hcSheet');
   const m0 = old && old.querySelector('.modal');
@@ -129,8 +130,12 @@ function hcSheet(inner, view){
   HC_WIN.top = m0 && view && HC_WIN.view === view ? m0.scrollTop
     : (view && HC_WIN.restore && HC_WIN.restore.view === view ? HC_WIN.restore.top : null);
   if(view && HC_WIN.restore && HC_WIN.restore.view === view) HC_WIN.restore = null;
-  agSheet('hcSheet', `<h3>${HC_ICON} Fichiers (Henzo Cloud)</h3>${inner}`);
+  const full = !!(view && HC_FULL.includes(view));
+  if(full) agSheet('hcSheet', `<div class="hcx">${hcNav(view)}<main class="stage">${inner}</main></div>`);
+  else agSheet('hcSheet', `<h3>${HC_ICON} Fichiers (Henzo Cloud)</h3>${inner}`);
+  { const e = document.getElementById('hcSheet'); if(e) e.classList.toggle('hc-full', full); }
   HC_WIN.view = view || null;
+  if(full) hcRenderCats();
   hcLs.set('hc_win', view || 'files');
   const shEl = document.getElementById('hcSheet'); if(shEl) shEl.setAttribute('data-iac-off', ''); // pas de micro / « Remplir avec l'IA » ici
   const m = document.querySelector('#hcSheet .modal');
@@ -233,7 +238,7 @@ async function hcOpen(){
 // Les fichiers vont directement de l'appareil vers le stockage (Cloudflare ou ton PC),
 // par morceaux, avec reprise : la Super App ne fait que demander les "laissez-passer".
 // ============================================================
-const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30, cat: hcLs.get('hc_cat') || 'all', cwd: [], colors: {} };
+const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30, cat: hcLs.get('hc_cat') || 'all', cwd: [], colors: {}, opt: { important: false, encrypt: false, target: 'auto' } };
 const HC_IC = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
 const HC_SHIELD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/></svg>';
 const HC_PC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
@@ -261,6 +266,168 @@ window.hcSetDevice = function(input){
 };
 const HC_DEV_IC = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>';
 
+const HC_CSS_X = `/* ===== Apparence Henzo Cloud (même design : menu à gauche, carte de stockage, dossiers et fichiers en cartes) ===== */
+#hcSheet.hc-full{align-items:stretch;background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:1500}
+#hcSheet.hc-full .modal{max-width:none;max-height:none;height:100%;width:100%;border-radius:0;border:0;box-shadow:none;padding:0;animation:none;
+  background:radial-gradient(1100px 520px at 85% -10%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 60%),radial-gradient(800px 420px at -10% 10%,color-mix(in srgb,var(--accent-dk) 25%,transparent),transparent 60%),var(--bg)}
+#hcSheet.hc-full .close{display:none}
+.hcx{--grad-a:var(--accent-2);--grad-b:var(--accent);max-width:1240px;margin:0 auto;padding:16px 16px 60px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;align-items:start;color:var(--text);font:15px/1.5 Inter,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.hcx *{box-sizing:border-box}
+.hcx .hidden{display:none !important}
+.hcx .stage{min-width:0}
+.hcx .nav{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:14px;border:1px solid var(--border-2);border-radius:20px;background:linear-gradient(180deg,var(--card2),var(--card))}
+.hcx .nav-brand{padding:4px 8px 12px}
+.hcx .nav-brand h1{margin:0;font-size:1.25rem;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+.hcx .nav-brand h1::before{content:'';width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,var(--accent-2),var(--accent-dk));flex:0 0 auto}
+.hcx .nav-brand .who{display:block;margin:4px 0 0 40px}
+.hcx #hcCats{display:flex;flex-direction:column;gap:2px}
+.hcx .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--border-2);border-radius:20px;padding:18px;margin-bottom:16px;box-shadow:0 8px 24px color-mix(in srgb,#000 25%,transparent)}
+.hcx .card>p:first-child{margin:0 0 12px}
+.hcx .card>p:first-child strong{font-size:1.05rem;font-weight:700}
+.hcx label{display:block;margin-bottom:12px;color:var(--text-2);font-size:.9rem;font-weight:500}
+.hcx input,.hcx select,.hcx textarea{width:100%;padding:12px 14px;margin-top:6px;border:1px solid var(--border-2);border-radius:14px;background:var(--bg-2);color:var(--text);font:inherit;outline:none;transition:border-color .2s}
+.hcx textarea{margin-top:10px;resize:vertical;min-height:96px}
+.hcx input:focus,.hcx select:focus,.hcx textarea:focus{border-color:var(--accent)}
+.hcx input[type=file]{border-style:dashed;padding:14px;cursor:pointer;color:var(--muted)}
+.hcx input[type=file]::file-selector-button{border:0;border-radius:999px;padding:9px 16px;margin-right:12px;cursor:pointer;background:var(--pri-bg);color:var(--pri-fg);font:600 .9rem Inter,sans-serif}
+.hcx button{padding:12px 18px;border:0;border-radius:999px;background:var(--pri-bg);color:var(--pri-fg);font:600 .95rem Inter,sans-serif;cursor:pointer;transition:transform .15s,opacity .15s;width:auto;margin:0}
+.hcx button:active{transform:scale(.97)}
+.hcx button:disabled{opacity:.35;cursor:not-allowed}
+.hcx .ibtn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;background:none;border:1px solid var(--border-2);border-radius:12px;color:var(--text)}
+.hcx .ibtn.del{color:var(--red)}
+.hcx .ibtn.on{color:var(--accent-2);border-color:var(--accent)}
+.hcx .ibtn svg{width:17px;height:17px}
+.hcx .chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--border-2);color:var(--text);padding:8px 14px;font-size:.85rem}
+.hcx .chip.del{color:var(--red)}
+.hcx .hint{color:var(--muted);font-size:.85rem;margin:10px 0 0}
+.hcx .error{color:var(--red)}
+.hcx .hcx-actions{display:flex;gap:8px;margin:12px 0 0}
+.hcx .dropzone{border:2px dashed var(--border-2);border-radius:14px;padding:18px 14px;margin:6px 0 10px;text-align:center;color:var(--muted);font-size:.9rem}
+@media (hover:none){.hcx .dropzone{display:none}}
+.hcx .store{border-radius:26px;padding:20px 20px 18px;margin-bottom:16px;background:linear-gradient(165deg,var(--card3),var(--card));border:1px solid var(--border-2);box-shadow:0 24px 44px -24px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.06)}
+.hcx .store:empty{display:none}
+.hcx .store-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hcx .store-h b{font-size:1.1rem;font-weight:600}
+.hcx .chip2{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:.8rem;border:1px solid var(--border-2);background:color-mix(in srgb,var(--card) 70%,transparent);color:var(--text-2)}
+.hcx .chip2 .dot{width:7px;height:7px;border-radius:50%;background:var(--grad-b);box-shadow:0 0 8px var(--grad-b)}
+.hcx .chip2.off{color:var(--red)} .hcx .chip2.off .dot{background:var(--red);box-shadow:none}
+.hcx .store-pct{font-size:3rem;font-weight:500;letter-spacing:-.04em;line-height:1;margin:14px 0 16px}
+.hcx .store-pct span{color:var(--muted);font-weight:400}
+.hcx .store-bar{position:relative;height:46px;border-radius:999px;background:color-mix(in srgb,var(--muted) 30%,transparent)}
+.hcx .store-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,var(--grad-a),var(--grad-b));box-shadow:0 0 26px color-mix(in srgb,var(--grad-b) 55%,transparent);transition:width .8s cubic-bezier(.16,1,.3,1)}
+.hcx .store-bar span{position:absolute;right:18px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--text-2);text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.hcx .store-sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;color:var(--muted);font-size:.82rem}
+.hcx .fm{display:block;padding:16px}
+.hcx .fm-grp{color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:14px 10px 4px}
+.hcx .fm-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:10px;padding:9px 10px;color:var(--text-2);font-weight:500;font-size:.92rem}
+.hcx .fm-item:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.hcx .fm-item.on{background:color-mix(in srgb,var(--accent) 20%,var(--card2));border-color:var(--border-2);color:var(--text)}
+.hcx .fm-item small{color:var(--muted);font-weight:600}
+.hcx .fm-main{min-width:0}
+.hcx .fm-bar{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.hcx .fm-bar strong{font-size:1.05rem;font-weight:700;flex:1;min-width:0;word-break:break-word}
+.hcx .fm-bar .hint{margin:0}
+.hcx .fm-back{width:36px;height:36px;border-radius:50%;border:1px solid var(--border-2);background:var(--card);color:var(--text);font-size:1.4rem;line-height:1;padding:0}
+.hcx .fm-desc{margin:10px 0 0;color:var(--muted);font-size:.88rem;line-height:1.45}
+.hcx .fm-desc:empty{display:none}
+.hcx .fm-h{color:var(--muted);font-size:.82rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.hcx .fm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.hcx .f{display:flex;align-items:center;gap:12px;padding:10px 6px;border-top:1px solid var(--border)}
+.hcx .fm-grid .f{flex-direction:column;align-items:stretch;gap:8px;padding:10px;position:relative;border:1px solid var(--border);border-radius:16px;background:color-mix(in srgb,var(--card3) 45%,transparent)}
+.hcx .fm-grid .f:hover{border-color:var(--border-2)}
+.hcx .fm-grid .f.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card2))}
+.hcx .th{position:relative;flex:0 0 52px;width:52px;height:52px;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;gap:1px;align-items:center;justify-content:center;font-size:.65rem;font-weight:800;color:var(--accent-2);background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 22%,var(--card3)),var(--card3));cursor:pointer}
+.hcx .th small{font-size:.58rem;font-weight:800;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.hcx .th.k-video{color:#ff9b7a;background:linear-gradient(145deg,color-mix(in srgb,#ff7a59 22%,var(--card3)),var(--card3))}
+.hcx .th.k-audio{color:#c49bff;background:linear-gradient(145deg,color-mix(in srgb,#a77bff 24%,var(--card3)),var(--card3))}
+.hcx .th.k-pdf{color:#ff7b7b;background:linear-gradient(145deg,color-mix(in srgb,#ff5c5c 22%,var(--card3)),var(--card3))}
+.hcx .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .3s}
+.hcx .th.has-img img{opacity:1}
+.hcx .fm-grid .th{flex:none;width:100%;height:auto;aspect-ratio:4/3}
+.hcx .in{flex:1;min-width:0;cursor:pointer}
+.hcx .fm-grid .in{flex:none}
+.hcx .n{word-break:break-word;font-weight:500;line-height:1.3}
+.hcx .fm-grid .n{font-size:.88rem}
+.hcx .d{color:var(--muted);font-size:.78rem;margin-top:3px}
+.hcx .d .off{color:var(--red)} .hcx .d .wait{color:var(--accent-2)} .hcx .d .dev{display:inline-flex;align-items:center;gap:4px;color:var(--accent-2)}
+.hcx .a{display:flex;gap:6px;flex:0 0 auto}
+.hcx .fm-grid .a{justify-content:flex-start;flex-wrap:wrap}
+.hcx .fm-grid .ibtn{width:32px;height:32px;padding:7px}
+.hcx .fm-grid .folder{cursor:pointer}
+.hcx .fm-grid .folder:hover{border-color:var(--accent)}
+.hcx .fold svg{display:block;width:100%;aspect-ratio:4/3;height:auto;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55))}
+.hcx .f .ck{position:absolute;top:8px;left:8px;z-index:2;margin:0;display:block;line-height:0}
+.hcx .files .f .ck{position:static}
+.hcx .hc-ck{appearance:none;-webkit-appearance:none;width:20px;height:20px;min-height:0;padding:0;margin:0;border:2px solid color-mix(in srgb,var(--text) 45%,transparent);border-radius:7px;background:color-mix(in srgb,var(--bg) 55%,transparent);cursor:pointer;display:inline-grid;place-content:center;flex:0 0 20px;transition:background .15s,border-color .15s}
+.hcx .hc-ck:checked{background:var(--accent);border-color:var(--accent)}
+.hcx .hc-ck:checked::after{content:'';width:5px;height:10px;border:solid var(--pri-fg,#fff);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.hcx .selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0 0;font-size:.85rem;color:var(--muted)}
+.hcx .selbar:empty{display:none}
+.hcx .selbar label{display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;color:var(--text)}
+.hcx .selbar .sp{flex:1}
+.hcx .selbar button{background:var(--card);border:1px solid var(--border-2);color:var(--text);padding:7px 12px;font-size:.8rem;display:inline-flex;gap:5px;align-items:center}
+.hcx .selbar button.del{color:var(--red)}
+.hcx .hc-search{margin:12px 0 0}
+.hcx .welcome{margin:14px 0 4px;padding:14px 16px;border:1px solid var(--accent);border-radius:14px;background:color-mix(in srgb,var(--accent) 12%,var(--card2))}
+.hcx .welcome ol{margin:8px 0 10px;padding-left:20px;line-height:1.55;font-size:.92rem}
+.hcx .welcome-actions{display:flex;gap:10px;flex-wrap:wrap;margin:0}
+.hcx .protect{display:flex;align-items:center;gap:14px;padding:12px 14px;margin:0 0 12px;cursor:pointer;border:1px solid var(--border-2);border-radius:14px;background:color-mix(in srgb,var(--card3) 40%,transparent);transition:border-color .2s,background .2s}
+.hcx .protect input{position:absolute;opacity:0;width:0;height:0;margin:0;padding:0;border:0}
+.hcx .protect .sw{flex:0 0 auto;width:46px;height:27px;border-radius:999px;background:color-mix(in srgb,var(--muted) 35%,transparent);position:relative;transition:background .2s}
+.hcx .protect .sw::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.hcx .protect input:checked+.sw{background:var(--accent)}
+.hcx .protect input:checked+.sw::after{transform:translateX(19px)}
+.hcx .protect:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card2))}
+.hcx .protect .pt{display:flex;flex-direction:column;gap:3px}
+.hcx .protect .pt b{font-size:.98rem;color:var(--text)}
+.hcx .protect .pt small{color:var(--muted);font-size:.8rem;line-height:1.4;font-weight:400}
+.hcx ul{list-style:none;padding:0;margin:12px 0 0}
+.hcx li.up{padding:10px 0;border-top:1px solid var(--border);font-size:.9rem}
+.hcx li.up .bar{height:10px;background:color-mix(in srgb,var(--muted) 25%,transparent);border-radius:999px;margin-top:8px}
+.hcx li.up .bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--grad-a),var(--grad-b));box-shadow:0 0 14px color-mix(in srgb,var(--grad-b) 50%,transparent);transition:width .4s}
+.hcx li.up .msg{color:var(--muted);font-size:.8rem;margin-top:4px}
+.hcx li.up.fail .msg{color:var(--red)} .hcx li.up.ok .msg{color:var(--green)}
+.hcx li.up .row{display:flex;gap:8px;margin-top:6px}
+.hcx .st-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:6px}
+.hcx .st-card{border:1px solid var(--border-2);border-radius:16px;padding:14px;background:color-mix(in srgb,var(--card3) 40%,transparent);display:flex;flex-direction:column;gap:6px}
+.hcx .st-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.hcx .st-head .hint{margin:0}
+.hcx .st-badge{margin-left:8px;font-size:.7rem;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid var(--border-2)}
+.hcx .st-badge.ok{color:var(--accent-2)} .hcx .st-badge.off{color:var(--red)}
+.hcx .st-nums{font-size:.95rem}
+.hcx .st-nums b{font-size:1.35rem;font-weight:800}
+.hcx .st-pct{color:var(--muted);font-weight:600;margin-left:4px}
+.hcx .st-bar{height:10px;background:color-mix(in srgb,var(--muted) 25%,transparent);border-radius:999px;overflow:hidden}
+.hcx .st-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--grad-a),var(--grad-b));min-width:4px}
+.hcx .st-bar i.warn{background:linear-gradient(90deg,#f5d90a,#f76b15)} .hcx .st-bar i.full{background:linear-gradient(90deg,#f76b15,#e5484d)}
+.hcx .st-evo{margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.hcx .st-spark{display:block;width:100%;height:64px;margin:6px 0;overflow:visible}
+.hcx .st-area{fill:color-mix(in srgb,var(--accent) 20%,transparent);stroke:none}
+.hcx .st-line{fill:none;stroke:var(--accent-2);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.hcx .st-dot{fill:var(--accent-2)}
+.hcx .help details{border-top:1px solid var(--border);padding:10px 2px}
+.hcx .help summary{cursor:pointer;font-weight:700;font-size:.98rem;padding:4px 0;list-style-position:inside}
+.hcx .help details[open] summary{color:var(--accent-2)}
+.hcx .help ul,.hcx .help ol{list-style:disc;margin:8px 0 6px;padding-left:22px;line-height:1.55;font-size:.92rem;color:var(--text-2)}
+.hcx .help ol{list-style:decimal}
+.hcx .help li{margin:3px 0}
+.hcx .help p{font-size:.92rem}
+@media (max-width:820px){
+  .hcx{grid-template-columns:1fr;gap:12px;padding:12px 12px 60px}
+  .hcx .nav{position:static;max-height:none;flex-direction:row;align-items:center;overflow-x:auto;padding:8px;gap:6px;border-radius:16px}
+  .hcx .nav-brand{padding:0 6px 0 4px;flex:0 0 auto}
+  .hcx .nav-brand h1{font-size:1rem}
+  .hcx .nav-brand h1::before,.hcx .nav-brand .who{display:none}
+  .hcx #hcCats{display:contents}
+  .hcx .fm-grp{display:none}
+  .hcx .fm-item{width:auto;flex:0 0 auto;white-space:nowrap;gap:8px;border-color:var(--border-2);padding:7px 12px;font-size:.85rem}
+  .hcx .fm{padding:12px}
+  .hcx .fm-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+  .hcx .fm-grid .a{gap:4px}
+  .hcx .fm-grid .ibtn{width:28px;height:28px;padding:6px;border-radius:9px}
+  .hcx .store-pct{font-size:2.4rem}
+}
+`;
 function hcStyle(){
   if(document.getElementById('hcStyle')) return;
   const st = document.createElement('style'); st.id = 'hcStyle';
@@ -386,51 +553,108 @@ function hcStyle(){
     .hc-foot button{flex:1;margin:0;display:inline-flex;align-items:center;justify-content:center;gap:6px}
   `;
   document.head.appendChild(st);
+  const sx = document.createElement('style'); sx.id = 'hcStyleX'; sx.textContent = HC_CSS_X; document.head.appendChild(sx);
 }
+
+// ---------- Menu à gauche (comme Henzo Cloud) ----------
+const HC_IBP = {
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  restore: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>'
+};
+const hcIb = (name, title, cls, js, dis) => `<button class="ibtn ${cls || ''}" title="${HC_E(title)}" onclick="${js}" ${dis ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HC_IBP[name]}</svg></button>`;
+function hcNav(view){
+  const u = HC_ST.user || {}, adm = u.isAdmin !== false;
+  const it = (label, fn, on, hide) => hide ? '' : `<button class="fm-item${on ? ' on' : ''}" type="button" onclick="${fn}"><span>${label}</span></button>`;
+  return `<aside class="nav" aria-label="Menu">
+    <div class="nav-brand"><h1>Henzo Cloud</h1><span class="hint who">${HC_E(u.username || '')}</span></div>
+    ${it('⬆ Envoyer', "hcGo('send')", view === 'send')}
+    <div class="fm-grp">Mes fichiers</div><div id="hcCats"></div>
+    <div class="fm-grp">Emplacements</div>
+    ${it('🗑 Corbeille', 'hcTrash()', view === 'trash')}
+    ${it('📊 État des stockages', 'hcStorage()', view === 'storage', !adm)}
+    ${it('☁ Sauvegardes Drive', 'hcDrive()', view === 'drive', !adm)}
+    <div class="fm-grp">Réglages</div>
+    ${it('❓ Aide et guide', 'hcHelp()', view === 'help')}
+    <button class="fm-item" id="hcVaultBtn" type="button" onclick="hcVaultToggle()"><span>🔒 Coffre verrouillé</span></button>
+    ${it('⎋ Délier la Super App', 'hcDoUnlink()', false)}
+    ${it('✕ Fermer', "agCloseSheet('hcSheet')", false)}
+  </aside>`;
+}
+function hcRenderCats(){
+  const box = document.getElementById('hcCats'); if(!box) return;
+  const files = HC_ST.files || [], onFiles = HC_WIN.view === 'files';
+  box.innerHTML = HC_CATS.map(([k, l]) => {
+    const n = files.filter(f => hcInCat(f, k)).length;
+    if(!n && !['all', 'protected', 'encrypted'].includes(k) && !(onFiles && k === HC_ST.cat)) return '';
+    return `<button class="fm-item${onFiles && k === HC_ST.cat ? ' on' : ''}" type="button" title="${HC_E(HC_CAT_DESC[k] || '')}" onclick="hcSetCat('${k}')"><span>${HC_E(l)}</span><small>${n}</small></button>`;
+  }).join('');
+  hcVaultBtnRefresh();
+}
+window.hcGo = v => { if(v === 'send') hcSendView(); else hcManager(HC_ST.user, HC_ST.files, HC_ST.usage); };
 
 function hcManager(user, files, usage){
   hcStyle();
   HC_ST.user = user; HC_ST.files = files; HC_ST.usage = usage;
-  const pcOn = usage.pc && usage.pc.configured;
+  const seen = hcLs.get('hc_welcome') === '1';
   hcSheet(`
-    <div class="hc-usage" id="hcUsage"></div>
-    <div class="hc-row2">
-      <label class="btn-primary">${HC_IC('download', 16).replace('<svg', '<svg style="transform:rotate(180deg)"')} Envoyer des fichiers
-        <input type="file" multiple hidden onchange="hcPicked(this)"></label>
-      <label class="btn-secondary" style="cursor:pointer;margin:0">Envoyer un dossier
-        <input type="file" webkitdirectory multiple hidden onchange="hcPickedFolder(this)"></label>
-      ${pcOn ? `<select id="hcTarget" title="Où ranger les fichiers"><option value="auto">Automatique</option><option value="pc">Sur mon PC</option></select>` : ''}
-    </div>
-    <label class="hc-imp"><input type="checkbox" id="hcEncrypt" class="hc-ck"> <span><b>🔒 Chiffrer avant l'envoi</b><small>Le fichier et son nom sont chiffrés dans ton navigateur avec le mot de passe de ton coffre : ni le site, ni Cloudflare, ni Google ne peuvent les lire.</small></span></label>
-    <label class="hc-imp"><input type="checkbox" id="hcImportant" class="hc-ck"> <span><b>🛡 Fichier important</b><small>Pour tes RAW, presets et retouches : gardé en ligne sur une place réservée, copié sur ton PC et sur tes Google Drive.</small></span></label>
-    <div class="hc-drop">Glisse tes fichiers ou dossiers ici, ou touche « Envoyer des fichiers ».</div>
-    <details class="hc-note" id="hcNoteBox" ontoggle="hcNoteToggle(this)">
-      <summary><b>Envoyer du texte</b> <span style="color:var(--muted);font-size:.8rem">(à copier-coller)</span></summary>
-      <div class="ag-hint" style="margin:6px 0 0">Écris ou colle un texte (lien, code, adresse...) : il est rangé comme un fichier .txt, à copier depuis n'importe quel appareil.</div>
+    <section class="store" id="hcUsage"></section>
+    <section class="card fm"><div class="fm-main">
+      <div class="fm-bar">
+        <button id="hcBack" class="fm-back hidden" type="button" aria-label="Retour au dossier précédent" onclick="hcUp()">&#8249;</button>
+        <strong id="hcTitle">Tout</strong><span id="hcCount" class="hint"></span>
+        <button class="chip" type="button" onclick="hcGo('send')">⬆ Envoyer</button>
+      </div>
+      <p class="fm-desc" id="hcDesc"></p>
+      <div id="hcWelcome" class="welcome${seen ? ' hidden' : ''}">
+        <b>👋 Bienvenue dans ton cloud</b>
+        <ol>
+          <li><b>Envoyer :</b> touche « ⬆ Envoyer » pour ajouter des fichiers ou un dossier.</li>
+          <li><b>Important :</b> pour tes RAW et retouches, active « 🛡 Fichier important » : ils sont copiés à plusieurs endroits.</li>
+          <li><b>Secret :</b> active « 🔒 Chiffrer » pour que toi seul puisses lire un fichier.</li>
+          <li><b>Perdu ?</b> Le bouton « ❓ Aide et guide » du menu explique tout.</li>
+        </ol>
+        <p class="welcome-actions"><button type="button" onclick="hcHelp()">Ouvrir le guide</button> <button class="chip" type="button" onclick="hcWelcomeOk()">Compris, ne plus afficher</button></p>
+      </div>
+      <input class="hc-search" id="hcSearch" type="search" placeholder="Rechercher un fichier..." value="${HC_E(HC_ST.q)}" oninput="hcSearch(this.value)">
+      <div class="selbar" id="hcSelBar"></div>
+      <div id="hcList"></div>
+    </div></section>
+    <p class="hint" style="text-align:center">Connecté en tant que <b>${HC_E(user.username)}</b>, sans code : la Super App s'en charge. <button class="chip" type="button" onclick="hcRefresh()">↻ Rafraîchir</button></p>`, 'files');
+  hcRenderUsage(); hcRenderList(); hcLoadColors(); hcApplyScroll();
+}
+window.hcOpt = (k, v) => { HC_ST.opt[k] = v; };
+window.hcDeleteDir = i => { const d = HC_VIEW.dirs[i]; if(d) hcDeleteFolder(d); };
+window.hcWelcomeOk = () => { hcLs.set('hc_welcome', '1'); const w = document.getElementById('hcWelcome'); if(w) w.classList.add('hidden'); };
+
+// ---------- Vue « Envoyer » ----------
+function hcSendView(){
+  hcStyle();
+  const usage = HC_ST.usage || {}, pcOn = usage.pc && usage.pc.configured, o = HC_ST.opt;
+  hcSheet(`
+    <section class="card" id="hcDrop"><p><strong>Déposer des fichiers</strong></p>
+      ${pcOn ? `<label>Où envoyer ?
+        <select id="hcTarget" onchange="hcOpt('target',this.value)"><option value="auto"${o.target === 'auto' ? ' selected' : ''}>Automatique (en ligne d'abord, puis mon PC quand c'est plein)</option><option value="pc"${o.target === 'pc' ? ' selected' : ''}>Directement sur mon PC</option></select></label>` : ''}
+      <label class="protect"><input id="hcImportant" type="checkbox" ${o.important ? 'checked' : ''} onchange="hcOpt('important',this.checked)"><span class="sw" aria-hidden="true"></span>
+        <span class="pt"><b>🛡 Fichier important</b><small>Active pour tes RAW, presets et retouches : le fichier est gardé à plusieurs endroits (en ligne, sur ton PC et sur Google Drive) pour ne jamais être perdu.</small></span></label>
+      <label class="protect"><input id="hcEncrypt" type="checkbox" ${o.encrypt ? 'checked' : ''} onchange="hcOpt('encrypt',this.checked)"><span class="sw" aria-hidden="true"></span>
+        <span class="pt"><b>🔒 Chiffrer (seul toi peux lire)</b><small>Le fichier et son nom sont chiffrés dans ton navigateur avec le mot de passe de ton coffre, avant d'être envoyés. Le site, Render, Cloudflare et Google ne peuvent pas les lire. Pas d'aperçu en miniature. Si tu oublies le mot de passe, le fichier est perdu pour toujours.</small></span></label>
+      <label>Cet appareil s'appelle
+        <input id="hcDevice" maxlength="60" placeholder="Ex. Téléphone de Henzo" value="${HC_E(hcDevice())}" onchange="hcSetDevice(this)"></label>
+      <div class="dropzone">Glisse tes fichiers ou dossiers ici (partout sur la page), ou choisis-les ci-dessous.</div>
+      <input type="file" multiple onchange="hcPicked(this)">
+      <p class="hcx-actions"><button class="chip" type="button" onclick="this.nextElementSibling.click()">Choisir un dossier</button><input type="file" webkitdirectory multiple hidden onchange="hcPickedFolder(this)"></p>
+      <p class="hint">Les gros fichiers sont envoyés par morceaux. Si la connexion coupe, touche « Réessayer » : l'envoi reprend où il s'était arrêté.</p>
+      <div id="hcUps"></div>
+    </section>
+    <section class="card"><p><strong>Envoyer du texte</strong></p>
+      <p class="hint" style="margin:0 0 10px">Écris ou colle un texte (un lien, un code, une adresse...) : il est rangé comme un fichier .txt, et tu pourras le copier depuis n'importe quel appareil.</p>
       <input id="hcNoteTitle" maxlength="80" placeholder="Titre (facultatif)" oninput="hcNoteSave()">
-      <textarea id="hcNoteText" placeholder="Écris ou colle ton texte ici..." oninput="hcNoteSync();hcNoteSave()"></textarea>
-      <div class="row"><button class="btn-secondary" type="button" onclick="hcNotePaste()">Coller</button><button class="btn-primary" id="hcNoteSend" type="button" onclick="hcSendNote()" disabled>Envoyer le texte</button></div>
-      <div id="hcNoteMsg" class="ag-hint" style="margin:6px 0 0"></div>
-    </details>
-    <div id="hcUps"></div>
-    <input class="hc-search" id="hcSearch" type="search" placeholder="Rechercher un fichier..." value="${HC_E(HC_ST.q)}" oninput="hcSearch(this.value)">
-    <div class="hc-cats" id="hcCats"></div>
-    <div class="hc-crumb" id="hcCrumb"></div>
-    <div class="hc-selbar" id="hcSelBar"></div>
-    <div class="hc-list" id="hcList"></div>
-    <div class="hc-foot">
-      <button class="btn-secondary" onclick="hcRefresh()">${HC_IC('refresh', 14)} Rafraîchir</button>
-      <button class="btn-secondary" onclick="hcTrash()">${HC_IC('trash', 14)} Corbeille</button>
-      <button class="btn-secondary" onclick="hcStorage()">État des stockages</button>
-      <button class="btn-secondary" onclick="hcHelp()">❓ Aide</button>
-      <button class="btn-secondary" id="hcVaultBtn" onclick="hcVaultToggle()">🔒 Coffre verrouillé</button>
-      <button class="btn-secondary" onclick="hcDoUnlink()">Délier</button>
-    </div>
-    <label style="display:block;margin:14px 0 4px;font-size:.82rem;color:var(--muted)">Cet appareil s'appelle (affiché sur chaque fichier envoyé d'ici)
-      <input id="hcDevice" maxlength="60" placeholder="Ex. Téléphone de Henzo" value="${HC_E(hcDevice())}" onchange="hcSetDevice(this)" style="margin-top:4px"></label>
-    <div class="ag-hint">Connecté en tant que <b>${HC_E(user.username)}</b>, sans code : la Super App s'en charge.</div>`, 'files');
-  hcRenderUsage(); hcRenderUps(); hcRenderList(); hcLoadColors();
-  hcNoteRestore(); hcApplyScroll();
+      <textarea id="hcNoteText" rows="5" placeholder="Écris ou colle ton texte ici..." oninput="hcNoteSync();hcNoteSave()"></textarea>
+      <p class="hcx-actions"><button class="chip" type="button" onclick="hcNotePaste()">Coller</button> <button id="hcNoteSend" type="button" onclick="hcSendNote()" disabled>Envoyer le texte</button></p>
+      <p id="hcNoteMsg" class="hint"></p>
+    </section>`, 'send');
+  hcRenderUps(); hcNoteRestore(); hcApplyScroll();
 }
 
 async function hcLoadColors(){
@@ -445,20 +669,19 @@ function hcRenderUsage(){
   const free = Math.max(0, u.limit - u.used);
   let pc = '', pcOff = '';
   if(u.pc && u.pc.configured){
-    if(u.pc.online) pc = `<span class="hc-chip"><span class="dot"></span>PC allumé${u.pc.freeBytes != null ? ` · ${HC_SIZE(u.pc.freeBytes)} libres` : ''}</span>`;
+    if(u.pc.online) pc = `<span class="chip2"><span class="dot"></span>PC allumé${u.pc.freeBytes != null ? ` · ${HC_SIZE(u.pc.freeBytes)} libres` : ''}</span>`;
     else {
-      pc = `<span class="hc-chip off"><span class="dot"></span>PC éteint</span>`;
+      pc = `<span class="chip2 off"><span class="dot"></span>PC éteint</span>`;
       const ago = u.pc.lastSeen ? Math.round((Date.now() - new Date(u.pc.lastSeen)) / 60000) : null;
-      pcOff = `<div class="ag-hint" style="color:var(--red);margin:10px 0 0">Le site ne reçoit pas de nouvelles de ton PC (${ago == null ? 'jamais reçu' : ago < 60 ? `dernières nouvelles il y a ${ago} min` : `dernières nouvelles le ${HC_DATE(u.pc.lastSeen)}`}). Vérifie sur le PC que l'app Henzo Cloud est lancée : sa page <b>http://localhost:8788</b> dit ce qui ne va pas.
-        <button class="btn-secondary" style="margin-top:6px;width:auto;padding:6px 12px" onclick="hcRefresh()">Vérifier de nouveau</button></div>`;
+      pcOff = `<div class="hint" style="color:var(--red)">Le site ne reçoit pas de nouvelles de ton PC (${ago == null ? 'jamais reçu' : ago < 60 ? `dernières nouvelles il y a ${ago} min` : `dernières nouvelles le ${HC_DATE(u.pc.lastSeen)}`}). Vérifie sur le PC que l'app Henzo Cloud est lancée : sa page <b>http://localhost:8788</b> dit ce qui ne va pas.
+        <button class="chip" type="button" style="margin-top:6px" onclick="hcRefresh()">Vérifier de nouveau</button></div>`;
     }
   }
-  el.innerHTML = `<div class="hc-store">
-    <div class="hc-store-h"><b>Stockage en ligne</b><span class="hc-chip">${n} fichier${n > 1 ? 's' : ''}</span></div>
-    <div class="hc-store-pct">${pctTxt}<span>%</span></div>
-    <div class="hc-store-bar"><i style="width:${u.used > 0 ? `max(44px, ${pct}%)` : '0'}"></i><span>${HC_SIZE(free)} libres</span></div>
-    <div class="hc-store-sub"><span>${HC_SIZE(u.used)} utilisés sur ${HC_SIZE(u.limit)} (à vous tous)</span>${u.trash ? `<span>· Corbeille ${HC_SIZE(u.trash)}</span>` : ''}${pc}</div>
-    ${pcOff}</div>`;
+  el.innerHTML = `<div class="store-h"><b>Stockage en ligne</b><span class="chip2">${n} fichier${n > 1 ? 's' : ''}</span></div>
+    <div class="store-pct">${pctTxt}<span>%</span></div>
+    <div class="store-bar"><i style="width:${u.used > 0 ? `max(44px, ${pct}%)` : '0'}"></i><span>${HC_SIZE(free)} libres</span></div>
+    <div class="store-sub"><span>${HC_SIZE(u.used)} utilisés sur ${HC_SIZE(u.limit)} (à vous tous)</span>${u.trash ? `<span>· Corbeille ${HC_SIZE(u.trash)}</span>` : ''}${pc}</div>
+    ${pcOff}`;
 }
 
 // ---------- Catégories et dossiers ----------
@@ -520,7 +743,8 @@ function hcCompute(){
 }
 const hcVisible = () => hcCompute().files.map(x => x.f);
 window.hcSetCat = async c => {
-  HC_ST.cat = c; HC_ST.cwd = []; hcLs.set('hc_cat', c); HC_ST.sel.clear(); hcRenderList();
+  HC_ST.cat = c; HC_ST.cwd = []; hcLs.set('hc_cat', c); HC_ST.sel.clear();
+  if(HC_WIN.view !== 'files') hcManager(HC_ST.user, HC_ST.files, HC_ST.usage); else hcRenderList();
   if(c === 'encrypted' && !hcVaultOpen() && HC_ST.files.some(f => f.encrypted)) await hcUnlockVault(); // ouvre le coffre pour afficher les noms
 };
 window.hcOpenDir = i => { const d = HC_VIEW.dirs[i]; if(!d) return; HC_ST.cwd = d.path.split(HC_SEP); HC_ST.sel.clear(); hcRenderList(); };
@@ -529,68 +753,72 @@ window.hcUp = () => { HC_ST.cwd = HC_ST.cwd.slice(0, -1); HC_ST.sel.clear(); hcR
 function hcRenderList(){
   const box = document.getElementById('hcList'); if(!box) return;
   { const n = document.getElementById('hcVaultNote'); if(n) n.remove(); }
-  hcVaultBtnRefresh();
   const V = hcCompute();
-  // Catégories (avec le nombre de fichiers ; les vides sont cachées, sauf Tout, Protégés, Chiffrés et celle ouverte)
-  const cats = document.getElementById('hcCats');
-  if(cats) cats.innerHTML = HC_CATS.map(([k, l]) => {
-    const n = HC_ST.files.filter(f => hcInCat(f, k)).length;
-    if(!n && !['all', 'protected', 'encrypted'].includes(k) && k !== HC_ST.cat) return '';
-    return `<button class="hc-cat${k === HC_ST.cat ? ' on' : ''}" title="${HC_E(HC_CAT_DESC[k] || '')}" onclick="hcSetCat('${k}')">${HC_E(l)} <small>${n}</small></button>`;
-  }).join('');
-  const crumb = document.getElementById('hcCrumb');
-  if(crumb) crumb.innerHTML = HC_ST.cwd.length && !V.search ? `<button onclick="hcUp()">‹ Retour</button><span>${HC_E([(HC_CATS.find(c => c[0] === HC_ST.cat) || HC_CATS[0])[1], ...HC_ST.cwd].join(' › '))}</span>` : '';
+  hcRenderCats();
+  const catLabel = (HC_CATS.find(c => c[0] === HC_ST.cat) || HC_CATS[0])[1];
+  const put = (id, fn) => { const e = document.getElementById(id); if(e) fn(e); };
+  const total = V.files.length + V.dirs.reduce((t, d) => t + d.list.length, 0);
+  put('hcTitle', e => { e.textContent = V.search ? 'Recherche' : [catLabel, ...HC_ST.cwd].join(' › '); });
+  put('hcDesc', e => { e.textContent = V.search ? '' : HC_ST.cwd.length ? 'Tu es dans un dossier : le bouton « ‹ » en haut te ramène en arrière.' : (HC_CAT_DESC[HC_ST.cat] || ''); });
+  put('hcBack', e => e.classList.toggle('hidden', !(HC_ST.cwd.length && !V.search)));
+  put('hcCount', e => { e.textContent = `${total} fichier${total > 1 ? 's' : ''}`; });
   const ids = new Set(HC_ST.files.map(f => f.id));
   [...HC_ST.sel].forEach(id => { if(!ids.has(id)) HC_ST.sel.delete(id); }); // fichiers disparus
   hcRenderSel(V.files.map(x => x.f));
-  if(!V.files.length && !V.dirs.length){ box.innerHTML = `<div class="ag-empty">${HC_ST.q.trim() ? 'Aucun fichier ne correspond.' : HC_ST.files.length ? 'Aucun fichier ici.' : 'Aucun fichier pour l\'instant. Touche « Envoyer des fichiers ».'}</div>`; return; }
+  if(HC_ST.cat === 'encrypted' && !hcVaultOpen() && HC_ST.files.some(f => f.encrypted)) box.insertAdjacentHTML('beforebegin', '<div id="hcVaultNote" class="card" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-style:dashed;margin:12px 0 0"><span style="flex:1;min-width:200px;color:var(--muted)">🔒 Les noms de tes fichiers chiffrés sont cachés tant que le coffre est verrouillé.</span><button type="button" onclick="hcVaultToggle()">🔓 Ouvrir le coffre</button></div>');
+  if(!V.files.length && !V.dirs.length){ box.innerHTML = `<p class="hint">${HC_ST.q.trim() ? 'Aucun fichier ne correspond.' : HC_ST.files.length ? 'Aucun fichier ici.' : 'Aucun fichier pour le moment. Touche « ⬆ Envoyer ».'}</p>`; return; }
   const T = window.HCThumbs;
-  if(HC_ST.cat === 'encrypted' && !hcVaultOpen() && HC_ST.files.some(f => f.encrypted)) box.insertAdjacentHTML('beforebegin', '<div id="hcVaultNote" class="ag-hint" style="color:var(--text)">🔒 Les noms de tes fichiers chiffrés sont cachés tant que le coffre est verrouillé. <button class="btn-secondary" style="width:auto;margin:6px 0 0;padding:5px 12px" onclick="hcVaultToggle()">🔓 Ouvrir le coffre</button></div>');
-  else { const n = document.getElementById('hcVaultNote'); if(n) n.remove(); }
   const items = [
     ...V.dirs.map((d, i) => ({ d, i, date: d.list.reduce((m, f) => (f.createdAt > m ? f.createdAt : m), '') })),
     ...V.files.map(x => ({ x, date: x.f.createdAt }))
   ].sort((a, b) => (a.date < b.date ? 1 : -1));
-  let last = -1, html = '';
+  let last = -1, html = '', open = false;
+  const grid = () => { if(!open){ html += '<div class="fm-grid">'; open = true; } };
   for(const it of items){
-    if(!V.search){ const [lab, rank] = hcBucket(it.date); if(rank !== last){ last = rank; html += `<div class="hc-grp">${HC_E(lab)}</div>`; } }
+    if(!V.search){
+      const [lab, rank] = hcBucket(it.date);
+      if(rank !== last){ last = rank; if(open){ html += '</div>'; open = false; } html += `<h3 class="fm-h">${HC_E(lab)}</h3>`; }
+    }
+    grid();
     if(it.d){
-      const d = it.d, total = d.list.reduce((t, f) => t + f.size, 0);
-      html += `<div class="hc-f" data-did="${it.i}"><div class="hc-dirth" onclick="hcOpenDir(${it.i})">${hcFolderSvg(HC_ST.colors[d.path])}</div>
-        <div class="hc-in" onclick="hcOpenDir(${it.i})"><div class="hc-n">${HC_E(d.name)}</div><div class="hc-d">${d.list.length} élément${d.list.length > 1 ? 's' : ''} · ${HC_SIZE(total)}</div></div></div>`;
+      const d = it.d, total2 = d.list.reduce((t, f) => t + f.size, 0);
+      html += `<div class="f folder" data-did="${it.i}" title="Ouvrir le dossier" onclick="hcOpenDir(${it.i})"><div class="fold">${hcFolderSvg(HC_ST.colors[d.path])}</div>
+        <div class="in"><div class="n">${HC_E(d.name)}</div><div class="d">${d.list.length} élément${d.list.length > 1 ? 's' : ''} · ${HC_SIZE(total2)}</div></div>
+        <div class="a">${hcIb('trash', 'Mettre tout le dossier à la corbeille', 'del', `event.stopPropagation();hcDeleteDir(${it.i})`)}</div></div>`;
       continue;
     }
-    const { f, label } = it.x;
+    const { f, label } = it.x, id = HC_E(f.id);
     const k = T ? T.kind(f.name, f.mime) : 'file';
     const ext = (f.name.split('.').pop() || '').slice(0, 4).toUpperCase();
-    const where = f.location === 'pc' ? (f.offline ? ' · <span class="off">Sur le PC, hors ligne</span>' : ' · Sur le PC')
-      : f.moving ? ' · <span style="color:var(--accent)">Déplacement vers le PC...</span>'
-      : f.toPc ? ' · <span style="color:var(--accent)">En ligne, ira sur le PC quand il sera rallumé</span>' : '';
+    const where = f.location === 'pc' ? ` · <span class="${f.offline ? 'off' : ''}">${f.offline ? 'Sur le PC, hors ligne' : 'Sur le PC'}</span>`
+      : f.moving ? ' · <span class="wait">Déplacement vers le PC...</span>'
+      : f.toPc ? ' · <span class="wait">Ira sur le PC quand il sera rallumé</span>' : '';
     let badges = '';
     if(f.important){
       const n = (f.drive || []).length;
-      badges += ` · <span class="hc-tag">🛡 Important${n ? ` · ${n} copie${n > 1 ? 's' : ''} Drive` : ''}</span>`;
+      badges += ` · 🛡 Important${n ? ` · ${n} copie${n > 1 ? 's' : ''} Drive` : ''}`;
       if(f.driveError) badges += ` · <span class="off" title="${HC_E(f.driveError)}">Drive : ${HC_E(f.driveError)}</span>`;
       if(f.pcCopy === 'done') badges += ' · copie PC ✓';
-      else if(f.pcCopy === 'running') badges += ' · <span style="color:var(--accent)">copie PC en cours...</span>';
+      else if(f.pcCopy === 'running') badges += ' · <span class="wait">copie PC en cours...</span>';
       else if(f.pcCopy === 'error') badges += ` · <span class="off" title="${HC_E(f.pcCopyError || '')}">PC : ${HC_E(f.pcCopyError || 'copie échouée')}</span>`;
     }
-    if(f.encrypted) badges += ' · <span class="hc-tag">🔒 Chiffré</span>';
+    if(f.encrypted) badges += ' · 🔒 Chiffré';
     const canMove = f.location !== 'pc' && HC_ST.usage && HC_ST.usage.pc && HC_ST.usage.pc.configured;
     const on = HC_ST.sel.has(f.id);
-    const th = f.encrypted ? `<div class="hc-th" onclick="hcView('${HC_E(f.id)}')" style="font-size:1.3rem">🔒</div>`
-      : `<div class="hc-th k-${k}" data-th="${HC_E(f.id)}" onclick="hcView('${HC_E(f.id)}')">${T ? T.icon(k, 20) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${HC_E(f.id)}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>`;
-    html += `<div class="hc-f${on ? ' on' : ''}" data-fid="${HC_E(f.id)}" data-flabel="${HC_E(label)}">
-      <input type="checkbox" class="hc-ck" title="Sélectionner" ${on ? 'checked' : ''} onchange="hcToggle('${HC_E(f.id)}', this.checked)">
+    const th = f.encrypted ? `<div class="th" onclick="hcView('${id}')" style="font-size:1.6rem">🔒</div>`
+      : `<div class="th k-${k}" data-th="${id}" onclick="hcView('${id}')">${T ? T.icon(k, 22) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${id}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>`;
+    html += `<div class="f${on ? ' on' : ''}" data-fid="${id}" data-flabel="${HC_E(label)}">
+      <label class="ck" title="Sélectionner"><input type="checkbox" class="hc-ck" ${on ? 'checked' : ''} onchange="hcToggle('${id}', this.checked)"></label>
       ${th}
-      <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(label)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${badges}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
-      <div class="hc-a">
-        <button class="${f.important ? 'imp' : ''}" title="${f.important ? 'Retirer « Important » (et les copies de sauvegarde)' : 'Marquer comme Important : copie sur ton PC et tes Google Drive'}" onclick="hcImportant('${HC_E(f.id)}')" ${f.location === 'pc' ? 'disabled' : ''}>${HC_SHIELD}</button>
-        <button title="Télécharger" onclick="hcDownload('${HC_E(f.id)}')" ${f.offline ? 'disabled' : ''}>${HC_IC('download', 16)}</button>
-        ${canMove ? `<button title="Déplacer sur mon PC (libère la place en ligne)" onclick="hcMove('${HC_E(f.id)}')" ${f.moving || f.toPc ? 'disabled' : ''}>${HC_PC}</button>` : ''}
-        <button class="del" title="Mettre à la corbeille" onclick="hcDelete('${HC_E(f.id)}')">${HC_IC('trash', 16)}</button>
+      <div class="in" onclick="hcView('${id}')"><div class="n">${HC_E(label)}</div><div class="d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${badges}${f.device ? ` · <span class="dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
+      <div class="a">
+        ${hcIb('shield', f.important ? 'Retirer « Important » (et les copies de sauvegarde)' : 'Marquer comme Important : copie sur ton PC et tes Google Drive', f.important ? 'on' : '', `hcImportant('${id}')`, f.location === 'pc')}
+        ${hcIb('download', 'Télécharger' + (f.encrypted ? ' (déchiffré dans ton navigateur)' : ''), '', `hcDownload('${id}')`, f.offline)}
+        ${canMove ? hcIb('pc', 'Déplacer sur mon PC : libère de la place en ligne', '', `hcMove('${id}')`, f.moving || f.toPc) : ''}
+        ${hcIb('trash', 'Mettre à la corbeille (récupérable pendant 30 jours)', 'del', `hcDelete('${id}')`)}
       </div></div>`;
   }
+  if(open) html += '</div>';
   box.innerHTML = html;
   hcAttachMenu(box);
   V.files.map(x => x.f).filter(f => f.moving).forEach(f => hcWatchMove(f.id));
@@ -769,7 +997,7 @@ async function hcReveal(files){
     try { const m = await HC_VM.decryptMeta(f.encMeta); f.meta = m; f.name = String(m.name || f.name); f.note = m.note || ''; } catch(e){ /* illisible : le nom reste caché */ }
   }
 }
-function hcVaultBtnRefresh(){ const b = document.getElementById('hcVaultBtn'); if(b) b.textContent = hcVaultOpen() ? '🔓 Coffre ouvert (verrouiller)' : '🔒 Coffre verrouillé'; }
+function hcVaultBtnRefresh(){ const b = document.getElementById('hcVaultBtn'); if(b){ const t = b.querySelector('span') || b; t.textContent = hcVaultOpen() ? '🔓 Coffre ouvert (verrouiller)' : '🔒 Coffre verrouillé'; } }
 // Demande le mot de passe (une fois par visite). Rend true si le coffre est ouvert.
 function hcUnlockVault(){
   return new Promise(async resolve => {
@@ -855,13 +1083,15 @@ function hcCtxOpen(x, y, items){
     b.onclick = () => { hcCtxClose(); it.run(); };
     box.appendChild(b);
   }
+  hcCtxAt = Date.now();
   document.body.appendChild(box);
   box.style.left = Math.max(8, Math.min(x, window.innerWidth - box.offsetWidth - 8)) + 'px';
   box.style.top = Math.max(8, Math.min(y, window.innerHeight - box.offsetHeight - 8)) + 'px';
 }
 document.addEventListener('pointerdown', e => { if(!e.target.closest || !e.target.closest('#hcCtx')) hcCtxClose(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape') hcCtxClose(); });
-window.addEventListener('scroll', () => hcCtxClose(), true);
+let hcCtxAt = 0;
+window.addEventListener('scroll', () => { if(Date.now() - hcCtxAt > 400) hcCtxClose(); }, true); // un défilement ferme le menu, sauf celui qui accompagne son ouverture
 function hcMenuItems(row){
   if(row.dataset.fid){
     const f = HC_ST.files.find(x => x.id === row.dataset.fid); if(!f) return [];
@@ -1081,59 +1311,91 @@ function hcSparkline(hist){
   const last = hist[hist.length - 1];
   const weekAgo = [...hist].reverse().find(p => (Date.parse(last.day) - Date.parse(p.day)) / 86400000 >= 7) || hist[0];
   const days = Math.round((Date.parse(last.day) - Date.parse(weekAgo.day)) / 86400000);
-  return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:64px;display:block"><path d="${area}" fill="color-mix(in srgb,var(--accent) 22%,transparent)"/><polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${x(hist.length - 1).toFixed(1)}" cy="${y(last.used).toFixed(1)}" r="3.5" fill="var(--accent)"/></svg>`,
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" class="st-spark" preserveAspectRatio="none" aria-hidden="true"><path d="${area}" class="st-area"/><polyline points="${pts.join(' ')}" class="st-line"/><circle cx="${x(hist.length - 1).toFixed(1)}" cy="${y(last.used).toFixed(1)}" r="3.5" class="st-dot"/></svg>`,
     text: `${hcDelta(last.used - weekAgo.used)} sur ${days} jour${days > 1 ? 's' : ''} · ${hist.length} relevés (du ${HC_DATE(hist[0].day)} au ${HC_DATE(last.day)})` };
 }
 window.hcStorage = async function(){
   hcStyle();
-  hcSheet(`<div class="ag-empty">Chargement de l'état des stockages...</div>`, 'storage');
+  const wrap = inner => `<section class="card"><p><strong>État des stockages</strong></p><p class="hint" style="margin-top:0">La place utilisée et libre de chaque endroit où sont rangés tes fichiers, et comment elle évolue (un relevé par jour).</p>${inner}</section>`;
+  hcSheet(wrap('<p class="hint">Chargement...</p>'), 'storage');
   let data;
   try { data = await hcApi('GET', '/storage'); }
-  catch(e){
-    hcSheet(`<div class="ag-hint" style="margin-top:0;color:var(--red)">${HC_E(e.status === 403 ? "Cette page est réservée au compte administrateur de Henzo Cloud (celui qui a été relié)." : e.message)}</div><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button>`, 'storage');
-    return;
-  }
+  catch(e){ hcSheet(wrap(`<p class="error">${HC_E(e.status === 403 ? "Cette page est réservée au compte administrateur de Henzo Cloud (celui qui a été relié)." : e.message)}</p>`), 'storage'); return; }
   const cards = (data.sources || []).map(s => {
-    let h = `<div class="hc-st"><div class="hc-store-h"><b>${HC_E(s.label)}</b>${s.email ? `<span class="ag-hint" style="margin:0">(${HC_E(s.email)})</span>` : ''}${s.kind === 'pc' ? `<span class="hc-chip${s.online ? '' : ' off'}"><span class="dot"></span>${s.online ? 'allumé' : 'éteint'}</span>` : ''}</div>`;
-    if(s.error){ return h + `<div class="ag-hint" style="color:var(--red)">${HC_E(s.error)}</div></div>`; }
+    let h = `<div class="st-card"><div class="st-head"><strong>${HC_E(s.label)}</strong>${s.email ? `<span class="hint"> (${HC_E(s.email)})</span>` : ''}${s.kind === 'pc' ? `<span class="st-badge ${s.online ? 'ok' : 'off'}">${s.online ? 'allumé' : 'éteint'}</span>` : ''}</div>`;
+    if(s.error) return h + `<p class="error">${HC_E(s.error)}</p></div>`;
     if(s.total){
       const p = hcPct(s.used, s.total);
-      h += `<div style="margin:8px 0 4px"><b>${HC_SIZE(s.used)}</b> utilisés sur ${HC_SIZE(s.total)} <span style="color:var(--muted)">${hcFmtPct(p)}</span></div>
-        <div class="hc-bar"><i style="width:${p}%;${p >= 90 ? 'background:var(--red)' : p >= 75 ? 'background:#e0a43a' : ''}"></i></div>
-        <div class="ag-hint" style="margin:4px 0 0">Libre : ${HC_SIZE(s.free)}${p >= 90 ? ' - presque plein !' : ''}</div>`;
+      h += `<div class="st-nums"><b>${HC_SIZE(s.used)}</b> utilisés sur ${HC_SIZE(s.total)} <span class="st-pct">${hcFmtPct(p)}</span></div>
+        <div class="st-bar"><i class="${p >= 90 ? 'full' : p >= 75 ? 'warn' : ''}" style="width:${p}%"></i></div>
+        <div class="hint" style="margin:0">Libre : ${HC_SIZE(s.free)}${p >= 90 ? ' - presque plein !' : ''}</div>`;
     } else {
-      h += `<div style="margin:8px 0 4px"><b>${HC_SIZE(s.used)}</b>${s.total === null && s.kind === 'drive' ? ' utilisés (espace illimité)' : ' utilisés'}</div>
-        ${s.kind === 'drive' && s.free == null ? '' : `<div class="ag-hint" style="margin:0">${s.free == null ? "Place libre : inconnue (le PC ne l'a pas encore indiquée)" : 'Libre sur le disque : ' + HC_SIZE(s.free)}</div>`}`;
+      h += `<div class="st-nums"><b>${HC_SIZE(s.used)}</b>${s.total === null && s.kind === 'drive' ? ' utilisés (espace illimité)' : ' utilisés'}</div>
+        ${s.kind === 'drive' && s.free == null ? '' : `<div class="hint" style="margin:0">${s.free == null ? "Place libre : inconnue (le PC ne l'a pas encore indiquée)" : 'Libre sur le disque : ' + HC_SIZE(s.free)}</div>`}`;
     }
-    if(s.detailBytes) h += `<div class="ag-hint" style="margin:2px 0 0">dont ${HC_SIZE(s.detailBytes)} de ${HC_E(s.detailLabel)}</div>`;
-    if(s.kind === 'drive' && s.trashBytes) h += `<div class="ag-hint" style="margin:2px 0 0">Corbeille Google Drive : ${HC_SIZE(s.trashBytes)}</div>`;
-    if(s.kind === 'pc' && !s.online && s.lastSeen) h += `<div class="ag-hint" style="margin:2px 0 0">Vu pour la dernière fois le ${HC_E(new Date(s.lastSeen).toLocaleString('fr-FR'))}</div>`;
+    if(s.detailBytes) h += `<div class="hint" style="margin:0">dont ${HC_SIZE(s.detailBytes)} de ${HC_E(s.detailLabel)}</div>`;
+    if(s.kind === 'drive' && s.trashBytes) h += `<div class="hint" style="margin:0">Corbeille Google Drive : ${HC_SIZE(s.trashBytes)}</div>`;
+    if(s.kind === 'pc' && !s.online && s.lastSeen) h += `<div class="hint" style="margin:0">Vu pour la dernière fois le ${HC_E(new Date(s.lastSeen).toLocaleString('fr-FR'))}</div>`;
     const sp = hcSparkline(s.history);
-    h += `<div style="margin-top:10px"><div class="ag-hint" style="margin:0 0 4px">Évolution (30 jours)</div>${sp.svg}<div class="ag-hint" style="margin:4px 0 0">${HC_E(sp.text)}</div></div></div>`;
+    h += `<div class="st-evo"><div class="hint" style="margin:0">Évolution (30 jours)</div>${sp.svg}<div class="hint" style="margin:0">${HC_E(sp.text)}</div></div></div>`;
     return h;
   }).join('');
-  hcSheet(`<div class="ag-hint" style="margin-top:0">La place utilisée et libre de chaque endroit où sont rangés tes fichiers, et comment elle évolue (un relevé par jour).</div>${cards || '<div class="ag-empty">Aucun stockage à afficher.</div>'}
-    <div class="hc-foot"><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button><button class="btn-secondary" onclick="hcStorage()">${HC_IC('refresh', 14)} Rafraîchir</button></div>`, 'storage');
+  hcSheet(wrap(`<div class="st-list">${cards || '<p class="hint">Aucun stockage à afficher.</p>'}</div>`), 'storage');
+};
+
+// ---------- Sauvegardes Google Drive (administrateur) ----------
+window.hcDrive = async function(){
+  hcStyle();
+  const wrap = inner => `<section class="card"><p><strong>Sauvegardes Google Drive</strong></p><p class="hint" style="margin-top:0">Ce que Henzo Cloud a rangé dans le dossier « Henzo Cloud - Sauvegardes » de chaque Drive. « Suivi » = fichier important connu du cloud. « Pas suivi » = reste ou ajout à la main. Supprimer un fichier suivi le fait recopier au prochain passage, sauf si tu retires d'abord sa protection.</p>${inner}</section>`;
+  hcSheet(wrap('<p class="hint">Chargement...</p>'), 'drive');
+  let data;
+  try { data = await hcApi('GET', '/drive'); }
+  catch(e){ hcSheet(wrap(`<p class="error">${HC_E(e.status === 403 ? "Cette page est réservée au compte administrateur de Henzo Cloud (celui qui a été relié)." : e.message)}</p>`), 'drive'); return; }
+  HC_ST.drive = data.accounts || [];
+  const msg = HC_ST.driveMsg || ''; HC_ST.driveMsg = '';
+  const html = HC_ST.drive.length ? HC_ST.drive.map((a, ai) => {
+    const total = a.files.reduce((n, f) => n + f.size, 0);
+    return `<p style="margin:14px 0 4px"><strong>${HC_E(a.account)}</strong>${a.email ? `<span class="hint"> (${HC_E(a.email)})</span>` : ''} · ${a.files.length} fichier${a.files.length > 1 ? 's' : ''} · ${HC_SIZE(total)}
+      <button class="chip del" type="button" ${a.files.length ? '' : 'disabled'} onclick="hcDriveEmpty(${ai})">Vider ce Drive</button></p>
+      ${a.error ? `<p class="error">${HC_E(a.error)}</p>` : ''}
+      ${a.files.map((f, fi) => `<div class="f"><div class="in" style="cursor:default"><div class="n">${HC_E(f.name)}</div><div class="d">${HC_SIZE(f.size)} · ${f.tracked ? 'suivi par Henzo Cloud' : 'pas suivi (reste ou ajout à la main)'}</div></div>
+        <div class="a">${hcIb('trash', 'Supprimer de ce Drive', 'del', `hcDriveDel(${ai},${fi})`)}</div></div>`).join('')}`;
+  }).join('') : '<p class="hint">Aucun Drive n\'est relié (réglage GDRIVE_ACCOUNTS).</p>';
+  hcSheet(wrap(`${msg ? `<p class="hint">${HC_E(msg)}</p>` : ''}${html}`), 'drive');
+};
+window.hcDriveEmpty = async function(ai){
+  const a = HC_ST.drive[ai]; if(!a) return;
+  if(prompt(`Vider tout le dossier de sauvegarde de « ${a.account} » (${a.files.length} fichiers) ?\nLes fichiers encore protégés seront recopiés au prochain passage.\n\nTape VIDER pour confirmer.`) !== 'VIDER') return;
+  try { const r = await hcApi('POST', `/drive/${encodeURIComponent(a.account)}/empty`, {}); HC_ST.driveMsg = `${r.deleted} fichier(s) supprimé(s) de « ${a.account} ».`; } catch(e){ alert(e.message); }
+  await hcDrive(); hcRefresh();
+};
+window.hcDriveDel = async function(ai, fi){
+  const a = HC_ST.drive[ai], f = a && a.files[fi]; if(!f) return;
+  if(!await hcAsk(`Supprimer « ${f.name} » du Drive « ${a.account} » ?${f.tracked ? '\n\nCe fichier est protégé : il sera recopié au prochain passage, sauf si tu retires sa protection.' : ''}`)) return;
+  try { await hcApi('DELETE', `/drive/${encodeURIComponent(a.account)}/files/${encodeURIComponent(f.id)}`); } catch(e){ alert(e.message); }
+  await hcDrive(); hcRefresh();
 };
 
 // ---------- Aide intégrée ----------
 window.hcHelp = function(){
   hcStyle();
-  const D = (t, inner, open) => `<details class="hc-note"${open ? ' open' : ''}><summary><b>${t}</b></summary><div class="hc-help">${inner}</div></details>`;
-  hcSheet(`<div class="ag-hint" style="margin-top:0">Henzo Cloud range tes fichiers à plusieurs endroits sûrs. Touche un titre pour lire l'explication.</div>
-  ${D('Les catégories', `<ul><li><b>Tout :</b> tes fichiers normaux, du plus récent au plus ancien. Les dossiers s'ouvrent d'un clic, le bouton « ‹ Retour » ramène en arrière.</li><li><b>🛡 Protégés :</b> tes fichiers importants (RAW, presets, retouches).</li><li><b>🔒 Chiffrés :</b> tes fichiers secrets, lisibles par toi seul.</li><li><b>Photos, Vidéos, Musique, Documents, Presets et créations, Autres :</b> le reste, classé par type.</li></ul>`, true)}
-  ${D('Envoyer un fichier ou un dossier', `<ul><li>« Envoyer des fichiers » ou « Envoyer un dossier » (ou glisse-les dans la zone en pointillés sur ordinateur).</li><li><b>Automatique</b> = en ligne d'abord, puis sur ton PC quand c'est plein. <b>Sur mon PC</b> = directement sur ton PC.</li><li>Les gros fichiers partent par morceaux : si la connexion coupe, touche « Réessayer », l'envoi reprend où il s'était arrêté.</li><li>Un simple texte (lien, code) s'envoie avec « Envoyer du texte » : il est rangé comme un fichier .txt.</li></ul>`)}
-  ${D('🛡 Fichier important : ne jamais le perdre', `<ul><li>Coche « 🛡 Fichier important » avant d'envoyer, ou touche le bouclier d'un fichier.</li><li>Il est gardé <b>en ligne</b> sur une place réservée et n'est jamais déplacé tout seul.</li><li>Il est copié sur <b>ton PC</b> et sur <b>tes deux Google Drive</b>.</li><li>Si tu renvoies un fichier important du même nom, on te <b>demande avant de le remplacer</b> (l'ancien reste 30 jours à la corbeille).</li><li>En retirant la protection, on te demande si les copies doivent être supprimées aussi.</li></ul>`)}
-  ${D('🔒 Fichier chiffré : que toi seul puisses le lire', `<ul><li>Coche « 🔒 Chiffrer avant l'envoi », ou appui long sur un fichier puis « Chiffrer ce fichier… ».</li><li>Le fichier est brouillé <b>dans ton navigateur</b> avec le mot de passe de ton coffre. Le site, Render, Cloudflare et Google ne voient que du contenu illisible, et le <b>nom</b> aussi est caché.</li><li>Pour voir les noms ou ouvrir un fichier chiffré, <b>ouvre le coffre</b> (bouton « 🔒 Coffre verrouillé ») et tape ton mot de passe.</li><li><b>Si tu oublies ce mot de passe, les fichiers chiffrés sont perdus pour toujours.</b> Personne ne peut le retrouver.</li><li>Pas de miniature ni d'aperçu rapide pour ces fichiers.</li><li>Pour remettre en clair : coffre ouvert, appui long puis « 🔓 Déchiffrer ».</li><li>Ce coffre est différent du coffre de mots de passe de la Super App.</li></ul>`)}
-  ${D('Où sont mes fichiers ?', `<ul><li><b>En ligne (Cloudflare R2) :</b> accessible partout, espace limité (voir « État des stockages »).</li><li><b>Mon PC :</b> sans limite pratique, mais accessible seulement quand le PC est <b>allumé</b> avec le programme Henzo Cloud lancé.</li><li><b>Google Drive :</b> les copies de sauvegarde de tes fichiers importants.</li></ul><p class="ag-hint">Sous chaque fichier, la ligne grise indique où il est : « Sur le PC », « 2 copies Drive », « copie PC ✓ »…</p>`)}
-  ${D('Appui long (ou clic droit)', `<ul><li><b>Sur un fichier :</b> Ouvrir, Télécharger, Renommer, Propriétés et note, Chiffrer, Important, Déplacer sur mon PC, Corbeille.</li><li><b>Sur un dossier :</b> Ouvrir, Renommer, Couleur (toutes les couleurs au choix), Propriétés, Corbeille.</li></ul>`)}
-  ${D('Supprimer et récupérer un fichier', `<ul><li>La corbeille met le fichier de côté pendant <b>30 jours</b> : tu peux le restaurer depuis « Corbeille ».</li><li>Après 30 jours, ou avec « Vider la corbeille », il est supprimé pour de bon, copies Drive et PC comprises.</li></ul>`)}
-  <div class="hc-foot"><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button></div>`, 'help');
+  const D = (t, inner, open) => `<details${open ? ' open' : ''}><summary>${t}</summary>${inner}</details>`;
+  hcSheet(`<section class="card help"><p><strong>❓ Guide : comment ça marche</strong></p>
+    <p class="hint" style="margin-top:0">Henzo Cloud range tes fichiers à plusieurs endroits sûrs. Touche un titre ci-dessous pour lire l'explication. Chaque bouton a aussi une petite bulle d'aide (survol, ou appui long sur téléphone).</p>
+  ${D('Le menu à gauche, en bref', `<ul><li><b>⬆ Envoyer :</b> ajouter des fichiers, des dossiers, ou écrire un texte.</li><li><b>Tout :</b> tes fichiers normaux, du plus récent au plus ancien. Les dossiers s'ouvrent d'un clic.</li><li><b>🛡 Protégés :</b> tes fichiers importants (RAW, presets, retouches).</li><li><b>🔒 Chiffrés :</b> tes fichiers secrets, lisibles par toi seul.</li><li><b>Photos, Vidéos, Musique, Documents, Presets et créations, Autres :</b> le reste, classé par type.</li><li><b>🗑 Corbeille :</b> les fichiers supprimés, récupérables pendant 30 jours.</li><li><b>📊 État des stockages :</b> la place utilisée et libre de chaque endroit, et comment elle évolue.</li><li><b>☁ Sauvegardes Drive :</b> ce qui est copié sur tes Google Drive.</li><li><b>Coffre :</b> ouvre ou verrouille le mot de passe qui protège tes fichiers chiffrés.</li></ul>`, true)}
+  ${D('Envoyer un fichier ou un dossier', `<ol><li>Touche « ⬆ Envoyer ».</li><li>Glisse tes fichiers ou dossiers dans la zone en pointillés (ou n'importe où sur la page), ou utilise « Choisir… ».</li><li>« Où envoyer ? » : <b>Automatique</b> = en ligne d'abord, puis sur ton PC quand c'est plein. <b>Directement sur mon PC</b> = le fichier va sur ton PC.</li><li>Les gros fichiers partent par morceaux : si la connexion coupe, touche « Réessayer », l'envoi reprend où il s'était arrêté.</li></ol><p class="hint">Pour garder un simple texte (un lien, un code), utilise « Envoyer du texte » : il est rangé comme un fichier .txt.</p>`)}
+  ${D('🛡 Fichier important : ne jamais le perdre', `<p>Active l'interrupteur « 🛡 Fichier important » avant d'envoyer, ou touche le bouclier d'un fichier.</p><ul><li>Il est gardé <b>en ligne</b> sur une place réservée, et n'est jamais déplacé tout seul.</li><li>Il est copié sur <b>ton PC</b>, sous son vrai nom, dans le dossier que tu as choisi.</li><li>Il est copié sur <b>tes deux Google Drive</b>.</li><li>Si tu renvoies un fichier important qui existe déjà sous le même nom, on te <b>demande avant de le remplacer</b>. L'ancienne version reste 30 jours à la corbeille.</li><li>Si tu retires la protection, on te demande si les copies doivent être supprimées aussi.</li></ul>`)}
+  ${D('🔒 Fichier chiffré : que toi seul puisses le lire', `<ul><li>Active « 🔒 Chiffrer » avant d'envoyer, ou appui long sur un fichier puis « Chiffrer ce fichier… ».</li><li>Le fichier est brouillé <b>dans ton navigateur</b> avec le mot de passe de ton coffre. Le site, Render, Cloudflare et Google ne voient que du contenu illisible.</li><li>Son <b>nom</b> est caché aussi : tu le vois seulement quand le coffre est ouvert.</li><li>Pour voir les noms ou ouvrir un fichier chiffré, <b>ouvre le coffre</b> (bouton « 🔒 Coffre verrouillé » du menu) et tape ton mot de passe.</li><li><b>Si tu oublies le mot de passe, les fichiers chiffrés sont perdus pour toujours.</b> Personne ne peut le retrouver.</li><li>Pas de miniature ni d'aperçu rapide pour les fichiers chiffrés.</li><li><b>Pour remettre un fichier en clair :</b> coffre ouvert, appui long sur le fichier (ou un dossier chiffré) puis « 🔓 Déchiffrer ».</li><li>Ce coffre est différent du coffre de mots de passe de la Super App.</li></ul>`)}
+  ${D('Où sont mes fichiers ?', `<ul><li><b>En ligne (Cloudflare R2) :</b> accessible partout, mais l'espace est limité (voir « État des stockages »).</li><li><b>Mon PC :</b> sans limite pratique, mais accessible seulement quand le PC est <b>allumé</b> avec le programme Henzo Cloud lancé.</li><li><b>Google Drive :</b> les copies de sauvegarde de tes fichiers importants, dans un dossier « Henzo Cloud - Sauvegardes ».</li></ul><p class="hint">Sous chaque fichier, la ligne grise indique où il est : « Sur le PC », « 2 copies Drive », « copie PC ✓ »…</p>`)}
+  ${D('Appui long (ou clic droit)', `<ul><li><b>Sur un fichier :</b> Ouvrir, Télécharger, Renommer, Propriétés (taille, date, emplacement, note…), Chiffrer, marquer Important, Déplacer sur mon PC, Corbeille.</li><li><b>Sur un dossier :</b> Ouvrir, Renommer, Couleur (toutes les couleurs au choix), Propriétés, Corbeille.</li></ul>`)}
+  ${D('Les dossiers', `<ul><li>Un clic sur un dossier l'ouvre. Le bouton « ‹ » en haut permet de revenir en arrière.</li><li>Quand tu envoies un dossier, tous ses fichiers et sous-dossiers sont envoyés et rangés pareil.</li><li>Renommer un dossier renomme tous les fichiers qu'il contient.</li></ul>`)}
+  ${D('Supprimer et récupérer un fichier', `<ul><li>La corbeille met le fichier de côté pendant <b>30 jours</b> : tu peux le restaurer depuis « 🗑 Corbeille ».</li><li>Après 30 jours, ou avec « Vider la corbeille », il est supprimé pour de bon, copies Drive et PC comprises.</li></ul>`)}
+  </section>`, 'help');
 };
 
 window.hcTrash = async function(){
   hcStyle();
-  if(HC_WIN.view !== 'trash' || !document.getElementById('hcSheet')) hcSheet(`<div class="ag-empty">Chargement de la corbeille...</div>`);
+  if(HC_WIN.view !== 'trash' || !document.getElementById('hcSheet')) hcSheet(`<section class="card"><p class="hint" style="margin:0">Chargement de la corbeille...</p></section>`, 'trash');
   try {
     const { files, days } = await hcApi('GET', '/trash');
     HC_ST.trash = files; HC_ST.days = days;
@@ -1141,7 +1403,7 @@ window.hcTrash = async function(){
     [...HC_ST.tsel].forEach(id => { if(!ids.has(id)) HC_ST.tsel.delete(id); });
     hcRenderTrash();
   } catch(e){
-    hcSheet(`<div class="ag-hint" style="color:var(--red)">${HC_E(e.message)}</div><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button>`);
+    hcSheet(`<section class="card"><p class="error" style="margin:0">${HC_E(e.message)}</p></section>`, 'trash');
   }
 };
 function hcRenderTrash(){
@@ -1149,25 +1411,23 @@ function hcRenderTrash(){
   const total = files.reduce((t, f) => t + f.size, 0);
   const n = HC_ST.tsel.size;
   const all = files.length && files.every(f => HC_ST.tsel.has(f.id));
-  hcSheet(`
-    <div class="ag-hint" style="margin-top:0">Les fichiers supprimés restent ici <b>${HC_ST.days} jours</b>, puis partent pour de bon. Ils prennent encore de la place tant qu'ils sont ici${total ? ` (${HC_SIZE(total)})` : ''}.</div>
-    ${files.length ? `<div class="hc-selbar">
+  hcSheet(`<section class="card"><p><strong>Corbeille</strong></p>
+    <p class="hint" style="margin-top:0">Les fichiers supprimés restent ici <b>${HC_ST.days} jours</b>, puis partent pour de bon. Ils prennent encore de la place tant qu'ils sont ici${total ? ` (${HC_SIZE(total)})` : ''}.</p>
+    ${files.length ? `<div class="selbar">
       <label><input type="checkbox" class="hc-ck" ${all ? 'checked' : ''} onchange="hcTSelAll(this.checked)"> ${n ? `${n} sélectionné${n > 1 ? 's' : ''}` : 'Tout sélectionner'}</label>
       <span class="sp"></span>
       ${n ? `<button onclick="hcBatchRestore()">${HC_IC('refresh', 14)} Restaurer</button>
         <button class="del" onclick="hcBatchKill()">${HC_IC('trash', 14)} Supprimer pour de bon</button>` : ''}
     </div>` : ''}
-    <div class="hc-list">${files.length ? files.map(f => { const on = HC_ST.tsel.has(f.id); return `<div class="hc-f${on ? ' on' : ''}">
-      <input type="checkbox" class="hc-ck" ${on ? 'checked' : ''} onchange="hcTToggle('${HC_E(f.id)}', this.checked)">
-      <div class="hc-in"><div class="hc-n">${HC_E(f.name)}</div><div class="hc-d">${HC_SIZE(f.size)} · part pour de bon dans ${f.daysLeft} jour${f.daysLeft > 1 ? 's' : ''}${f.location === 'pc' ? ' · sur le PC' : ''}</div></div>
-      <div class="hc-a">
-        <button title="Restaurer" onclick="hcRestore('${HC_E(f.id)}')">${HC_IC('refresh', 16)}</button>
-        <button class="del" title="Supprimer pour de bon" onclick="hcKill('${HC_E(f.id)}')">${HC_IC('trash', 16)}</button>
-      </div></div>`; }).join('') : '<div class="ag-empty">La corbeille est vide.</div>'}</div>
-    <div class="hc-foot">
-      <button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button>
-      ${files.length ? `<button class="btn-secondary" style="color:var(--red)" onclick="hcEmptyTrash()">Vider la corbeille</button>` : ''}
-    </div>`, 'trash');
+    <div class="files">${files.length ? files.map(f => { const on = HC_ST.tsel.has(f.id); return `<div class="f${on ? ' on' : ''}">
+      <label class="ck"><input type="checkbox" class="hc-ck" ${on ? 'checked' : ''} onchange="hcTToggle('${HC_E(f.id)}', this.checked)"></label>
+      <div class="in" style="cursor:default"><div class="n">${HC_E(f.name)}</div><div class="d">${HC_SIZE(f.size)} · part pour de bon dans ${f.daysLeft} jour${f.daysLeft > 1 ? 's' : ''}${f.location === 'pc' ? ' · sur le PC' : ''}</div></div>
+      <div class="a">
+        ${hcIb('restore', 'Restaurer', '', `hcRestore('${HC_E(f.id)}')`)}
+        ${hcIb('trash', 'Supprimer pour de bon', 'del', `hcKill('${HC_E(f.id)}')`)}
+      </div></div>`; }).join('') : '<p class="hint">La corbeille est vide.</p>'}</div>
+    ${files.length ? `<p style="margin:14px 0 0"><button class="chip del" type="button" onclick="hcEmptyTrash()">Vider la corbeille</button></p>` : ''}
+  </section>`, 'trash');
   hcApplyScroll();
 }
 window.hcTToggle = (id, on) => { on ? HC_ST.tsel.add(id) : HC_ST.tsel.delete(id); hcRenderTrash(); };
@@ -1204,13 +1464,13 @@ const hcSleep = ms => new Promise(r => setTimeout(r, ms));
 
 function hcRenderUps(){
   const box = document.getElementById('hcUps'); if(!box) return;
-  box.innerHTML = HC_ST.ups.map(u => `<div class="hc-up ${u.state}">
-    <div>${HC_E(u.name)} <span style="color:var(--muted)">(${HC_SIZE(u.size)})</span></div>
+  box.innerHTML = HC_ST.ups.length ? `<ul>${HC_ST.ups.map(u => `<li class="up ${u.state}">
+    <div>${HC_E(u.name)} <span class="hint" style="margin:0">(${HC_SIZE(u.size)})</span></div>
     ${u.state === 'ok' ? '' : `<div class="bar"><i style="width:${u.pct}%"></i></div>`}
-    <div class="m">${HC_E(u.msg)}</div>
-    ${u.state === 'fail' ? `<div class="hc-a" style="margin-top:6px">
-      ${u.file ? `<button onclick="hcRetry(${u.id})">${HC_IC('refresh', 14)} Réessayer</button>` : ''}
-      <button onclick="hcForget(${u.id})">Retirer</button></div>` : ''}</div>`).join('');
+    <div class="msg">${HC_E(u.msg)}</div>
+    ${u.state === 'fail' ? `<div class="row">
+      ${u.file ? `<button class="chip" onclick="hcRetry(${u.id})">${HC_IC('refresh', 14)} Réessayer</button>` : ''}
+      <button class="chip" onclick="hcForget(${u.id})">Retirer</button></div>` : ''}</li>`).join('')}</ul>` : '';
 }
 
 // Réessayer un envoi raté : il reprend où il s'était arrêté (les morceaux déjà envoyés sont gardés).
@@ -1225,8 +1485,8 @@ let hcUpId = 0;
 
 function hcAddFiles(list, onDone, opts){
   opts = opts || {};
-  const target = document.getElementById('hcTarget')?.value || 'auto';
-  for(const file of list) HC_ST.ups.unshift({ id: ++hcUpId, file, name: file.name, size: file.size, pct: 0, msg: 'En attente...', state: '', target, important: opts.important ?? !!document.getElementById('hcImportant')?.checked, encrypted: opts.encrypted ?? !!document.getElementById('hcEncrypt')?.checked, onDone });
+  const target = (HC_ST.opt && HC_ST.opt.target) || 'auto';
+  for(const file of list) HC_ST.ups.unshift({ id: ++hcUpId, file, name: file.name, size: file.size, pct: 0, msg: 'En attente...', state: '', target, important: opts.important ?? !!HC_ST.opt.important, encrypted: opts.encrypted ?? !!HC_ST.opt.encrypt, onDone });
   hcRenderUps();
   hcQueue();
 }
@@ -1302,7 +1562,7 @@ async function hcFilesFromDrop(dt){
   for(const en of entries) await walk(en);
   return out;
 }
-const hcDropOpen = () => document.getElementById('hcUps') && document.getElementById('hcSheet');
+const hcDropOpen = () => { const e = document.getElementById('hcSheet'); return !!(e && e.classList.contains('hc-full')); };
 const hcHasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
 let hcDepth = 0;
 const hcDropOff = () => { hcDepth = 0; const sh = document.getElementById('hcSheet'); if(sh) sh.classList.remove('hc-drop-on'); };
@@ -1313,7 +1573,7 @@ window.addEventListener('drop', async e => {
   if(!hcHasFiles(e) || !hcDropOpen()) return;
   e.preventDefault(); hcDropOff();
   const list = await hcFilesFromDrop(e.dataTransfer);
-  if(list.length) hcAddFiles(list);
+  if(list.length){ if(!document.getElementById('hcUps')) hcSendView(); hcAddFiles(list); }
 });
 
 async function hcQueue(){
