@@ -327,6 +327,19 @@ function hcStyle(){
     .hc-imp{display:flex;align-items:flex-start;gap:10px;margin:4px 0 8px;font-size:.88rem;cursor:pointer}
     .hc-imp small{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
     .hc-a button.imp{color:var(--accent)}
+    .hc-ctx{position:fixed;z-index:100002;min-width:210px;max-width:86vw;background:var(--card3,var(--card));border:1px solid var(--border-2);border-radius:14px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+    .hc-ctx button{display:block;width:100%;text-align:left;margin:0;padding:9px 12px;border:0;border-radius:9px;background:none;color:var(--text);font:inherit;font-size:.9rem;cursor:pointer}
+    .hc-ctx button:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 16%,transparent)}
+    .hc-ctx button:disabled{opacity:.4;cursor:not-allowed}
+    .hc-ctx button.danger{color:var(--red)}
+    .hc-ctx .sep{height:1px;background:var(--border);margin:5px 4px}
+    .hc-dl-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);font-size:.85rem}
+    .hc-dl-row span:first-child{color:var(--muted);flex:none}
+    .hc-dl-row span:last-child{text-align:right;word-break:break-word}
+    .hc-cf{display:flex;gap:12px;align-items:center;margin:8px 0}
+    .hc-cf .pv{width:84px;flex:none}
+    .hc-sw{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+    .hc-sw button{width:26px;height:26px;border-radius:50%;border:2px solid var(--border-2);padding:0;margin:0}
     .hc-th,.hc-in{cursor:pointer}
     #hcViewer{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;background:rgba(0,0,0,.94);color:#fff}
     #hcViewer .hv-bar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:rgba(0,0,0,.5)}
@@ -526,7 +539,7 @@ function hcRenderList(){
     if(!V.search){ const [lab, rank] = hcBucket(it.date); if(rank !== last){ last = rank; html += `<div class="hc-grp">${HC_E(lab)}</div>`; } }
     if(it.d){
       const d = it.d, total = d.list.reduce((t, f) => t + f.size, 0);
-      html += `<div class="hc-f"><div class="hc-dirth" onclick="hcOpenDir(${it.i})">${hcFolderSvg(HC_ST.colors[d.path])}</div>
+      html += `<div class="hc-f" data-did="${it.i}"><div class="hc-dirth" onclick="hcOpenDir(${it.i})">${hcFolderSvg(HC_ST.colors[d.path])}</div>
         <div class="hc-in" onclick="hcOpenDir(${it.i})"><div class="hc-n">${HC_E(d.name)}</div><div class="hc-d">${d.list.length} élément${d.list.length > 1 ? 's' : ''} · ${HC_SIZE(total)}</div></div></div>`;
       continue;
     }
@@ -550,7 +563,7 @@ function hcRenderList(){
     const on = HC_ST.sel.has(f.id);
     const th = f.encrypted ? `<div class="hc-th" onclick="hcView('${HC_E(f.id)}')" style="font-size:1.3rem">🔒</div>`
       : `<div class="hc-th k-${k}" data-th="${HC_E(f.id)}" onclick="hcView('${HC_E(f.id)}')">${T ? T.icon(k, 20) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${HC_E(f.id)}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>`;
-    html += `<div class="hc-f${on ? ' on' : ''}">
+    html += `<div class="hc-f${on ? ' on' : ''}" data-fid="${HC_E(f.id)}" data-flabel="${HC_E(label)}">
       <input type="checkbox" class="hc-ck" title="Sélectionner" ${on ? 'checked' : ''} onchange="hcToggle('${HC_E(f.id)}', this.checked)">
       ${th}
       <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(label)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${badges}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
@@ -562,6 +575,7 @@ function hcRenderList(){
       </div></div>`;
   }
   box.innerHTML = html;
+  hcAttachMenu(box);
   V.files.map(x => x.f).filter(f => f.moving).forEach(f => hcWatchMove(f.id));
   // Miniatures : demandées par paquets quand elles apparaissent à l'écran.
   const imgs = box.querySelectorAll('img[data-hcid]');
@@ -712,6 +726,161 @@ window.hcDownload = async function(id, view){
     document.body.appendChild(a); a.click(); a.remove();
   } catch(e){ alert(e.message); }
 };
+
+// ---------- Clic droit / appui long : menus, renommer, propriétés, note, couleur de dossier ----------
+function hcCtxClose(){ const c = document.getElementById('hcCtx'); if(c) c.remove(); }
+function hcCtxOpen(x, y, items){
+  hcCtxClose();
+  const box = document.createElement('div'); box.id = 'hcCtx'; box.className = 'hc-ctx';
+  for(const it of items){
+    if(it === 'sep'){ const d = document.createElement('div'); d.className = 'sep'; box.appendChild(d); continue; }
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = it.label; b.disabled = !!it.disabled;
+    if(it.danger) b.className = 'danger';
+    b.onclick = () => { hcCtxClose(); it.run(); };
+    box.appendChild(b);
+  }
+  document.body.appendChild(box);
+  box.style.left = Math.max(8, Math.min(x, window.innerWidth - box.offsetWidth - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(y, window.innerHeight - box.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointerdown', e => { if(!e.target.closest || !e.target.closest('#hcCtx')) hcCtxClose(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') hcCtxClose(); });
+window.addEventListener('scroll', () => hcCtxClose(), true);
+function hcMenuItems(row){
+  if(row.dataset.fid){
+    const f = HC_ST.files.find(x => x.id === row.dataset.fid); if(!f) return [];
+    const label = row.dataset.flabel || f.name;
+    const canMove = f.location !== 'pc' && HC_ST.usage && HC_ST.usage.pc && HC_ST.usage.pc.configured;
+    return [
+      { label: 'Ouvrir', run: () => hcView(f.id) },
+      { label: 'Télécharger', disabled: f.offline || f.encrypted, run: () => hcDownload(f.id) },
+      { label: 'Renommer…', disabled: f.encrypted, run: () => hcFileDialog(f, label, 'rename') },
+      { label: 'Propriétés et note', run: () => hcFileDialog(f, label, 'props') },
+      'sep',
+      { label: f.important ? 'Retirer « Important »' : '🛡 Marquer comme Important', disabled: f.location === 'pc' || f.encrypted, run: () => hcImportant(f.id) },
+      ...(canMove ? [{ label: 'Déplacer sur mon PC', disabled: f.moving || f.toPc, run: () => hcMove(f.id) }] : []),
+      'sep',
+      { label: 'Mettre à la corbeille', danger: true, run: () => hcDelete(f.id) },
+    ];
+  }
+  const d = HC_VIEW.dirs[+row.dataset.did]; if(!d) return [];
+  return [
+    { label: 'Ouvrir', run: () => { HC_ST.cwd = d.path.split(HC_SEP); HC_ST.sel.clear(); hcRenderList(); } },
+    { label: 'Renommer…', run: () => hcFolderDialog(d, 'rename') },
+    { label: 'Couleur…', run: () => hcFolderDialog(d, 'color') },
+    { label: 'Propriétés', run: () => hcFolderDialog(d, 'props') },
+    'sep',
+    { label: 'Mettre le dossier à la corbeille', danger: true, run: () => hcDeleteFolder(d) },
+  ];
+}
+function hcAttachMenu(box){
+  if(box._hcm) return; box._hcm = true;
+  box.addEventListener('contextmenu', e => { const r = e.target.closest('[data-fid],[data-did]'); if(!r) return; e.preventDefault(); hcCtxOpen(e.clientX, e.clientY, hcMenuItems(r)); });
+  let timer = null, lp = false;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  box.addEventListener('touchstart', e => {
+    const r = e.target.closest('[data-fid],[data-did]'); if(!r || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    timer = setTimeout(() => { lp = true; hcCtxOpen(t.clientX, t.clientY, hcMenuItems(r)); }, 550);
+  }, { passive: true });
+  box.addEventListener('touchmove', cancel, { passive: true });
+  box.addEventListener('touchend', cancel); box.addEventListener('touchcancel', cancel);
+  box.addEventListener('click', e => { if(lp){ e.stopPropagation(); e.preventDefault(); lp = false; } }, true);
+}
+let HC_DLG = null;
+function hcDialog({ title, body, ok, onOk }){
+  HC_DLG = { onOk };
+  agSheet('hcDlg', `<h3>${HC_E(title)}</h3>${body}<div id="hcDlgErr" class="ag-hint" style="color:var(--red);margin:6px 0 0"></div>
+    <div class="hc-row2" style="margin-top:12px"><button class="btn-secondary" style="margin:0" onclick="agCloseSheet('hcDlg')">${onOk ? 'Annuler' : 'Fermer'}</button>${onOk ? `<button class="btn-primary" id="hcDlgOk" style="margin:0">${HC_E(ok || 'Enregistrer')}</button>` : ''}</div>`);
+  const sh = document.getElementById('hcDlg'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
+  const b = document.getElementById('hcDlgOk');
+  if(b) b.onclick = async () => {
+    b.disabled = true; document.getElementById('hcDlgErr').textContent = '';
+    try { await onOk(); agCloseSheet('hcDlg'); } catch(e){ document.getElementById('hcDlgErr').textContent = e.message || 'Erreur'; b.disabled = false; }
+  };
+  const i = document.querySelector('#hcDlg input[type=text]'); if(i) i.focus();
+}
+const hcRow = (k, v) => `<div class="hc-dl-row"><span>${HC_E(k)}</span><span>${HC_E(v)}</span></div>`;
+const hcCatLabel = f => ({ photo: 'Photo', video: 'Vidéo', audio: 'Musique', doc: 'Document', creation: 'Preset ou création', other: 'Autre' }[hcCatOf(f)]);
+
+function hcFileDialog(f, label, mode){
+  const prefix = f.name.slice(0, f.name.length - label.length); // le dossier ne change pas, seul le nom
+  let body = `<label>Nom</label><input id="hcDlgName" type="text" maxlength="200" value="${HC_E(label)}">`;
+  if(mode === 'props'){
+    body += `<label>Note</label><textarea id="hcDlgNote" rows="3" maxlength="500" placeholder="Une note sur ce fichier (facultatif)" style="width:100%;font:inherit;padding:10px 12px;border:1px solid var(--border-2);border-radius:12px;background:var(--bg-2,var(--card));color:var(--text)">${HC_E(f.note || '')}</textarea>`;
+    const rows = [
+      ['Taille', `${HC_SIZE(f.size)} (${Number(f.size).toLocaleString('fr-FR')} octets)`],
+      ['Type', hcCatLabel(f) + (f.mime ? ` · ${f.mime}` : '')],
+      ['Envoyé le', new Date(f.createdAt).toLocaleString('fr-FR')],
+      ['Emplacement', f.location === 'pc' ? (f.offline ? 'Sur ton PC (éteint)' : 'Sur ton PC') : 'En ligne'],
+      ['Appareil', f.device || 'inconnu'],
+      ['Protection', f.important ? '🛡 Important' : 'Normal'],
+    ];
+    if(f.important){
+      rows.push(['Copies Google Drive', (f.drive || []).length ? f.drive.join(', ') : 'aucune pour le moment']);
+      rows.push(['Copie sur le PC', f.pcCopy === 'done' ? 'oui' : f.pcCopy === 'running' ? 'en cours' : f.pcCopy === 'error' ? 'échec' : 'pas encore']);
+    }
+    if(prefix) rows.unshift(['Dossier', prefix.slice(0, -HC_SEP.length)]);
+    body += rows.map(r => hcRow(r[0], r[1])).join('');
+  }
+  hcDialog({ title: mode === 'rename' ? 'Renommer le fichier' : 'Propriétés du fichier', body, onOk: async () => {
+    const nn = document.getElementById('hcDlgName').value.trim();
+    if(!nn) throw new Error('Le nom ne peut pas être vide.');
+    if(nn.includes(HC_SEP)) throw new Error('Le nom ne peut pas contenir « › ».');
+    const upd = {};
+    if(prefix + nn !== f.name) upd.name = prefix + nn;
+    const nt = document.getElementById('hcDlgNote');
+    if(nt && nt.value !== (f.note || '')) upd.note = nt.value;
+    if(Object.keys(upd).length){ await hcApi('PATCH', `/files/${f.id}`, upd); HC_TOAST('Enregistré'); await hcRefresh(); }
+  } });
+}
+
+const HC_COLORS = ['#e5484d', '#f76b15', '#f5d90a', '#30a46c', '#12a594', '#0091ff', '#3e63dd', '#8e4ec6', '#e93d82', '#8b5a2b', '#9ca3af', '#ffffff'];
+function hcFolderDialog(d, mode){
+  let color = hcIsHex(HC_ST.colors[d.path]) ? HC_ST.colors[d.path].toLowerCase() : null;
+  const name = d.name;
+  let body = mode !== 'color' ? `<label>Nom du dossier</label><input id="hcDlgName" type="text" maxlength="120" value="${HC_E(name)}">` : '';
+  if(mode !== 'rename'){
+    body += `<label>Couleur du dossier</label><div class="hc-cf"><div class="pv" id="hcColPv">${hcFolderSvg(color)}</div><div style="flex:1">
+      <div style="display:flex;gap:8px;align-items:center"><input id="hcColPick" type="color" value="${color || '#3e63dd'}" style="width:44px;height:36px;padding:0;margin:0"><input id="hcColHex" type="text" maxlength="7" placeholder="#rrggbb" value="${color || ''}" style="margin:0"></div>
+      <div class="hc-sw">${HC_COLORS.map(c => `<button type="button" data-c="${c}" title="${c}" style="background:${c}"></button>`).join('')}</div>
+      <button type="button" class="btn-secondary" id="hcColReset" style="width:auto;margin:8px 0 0;padding:5px 12px">Noir (par défaut)</button></div></div>`;
+  }
+  if(mode === 'props'){
+    const total = d.list.reduce((n, f) => n + f.size, 0), dates = d.list.map(f => f.createdAt).sort();
+    body += [['Chemin', d.path], ['Contenu', `${d.list.length} fichier${d.list.length > 1 ? 's' : ''} (sous-dossiers compris)`], ['Taille', HC_SIZE(total)],
+      ['Plus ancien', new Date(dates[0]).toLocaleString('fr-FR')], ['Plus récent', new Date(dates[dates.length - 1]).toLocaleString('fr-FR')], ['Fichiers protégés', String(d.list.filter(f => f.important).length)]].map(r => hcRow(r[0], r[1])).join('');
+  }
+  hcDialog({ title: mode === 'rename' ? 'Renommer le dossier' : mode === 'color' ? 'Couleur du dossier' : 'Propriétés du dossier', body, onOk: async () => {
+    let target = d.path;
+    if(mode !== 'color'){
+      const nn = document.getElementById('hcDlgName').value.trim();
+      if(!nn) throw new Error('Le nom ne peut pas être vide.');
+      if(nn.includes(HC_SEP)) throw new Error('Le nom ne peut pas contenir « › ».');
+      if(nn !== name){
+        await hcApi('POST', '/folders/rename', { path: d.path, name: nn });
+        HC_ST.cwd = []; // les chemins ont changé : retour à la racine
+        target = [...d.path.split(HC_SEP).slice(0, -1), nn].join(HC_SEP);
+      }
+    }
+    if(mode !== 'rename' && (color || null) !== (HC_ST.colors[d.path] || null)) await hcApi('PUT', '/folders/color', { path: target, color });
+    HC_TOAST('Enregistré'); await hcRefresh();
+  } });
+  if(mode !== 'rename'){
+    const pv = () => { document.getElementById('hcColPv').innerHTML = hcFolderSvg(color); document.getElementById('hcColHex').value = color || ''; if(color) document.getElementById('hcColPick').value = color; };
+    document.getElementById('hcColPick').oninput = e => { color = e.target.value.toLowerCase(); pv(); };
+    document.getElementById('hcColHex').oninput = e => { if(hcIsHex(e.target.value)){ color = e.target.value.toLowerCase(); document.getElementById('hcColPv').innerHTML = hcFolderSvg(color); document.getElementById('hcColPick').value = color; } };
+    document.querySelectorAll('#hcDlg .hc-sw button').forEach(b => { b.onclick = () => { color = b.dataset.c; pv(); }; });
+    document.getElementById('hcColReset').onclick = () => { color = null; pv(); };
+  }
+}
+async function hcDeleteFolder(d){
+  if(!await hcAsk(`Mettre le dossier « ${d.name} » (${d.list.length} fichier${d.list.length > 1 ? 's' : ''}, sous-dossiers compris) à la corbeille ?\nTu pourras le récupérer pendant 30 jours.`)) return;
+  let bad = 0;
+  for(const f of d.list){ try { await hcApi('DELETE', `/files/${f.id}`); } catch(e){ bad++; } }
+  HC_TOAST(bad ? `${d.list.length - bad} mis à la corbeille, ${bad} en échec` : 'Dossier mis à la corbeille');
+  hcRefresh();
+}
 
 window.hcImportant = async function(id){
   const f = HC_ST.files.find(x => x.id === id); if(!f) return;
