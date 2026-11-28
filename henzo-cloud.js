@@ -276,6 +276,8 @@ const HC_CSS_X = `/* ===== Apparence Henzo Cloud (même design : menu à gauche,
 .hcx .hidden{display:none !important}
 .hcx .stage{min-width:0}
 .hcx .nav{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:14px;border:1px solid var(--border-2);border-radius:20px;background:linear-gradient(180deg,var(--card2),var(--card))}
+.hcx .nav-top{display:none}
+.hcx .nav-body{display:flex;flex-direction:column;gap:2px}
 .hcx .nav-brand{padding:4px 8px 12px}
 .hcx .nav-brand h1{margin:0;font-size:1.25rem;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
 .hcx .nav-brand h1::before{content:'';width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,var(--accent-2),var(--accent-dk));flex:0 0 auto}
@@ -316,6 +318,10 @@ const HC_CSS_X = `/* ===== Apparence Henzo Cloud (même design : menu à gauche,
 .hcx .store-bar{position:relative;height:46px;border-radius:999px;background:color-mix(in srgb,var(--muted) 30%,transparent)}
 .hcx .store-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,var(--grad-a),var(--grad-b));box-shadow:0 0 26px color-mix(in srgb,var(--grad-b) 55%,transparent);transition:width .8s cubic-bezier(.16,1,.3,1)}
 .hcx .store-bar span{position:absolute;right:18px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--text-2);text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.hcx .pc-why{margin-top:10px;color:var(--muted);font-size:.8rem}
+.hcx .pc-why summary{cursor:pointer;list-style:none}
+.hcx .pc-why summary::before{content:'▸ '}
+.hcx .pc-why[open] summary::before{content:'▾ '}
 .hcx .store-sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;color:var(--muted);font-size:.82rem}
 .hcx .fm{display:block;padding:16px}
 .hcx .fm-grp{color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:14px 10px 4px}
@@ -413,19 +419,25 @@ const HC_CSS_X = `/* ===== Apparence Henzo Cloud (même design : menu à gauche,
 .hcx .help li{margin:3px 0}
 .hcx .help p{font-size:.92rem}
 @media (max-width:820px){
-  .hcx{grid-template-columns:1fr;gap:12px;padding:12px 12px 60px}
-  .hcx .nav{position:static;max-height:none;flex-direction:row;align-items:center;overflow-x:auto;padding:8px;gap:6px;border-radius:16px}
-  .hcx .nav-brand{padding:0 6px 0 4px;flex:0 0 auto}
-  .hcx .nav-brand h1{font-size:1rem}
-  .hcx .nav-brand h1::before,.hcx .nav-brand .who{display:none}
-  .hcx #hcCats{display:contents}
-  .hcx .fm-grp{display:none}
-  .hcx .fm-item{width:auto;flex:0 0 auto;white-space:nowrap;gap:8px;border-color:var(--border-2);padding:7px 12px;font-size:.85rem}
+  .hcx{grid-template-columns:1fr;gap:12px;padding:10px 10px 60px}
+  .hcx .nav{position:sticky;top:6px;z-index:6;max-height:none;overflow:visible;padding:8px;gap:0;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .hcx .nav-top{display:flex;align-items:center;gap:8px}
+  .hcx .nav-top .menu-btn{flex:1;min-width:0;display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:left;background:color-mix(in srgb,var(--card3) 60%,transparent);border:1px solid var(--border-2);color:var(--text);padding:8px 12px;border-radius:14px}
+  .hcx .nav-top .now{display:flex;flex-direction:column;line-height:1.15;min-width:0;flex:1}
+  .hcx .nav-top .now b{font-size:.95rem}
+  .hcx .nav-top .now small{color:var(--muted);font-size:.75rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hcx .nav-top .chev{color:var(--muted);transition:transform .2s}
+  .hcx .nav.open .chev{transform:rotate(180deg)}
+  .hcx .nav-brand{display:none}
+  .hcx .nav-body{display:none;margin-top:8px;max-height:calc(100vh - 120px);overflow-y:auto;padding-top:6px;border-top:1px solid var(--border)}
+  .hcx .nav.open .nav-body{display:flex}
+  .hcx .fm-item{padding:11px 12px;font-size:.95rem}
   .hcx .fm{padding:12px}
   .hcx .fm-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
   .hcx .fm-grid .a{gap:4px}
   .hcx .fm-grid .ibtn{width:28px;height:28px;padding:6px;border-radius:9px}
   .hcx .store-pct{font-size:2.4rem}
+}
 }
 `;
 function hcStyle(){
@@ -563,22 +575,39 @@ const HC_IBP = {
   restore: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>'
 };
 const hcIb = (name, title, cls, js, dis) => `<button class="ibtn ${cls || ''}" title="${HC_E(title)}" onclick="${js}" ${dis ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HC_IBP[name]}</svg></button>`;
+function hcNowLabel(view){
+  if(view === 'send') return 'Envoyer';
+  if(view === 'trash') return 'Corbeille';
+  if(view === 'storage') return 'État des stockages';
+  if(view === 'drive') return 'Sauvegardes Drive';
+  if(view === 'help') return 'Aide et guide';
+  return (HC_CATS.find(c => c[0] === HC_ST.cat) || HC_CATS[0])[1];
+}
+const HC_BURGER = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+window.hcNavToggle = () => { const n = document.getElementById('hcNav'); if(n) n.classList.toggle('open'); };
 function hcNav(view){
   const u = HC_ST.user || {}, adm = u.isAdmin !== false;
   const it = (label, fn, on, hide) => hide ? '' : `<button class="fm-item${on ? ' on' : ''}" type="button" onclick="${fn}"><span>${label}</span></button>`;
-  return `<aside class="nav" aria-label="Menu">
+  return `<aside class="nav" id="hcNav" aria-label="Menu">
+    <div class="nav-top">
+      <button class="menu-btn" type="button" aria-label="Ouvrir le menu" onclick="hcNavToggle()">${HC_BURGER}<span class="now"><b>Henzo Cloud</b><small id="hcNavNow">${HC_E(hcNowLabel(view))}</small></span><span class="chev">▾</span></button>
+      <button class="chip" type="button" onclick="hcGo('send')">⬆ Envoyer</button>
+      <button class="ibtn" type="button" aria-label="Fermer" onclick="agCloseSheet('hcSheet')">✕</button>
+    </div>
     <div class="nav-brand"><h1>Henzo Cloud</h1><span class="hint who">${HC_E(u.username || '')}</span></div>
-    ${it('⬆ Envoyer', "hcGo('send')", view === 'send')}
-    <div class="fm-grp">Mes fichiers</div><div id="hcCats"></div>
-    <div class="fm-grp">Emplacements</div>
-    ${it('🗑 Corbeille', 'hcTrash()', view === 'trash')}
-    ${it('📊 État des stockages', 'hcStorage()', view === 'storage', !adm)}
-    ${it('☁ Sauvegardes Drive', 'hcDrive()', view === 'drive', !adm)}
-    <div class="fm-grp">Réglages</div>
-    ${it('❓ Aide et guide', 'hcHelp()', view === 'help')}
-    <button class="fm-item" id="hcVaultBtn" type="button" onclick="hcVaultToggle()"><span>🔒 Coffre verrouillé</span></button>
-    ${it('⎋ Délier la Super App', 'hcDoUnlink()', false)}
-    ${it('✕ Fermer', "agCloseSheet('hcSheet')", false)}
+    <div class="nav-body">
+      ${it('⬆ Envoyer', "hcGo('send')", view === 'send')}
+      <div class="fm-grp">Mes fichiers</div><div id="hcCats"></div>
+      <div class="fm-grp">Emplacements</div>
+      ${it('🗑 Corbeille', 'hcTrash()', view === 'trash')}
+      ${it('📊 État des stockages', 'hcStorage()', view === 'storage', !adm)}
+      ${it('☁ Sauvegardes Drive', 'hcDrive()', view === 'drive', !adm)}
+      <div class="fm-grp">Réglages</div>
+      ${it('❓ Aide et guide', 'hcHelp()', view === 'help')}
+      <button class="fm-item" id="hcVaultBtn" type="button" onclick="hcVaultToggle()"><span>🔒 Coffre verrouillé</span></button>
+      ${it('⎋ Délier la Super App', 'hcDoUnlink()', false)}
+      ${it('✕ Fermer', "agCloseSheet('hcSheet')", false)}
+    </div>
   </aside>`;
 }
 function hcRenderCats(){
@@ -589,6 +618,7 @@ function hcRenderCats(){
     if(!n && !['all', 'protected', 'encrypted'].includes(k) && !(onFiles && k === HC_ST.cat)) return '';
     return `<button class="fm-item${onFiles && k === HC_ST.cat ? ' on' : ''}" type="button" title="${HC_E(HC_CAT_DESC[k] || '')}" onclick="hcSetCat('${k}')"><span>${HC_E(l)}</span><small>${n}</small></button>`;
   }).join('');
+  { const nw = document.getElementById('hcNavNow'); if(nw) nw.textContent = hcNowLabel(onFiles ? 'files' : HC_WIN.view); }
   hcVaultBtnRefresh();
 }
 window.hcGo = v => { if(v === 'send') hcSendView(); else hcManager(HC_ST.user, HC_ST.files, HC_ST.usage); };
@@ -673,8 +703,7 @@ function hcRenderUsage(){
     else {
       pc = `<span class="chip2 off"><span class="dot"></span>PC éteint</span>`;
       const ago = u.pc.lastSeen ? Math.round((Date.now() - new Date(u.pc.lastSeen)) / 60000) : null;
-      pcOff = `<div class="hint" style="color:var(--red)">Le site ne reçoit pas de nouvelles de ton PC (${ago == null ? 'jamais reçu' : ago < 60 ? `dernières nouvelles il y a ${ago} min` : `dernières nouvelles le ${HC_DATE(u.pc.lastSeen)}`}). Vérifie sur le PC que l'app Henzo Cloud est lancée : sa page <b>http://localhost:8788</b> dit ce qui ne va pas.
-        <button class="chip" type="button" style="margin-top:6px" onclick="hcRefresh()">Vérifier de nouveau</button></div>`;
+      pcOff = `<details class="pc-why"><summary>PC injoignable : que faire ?</summary><div class="hint">Le site ne reçoit plus de nouvelles de ton PC (${ago == null ? 'jamais reçu' : ago < 60 ? `dernières nouvelles il y a ${ago} min` : `dernières nouvelles le ${HC_DATE(u.pc.lastSeen)}`}). Vérifie sur le PC que l'app Henzo Cloud est lancée : sa page <b>http://localhost:8788</b> dit ce qui ne va pas. <button class="chip" type="button" style="margin-top:6px" onclick="hcRefresh()">Vérifier de nouveau</button></div></details>`;
     }
   }
   el.innerHTML = `<div class="store-h"><b>Stockage en ligne</b><span class="chip2">${n} fichier${n > 1 ? 's' : ''}</span></div>
@@ -744,7 +773,7 @@ function hcCompute(){
 const hcVisible = () => hcCompute().files.map(x => x.f);
 window.hcSetCat = async c => {
   HC_ST.cat = c; HC_ST.cwd = []; hcLs.set('hc_cat', c); HC_ST.sel.clear();
-  if(HC_WIN.view !== 'files') hcManager(HC_ST.user, HC_ST.files, HC_ST.usage); else hcRenderList();
+  if(HC_WIN.view !== 'files') hcManager(HC_ST.user, HC_ST.files, HC_ST.usage); else { hcRenderList(); const nv = document.getElementById('hcNav'); if(nv) nv.classList.remove('open'); }
   if(c === 'encrypted' && !hcVaultOpen() && HC_ST.files.some(f => f.encrypted)) await hcUnlockVault(); // ouvre le coffre pour afficher les noms
 };
 window.hcOpenDir = i => { const d = HC_VIEW.dirs[i]; if(!d) return; HC_ST.cwd = d.path.split(HC_SEP); HC_ST.sel.clear(); hcRenderList(); };
