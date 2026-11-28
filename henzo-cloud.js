@@ -231,7 +231,7 @@ async function hcOpen(){
 // Les fichiers vont directement de l'appareil vers le stockage (Cloudflare ou ton PC),
 // par morceaux, avec reprise : la Super App ne fait que demander les "laissez-passer".
 // ============================================================
-const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30 };
+const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30, cat: hcLs.get('hc_cat') || 'all', cwd: [], colors: {} };
 const HC_IC = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
 const HC_PC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
 const HC_DATE = d => { try { return new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); } catch(e){ return ''; } };
@@ -312,6 +312,17 @@ function hcStyle(){
     .hc-f.on{background:color-mix(in srgb, var(--accent) 10%, transparent);border-radius:8px}
     .hc-up .hc-a button{line-height:1.2;padding:6px 10px;display:inline-flex;gap:5px;align-items:center;font-size:.8rem}
     .hc-dev{color:var(--accent-2,var(--accent))}
+    .hc-cats{display:flex;gap:6px;overflow-x:auto;padding:6px 0 8px}
+    .hc-cat{flex:none;display:inline-flex;gap:6px;align-items:center;padding:6px 12px;border-radius:999px;border:1px solid var(--border-2);background:none;color:var(--muted);font-size:.8rem;cursor:pointer;margin:0;width:auto}
+    .hc-cat small{opacity:.7}
+    .hc-cat.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+    .hc-crumb{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted);margin:0 0 4px}
+    .hc-crumb:empty{display:none}
+    .hc-crumb button{background:none;border:1px solid var(--border);border-radius:8px;padding:5px 10px;color:var(--text);cursor:pointer;margin:0;width:auto}
+    .hc-dirth{flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center}
+    .hc-dirth svg{width:48px;height:36px}
+    .hc-grp{margin:12px 0 2px;font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+    .hc-tag{color:var(--accent-2,var(--accent))}
     .hc-th,.hc-in{cursor:pointer}
     #hcViewer{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;background:rgba(0,0,0,.94);color:#fff}
     #hcViewer .hv-bar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:rgba(0,0,0,.5)}
@@ -375,6 +386,8 @@ function hcManager(user, files, usage){
     </details>
     <div id="hcUps"></div>
     <input class="hc-search" id="hcSearch" type="search" placeholder="Rechercher un fichier..." value="${HC_E(HC_ST.q)}" oninput="hcSearch(this.value)">
+    <div class="hc-cats" id="hcCats"></div>
+    <div class="hc-crumb" id="hcCrumb"></div>
     <div class="hc-selbar" id="hcSelBar"></div>
     <div class="hc-list" id="hcList"></div>
     <div class="hc-foot">
@@ -385,8 +398,12 @@ function hcManager(user, files, usage){
     <label style="display:block;margin:14px 0 4px;font-size:.82rem;color:var(--muted)">Cet appareil s'appelle (affiché sur chaque fichier envoyé d'ici)
       <input id="hcDevice" maxlength="60" placeholder="Ex. Téléphone de Henzo" value="${HC_E(hcDevice())}" onchange="hcSetDevice(this)" style="margin-top:4px"></label>
     <div class="ag-hint">Connecté en tant que <b>${HC_E(user.username)}</b>, sans code : la Super App s'en charge.</div>`, 'files');
-  hcRenderUsage(); hcRenderUps(); hcRenderList();
+  hcRenderUsage(); hcRenderUps(); hcRenderList(); hcLoadColors();
   hcNoteRestore(); hcApplyScroll();
+}
+
+async function hcLoadColors(){
+  try { const r = await hcApi('GET', '/folders'); HC_ST.colors = (r && r.colors) || {}; hcRenderList(); } catch(e){ /* ancien serveur : dossiers sans couleur */ }
 }
 
 function hcRenderUsage(){
@@ -413,34 +430,131 @@ function hcRenderUsage(){
     ${pcOff}</div>`;
 }
 
+// ---------- Catégories et dossiers ----------
+// Un fichier envoyé depuis un dossier s'appelle « Dossier › Sous › fichier.ext » : on en refait des dossiers.
+const HC_SEP = ' › ';
+const HC_EXT = {
+  photo: 'jpg jpeg png gif webp heic heif tif tiff bmp svg cr2 cr3 nef arw dng raf orf rw2 srw pef',
+  video: 'mp4 mov mkv avi webm m4v mts m2ts wmv flv 3gp',
+  audio: 'mp3 wav flac m4a aac ogg wma aiff',
+  doc: 'pdf doc docx xls xlsx ppt pptx txt md csv rtf odt ods odp json',
+  creation: 'psd psb ai indd xmp lrtemplate lrcat grd abr atn cube 3dl prproj aep fig sketch otf ttf woff woff2 zip rar 7z',
+};
+const HC_EXTK = {};
+for(const [k, l] of Object.entries(HC_EXT)) for(const e of l.split(' ')) HC_EXTK[e] = k;
+const hcCatOf = f => HC_EXTK[(f.name.split('.').pop() || '').toLowerCase()] || 'other';
+const HC_CATS = [['all', 'Tout'], ['protected', '🛡 Protégés'], ['encrypted', '🔒 Chiffrés'], ['photo', 'Photos'], ['video', 'Vidéos'], ['audio', 'Musique'], ['doc', 'Documents'], ['creation', 'Presets et créations'], ['other', 'Autres']];
+const HC_CAT_DESC = {
+  all: 'Tes fichiers normaux, du plus récent au plus ancien.',
+  protected: 'Tes fichiers importants : gardés en ligne sur une place réservée, copiés sur ton PC et tes Google Drive.',
+  encrypted: 'Fichiers chiffrés avec le mot de passe du coffre de Henzo Cloud. Leur contenu et leur nom ne sont pas lisibles ici.',
+  photo: 'Photos et fichiers RAW.', video: 'Vidéos.', audio: 'Musique et sons.', doc: 'PDF, Word, Excel, texte...',
+  creation: 'Presets, retouches, polices, archives ZIP...', other: 'Les autres types de fichiers.'
+};
+const hcInCat = (f, c) => c === 'all' ? !f.encrypted : c === 'protected' ? !!f.important : c === 'encrypted' ? !!f.encrypted : (!f.important && !f.encrypted && hcCatOf(f) === c);
+const hcIsHex = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+const hcMix = (h, to, t) => '#' + [1, 3, 5].map((i, n) => Math.max(0, Math.min(255, Math.round(parseInt(h.slice(i, i + 2), 16) + (to[n] - parseInt(h.slice(i, i + 2), 16)) * t))).toString(16).padStart(2, '0')).join('');
+let hcSvgN = 0;
+function hcFolderSvg(color){
+  const id = 'hcfg' + (++hcSvgN);
+  let top = '#4a4d57', bottom = '#1b1d23', back = '#0d0e11', line = 'rgba(255,255,255,.22)';
+  if(hcIsHex(color)){ top = hcMix(color, [255, 255, 255], .22); bottom = hcMix(color, [0, 0, 0], .2); back = hcMix(color, [0, 0, 0], .45); line = 'rgba(255,255,255,.28)'; }
+  return `<svg viewBox="0 0 96 72" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs><path d="M6 14a8 8 0 0 1 8-8h22l8 9h38a8 8 0 0 1 8 8v39a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8z" fill="${back}" stroke="${line}" stroke-width="1.2"/><rect x="6" y="22" width="84" height="44" rx="8" fill="url(#${id})" stroke="${line}" stroke-width="1.2"/></svg>`;
+}
+function hcBucket(iso){
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(new Date(iso))) / 86400000);
+  if(diff <= 0) return ["Aujourd'hui", 0]; if(diff === 1) return ['Hier', 1]; if(diff <= 7) return ['7 derniers jours', 2]; if(diff <= 30) return ['30 derniers jours', 3];
+  return ['Plus ancien', 4];
+}
+// Vue courante : { dirs:[{name,path,list}], files:[{f,label}], search }
+let HC_VIEW = { dirs: [], files: [], search: false };
+function hcCompute(){
+  const q = HC_ST.q.trim().toLowerCase();
+  const inCat = HC_ST.files.filter(f => hcInCat(f, HC_ST.cat));
+  if(q){ HC_VIEW = { dirs: [], files: inCat.filter(f => f.name.toLowerCase().includes(q)).map(f => ({ f, label: f.name })), search: true }; return HC_VIEW; }
+  const root = { dirs: new Map(), files: [] };
+  for(const f of inCat){
+    const parts = f.encrypted ? [f.name] : f.name.split(HC_SEP);
+    let node = root;
+    for(const d of parts.slice(0, -1)){ if(!node.dirs.has(d)) node.dirs.set(d, { dirs: new Map(), files: [] }); node = node.dirs.get(d); }
+    node.files.push({ f, label: parts[parts.length - 1] });
+  }
+  const all = n => [...n.files.map(x => x.f), ...[...n.dirs.values()].flatMap(all)];
+  let node = root; const path = [];
+  for(const d of HC_ST.cwd){ const nx = node.dirs.get(d); if(!nx) break; node = nx; path.push(d); }
+  HC_ST.cwd = path;
+  HC_VIEW = { dirs: [...node.dirs].map(([name, sub]) => ({ name, path: [...path, name].join(HC_SEP), list: all(sub) })), files: node.files, search: false };
+  return HC_VIEW;
+}
+const hcVisible = () => hcCompute().files.map(x => x.f);
+window.hcSetCat = c => { HC_ST.cat = c; HC_ST.cwd = []; hcLs.set('hc_cat', c); HC_ST.sel.clear(); hcRenderList(); };
+window.hcOpenDir = i => { const d = HC_VIEW.dirs[i]; if(!d) return; HC_ST.cwd = d.path.split(HC_SEP); HC_ST.sel.clear(); hcRenderList(); };
+window.hcUp = () => { HC_ST.cwd = HC_ST.cwd.slice(0, -1); HC_ST.sel.clear(); hcRenderList(); };
+const hcEncNote = () => alert('Ce fichier est chiffré avec le coffre de Henzo Cloud : son contenu et son vrai nom ne sont lisibles que là-bas. Ouvre-le depuis le site Henzo Cloud.');
+
 function hcRenderList(){
   const box = document.getElementById('hcList'); if(!box) return;
-  const q = HC_ST.q.trim().toLowerCase();
-  const L = q ? HC_ST.files.filter(f => f.name.toLowerCase().includes(q)) : HC_ST.files;
+  const V = hcCompute();
+  // Catégories (avec le nombre de fichiers ; les vides sont cachées, sauf Tout, Protégés, Chiffrés et celle ouverte)
+  const cats = document.getElementById('hcCats');
+  if(cats) cats.innerHTML = HC_CATS.map(([k, l]) => {
+    const n = HC_ST.files.filter(f => hcInCat(f, k)).length;
+    if(!n && !['all', 'protected', 'encrypted'].includes(k) && k !== HC_ST.cat) return '';
+    return `<button class="hc-cat${k === HC_ST.cat ? ' on' : ''}" title="${HC_E(HC_CAT_DESC[k] || '')}" onclick="hcSetCat('${k}')">${HC_E(l)} <small>${n}</small></button>`;
+  }).join('');
+  const crumb = document.getElementById('hcCrumb');
+  if(crumb) crumb.innerHTML = HC_ST.cwd.length && !V.search ? `<button onclick="hcUp()">‹ Retour</button><span>${HC_E([(HC_CATS.find(c => c[0] === HC_ST.cat) || HC_CATS[0])[1], ...HC_ST.cwd].join(' › '))}</span>` : '';
   const ids = new Set(HC_ST.files.map(f => f.id));
   [...HC_ST.sel].forEach(id => { if(!ids.has(id)) HC_ST.sel.delete(id); }); // fichiers disparus
-  hcRenderSel(L);
-  if(!L.length){ box.innerHTML = `<div class="ag-empty">${q ? 'Aucun fichier ne correspond.' : 'Aucun fichier pour l\'instant. Touche « Envoyer des fichiers ».'}</div>`; return; }
-  box.innerHTML = L.map(f => {
-    const T = window.HCThumbs;
+  hcRenderSel(V.files.map(x => x.f));
+  if(!V.files.length && !V.dirs.length){ box.innerHTML = `<div class="ag-empty">${HC_ST.q.trim() ? 'Aucun fichier ne correspond.' : HC_ST.files.length ? 'Aucun fichier ici.' : 'Aucun fichier pour l\'instant. Touche « Envoyer des fichiers ».'}</div>`; return; }
+  const T = window.HCThumbs;
+  const items = [
+    ...V.dirs.map((d, i) => ({ d, i, date: d.list.reduce((m, f) => (f.createdAt > m ? f.createdAt : m), '') })),
+    ...V.files.map(x => ({ x, date: x.f.createdAt }))
+  ].sort((a, b) => (a.date < b.date ? 1 : -1));
+  let last = -1, html = '';
+  for(const it of items){
+    if(!V.search){ const [lab, rank] = hcBucket(it.date); if(rank !== last){ last = rank; html += `<div class="hc-grp">${HC_E(lab)}</div>`; } }
+    if(it.d){
+      const d = it.d, total = d.list.reduce((t, f) => t + f.size, 0);
+      html += `<div class="hc-f"><div class="hc-dirth" onclick="hcOpenDir(${it.i})">${hcFolderSvg(HC_ST.colors[d.path])}</div>
+        <div class="hc-in" onclick="hcOpenDir(${it.i})"><div class="hc-n">${HC_E(d.name)}</div><div class="hc-d">${d.list.length} élément${d.list.length > 1 ? 's' : ''} · ${HC_SIZE(total)}</div></div></div>`;
+      continue;
+    }
+    const { f, label } = it.x;
     const k = T ? T.kind(f.name, f.mime) : 'file';
     const ext = (f.name.split('.').pop() || '').slice(0, 4).toUpperCase();
     const where = f.location === 'pc' ? (f.offline ? ' · <span class="off">Sur le PC, hors ligne</span>' : ' · Sur le PC')
       : f.moving ? ' · <span style="color:var(--accent)">Déplacement vers le PC...</span>'
       : f.toPc ? ' · <span style="color:var(--accent)">En ligne, ira sur le PC quand il sera rallumé</span>' : '';
+    let badges = '';
+    if(f.important){
+      const n = (f.drive || []).length;
+      badges += ` · <span class="hc-tag">🛡 Important${n ? ` · ${n} copie${n > 1 ? 's' : ''} Drive` : ''}</span>`;
+      if(f.driveError) badges += ` · <span class="off" title="${HC_E(f.driveError)}">Drive : ${HC_E(f.driveError)}</span>`;
+      if(f.pcCopy === 'done') badges += ' · copie PC ✓';
+      else if(f.pcCopy === 'running') badges += ' · <span style="color:var(--accent)">copie PC en cours...</span>';
+      else if(f.pcCopy === 'error') badges += ` · <span class="off" title="${HC_E(f.pcCopyError || '')}">PC : ${HC_E(f.pcCopyError || 'copie échouée')}</span>`;
+    }
+    if(f.encrypted) badges += ' · <span class="hc-tag">🔒 Chiffré</span>';
     const canMove = f.location !== 'pc' && HC_ST.usage && HC_ST.usage.pc && HC_ST.usage.pc.configured;
     const on = HC_ST.sel.has(f.id);
-    return `<div class="hc-f${on ? ' on' : ''}">
+    const th = f.encrypted ? `<div class="hc-th" onclick="hcView('${HC_E(f.id)}')" style="font-size:1.3rem">🔒</div>`
+      : `<div class="hc-th k-${k}" data-th="${HC_E(f.id)}" onclick="hcView('${HC_E(f.id)}')">${T ? T.icon(k, 20) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${HC_E(f.id)}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>`;
+    html += `<div class="hc-f${on ? ' on' : ''}">
       <input type="checkbox" class="hc-ck" title="Sélectionner" ${on ? 'checked' : ''} onchange="hcToggle('${HC_E(f.id)}', this.checked)">
-      <div class="hc-th k-${k}" data-th="${HC_E(f.id)}" onclick="hcView('${HC_E(f.id)}')">${T ? T.icon(k, 20) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${HC_E(f.id)}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>
-      <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(f.name)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
+      ${th}
+      <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(label)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${badges}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
       <div class="hc-a">
         <button title="Télécharger" onclick="hcDownload('${HC_E(f.id)}')" ${f.offline ? 'disabled' : ''}>${HC_IC('download', 16)}</button>
         ${canMove ? `<button title="Déplacer sur mon PC (libère la place en ligne)" onclick="hcMove('${HC_E(f.id)}')" ${f.moving || f.toPc ? 'disabled' : ''}>${HC_PC}</button>` : ''}
         <button class="del" title="Mettre à la corbeille" onclick="hcDelete('${HC_E(f.id)}')">${HC_IC('trash', 16)}</button>
       </div></div>`;
-  }).join('');
-  L.filter(f => f.moving).forEach(f => hcWatchMove(f.id));
+  }
+  box.innerHTML = html;
+  V.files.map(x => x.f).filter(f => f.moving).forEach(f => hcWatchMove(f.id));
   // Miniatures : demandées par paquets quand elles apparaissent à l'écran.
   const imgs = box.querySelectorAll('img[data-hcid]');
   const load = im => { const id = im.dataset.hcid; delete im.dataset.hcid; hcWantThumb(id, im); };
@@ -448,8 +562,8 @@ function hcRenderList(){
     const ob = new IntersectionObserver(en => en.forEach(e => { if(e.isIntersecting){ ob.unobserve(e.target); load(e.target); } }), { rootMargin: '200px' });
     imgs.forEach(im => ob.observe(im));
   } else imgs.forEach(load);
-  // Fichiers sans miniature (envoyés avant, ou depuis le PC) : on la fabrique en arrière-plan.
-  if(window.HCThumbs) L.filter(f => !f.hasThumb && !f.offline && !f.encrypted && window.HCThumbs.canThumb && window.HCThumbs.canThumb(f.name, f.mime)).forEach(hcBackfill);
+  // Fichiers sans miniature (envoyés avant, ou depuis le PC) : on la fabrique en arrière-plan (jamais pour un fichier chiffré).
+  if(window.HCThumbs && window.HCThumbs.canThumb) V.files.map(x => x.f).filter(f => !f.hasThumb && !f.offline && !f.encrypted && window.HCThumbs.canThumb(f.name, f.mime)).forEach(hcBackfill);
 }
 
 // ---------- Miniatures (photo, vidéo, PDF, pochette de musique) ----------
@@ -510,7 +624,6 @@ function hcShowThumb(id, data){
 window.hcSearch = v => { HC_ST.q = v; hcRenderList(); };
 
 // ---------- Sélection de plusieurs fichiers ----------
-const hcVisible = () => { const q = HC_ST.q.trim().toLowerCase(); return q ? HC_ST.files.filter(f => f.name.toLowerCase().includes(q)) : HC_ST.files; };
 function hcRenderSel(L){
   const bar = document.getElementById('hcSelBar'); if(!bar) return;
   L = L || hcVisible();
@@ -556,8 +669,9 @@ window.hcBatchMove = async function(){
 };
 
 window.hcBatchDownload = async function(){
-  const L = hcChosen().filter(f => !f.offline);
-  if(!L.length){ alert('Ces fichiers sont sur ton PC, qui est éteint.'); return; }
+  const L = hcChosen().filter(f => !f.offline && !f.encrypted);
+  if(hcChosen().some(f => f.encrypted)) HC_TOAST('Les fichiers chiffrés sont ignorés : ils ne se lisent que dans Henzo Cloud.');
+  if(!L.length){ alert('Ces fichiers sont sur ton PC (éteint) ou chiffrés.'); return; }
   if(L.length > 1) HC_TOAST(`Téléchargement de ${L.length} fichiers... (le navigateur peut demander l'autorisation)`);
   for(const f of L){
     try {
@@ -573,12 +687,14 @@ window.hcRefresh = async function(){
   try {
     const [files, usage] = await Promise.all([hcApi('GET', '/files'), hcApi('GET', '/usage')]);
     HC_ST.files = files.files || []; HC_ST.usage = usage;
+    hcLoadColors();
     hcRenderUsage(); hcRenderList();
   } catch(e){ HC_TOAST(e.message); }
 };
 
 window.hcDownload = async function(id, view){
   const f = HC_ST.files.find(x => x.id === id);
+  if(f && f.encrypted){ hcEncNote(); return; }
   if(f && f.offline){ alert('Ce fichier est sur ton PC, qui est éteint. Rallume-le puis réessaie.'); return; }
   try {
     const { url } = await hcApi('GET', `/files/${id}/download`);
@@ -932,8 +1048,9 @@ async function hvRender(){
   document.getElementById('hvMeta').textContent = [HC_SIZE(f.size), HC_DATE(f.createdAt), f.device ? 'Envoyé depuis ' + f.device : '', f.location === 'pc' ? 'Sur le PC' : 'En ligne'].filter(Boolean).join(' · ');
   document.getElementById('hvPrev').disabled = HV.i <= 0;
   document.getElementById('hvNext').disabled = HV.i >= HV.list.length - 1;
-  document.getElementById('hvDl').disabled = !!f.offline;
+  document.getElementById('hvDl').disabled = !!f.offline || !!f.encrypted;
   document.getElementById('hvCopy').style.display = 'none'; HV.text = '';
+  if(f.encrypted) return hvNote('🔒 Fichier chiffré. Son contenu et son vrai nom ne sont lisibles que dans Henzo Cloud, avec le mot de passe du coffre.', f, false);
   if(f.offline) return hvNote('Ce fichier est sur ton PC, qui est éteint ou hors ligne. Rallume ton PC puis réessaie.', f, false);
   const k = hcViewKind(f);
   if(k === 'other'){
