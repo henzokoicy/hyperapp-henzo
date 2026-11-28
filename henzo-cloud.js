@@ -204,6 +204,7 @@ window.hcDoLink = async function(){
 };
 
 window.hcDoUnlink = async function(){
+  if(HC_VM) HC_VM.setPassphrase(null);
   if(!await hcAsk('Délier la Super App de Henzo Cloud ? Tes fichiers ne sont pas touchés. Pour les revoir ici, il faudra retaper ton nom et ton code secret de Henzo Cloud une fois.')) return;
   try { await hcUnlink(); HC_ST.user = null; HC_TOAST('Lien défait'); } catch(e){ alert(e.message); }
   hcOpen();
@@ -216,6 +217,7 @@ async function hcOpen(){
   try {
     const me = await hcApi('GET', '/me'); // d'abord la connexion, puis le reste en même temps
     const [files, usage] = await Promise.all([hcApi('GET', '/files'), hcApi('GET', '/usage')]);
+    await hcReveal(files.files || []);
     hcManager(me.user, files.files || [], usage);
   } catch(e){
     if(e.needsLink || e.status === 404){ hcAskLink(); return; }
@@ -231,8 +233,9 @@ async function hcOpen(){
 // Les fichiers vont directement de l'appareil vers le stockage (Cloudflare ou ton PC),
 // par morceaux, avec reprise : la Super App ne fait que demander les "laissez-passer".
 // ============================================================
-const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30 };
+const HC_ST = { user: null, files: [], usage: null, q: '', ups: [], busy: false, sel: new Set(), trash: [], tsel: new Set(), days: 30, cat: hcLs.get('hc_cat') || 'all', cwd: [], colors: {} };
 const HC_IC = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
+const HC_SHIELD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/></svg>';
 const HC_PC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
 const HC_DATE = d => { try { return new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); } catch(e){ return ''; } };
 
@@ -312,6 +315,38 @@ function hcStyle(){
     .hc-f.on{background:color-mix(in srgb, var(--accent) 10%, transparent);border-radius:8px}
     .hc-up .hc-a button{line-height:1.2;padding:6px 10px;display:inline-flex;gap:5px;align-items:center;font-size:.8rem}
     .hc-dev{color:var(--accent-2,var(--accent))}
+    .hc-cats{display:flex;gap:6px;overflow-x:auto;padding:6px 0 8px}
+    .hc-cat{flex:none;display:inline-flex;gap:6px;align-items:center;padding:6px 12px;border-radius:999px;border:1px solid var(--border-2);background:none;color:var(--muted);font-size:.8rem;cursor:pointer;margin:0;width:auto}
+    .hc-cat small{opacity:.7}
+    .hc-cat.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+    .hc-crumb{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted);margin:0 0 4px}
+    .hc-crumb:empty{display:none}
+    .hc-crumb button{background:none;border:1px solid var(--border);border-radius:8px;padding:5px 10px;color:var(--text);cursor:pointer;margin:0;width:auto}
+    .hc-dirth{flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center}
+    .hc-dirth svg{width:48px;height:36px}
+    .hc-grp{margin:12px 0 2px;font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+    .hc-tag{color:var(--accent-2,var(--accent))}
+    .hc-st{border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin:0 0 10px}
+    .hc-bar{height:10px;border-radius:999px;background:color-mix(in srgb,var(--muted) 30%,transparent);overflow:hidden}
+    .hc-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--hc-ga),var(--hc-gb))}
+    .hc-help{font-size:.86rem;line-height:1.5;margin-top:6px}
+    .hc-help ul{margin:6px 0 0;padding-left:18px} .hc-help li{margin:4px 0}
+    .hc-imp{display:flex;align-items:flex-start;gap:10px;margin:4px 0 8px;font-size:.88rem;cursor:pointer}
+    .hc-imp small{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
+    .hc-a button.imp{color:var(--accent)}
+    .hc-ctx{position:fixed;z-index:100002;min-width:210px;max-width:86vw;background:var(--card3,var(--card));border:1px solid var(--border-2);border-radius:14px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+    .hc-ctx button{display:block;width:100%;text-align:left;margin:0;padding:9px 12px;border:0;border-radius:9px;background:none;color:var(--text);font:inherit;font-size:.9rem;cursor:pointer}
+    .hc-ctx button:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 16%,transparent)}
+    .hc-ctx button:disabled{opacity:.4;cursor:not-allowed}
+    .hc-ctx button.danger{color:var(--red)}
+    .hc-ctx .sep{height:1px;background:var(--border);margin:5px 4px}
+    .hc-dl-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);font-size:.85rem}
+    .hc-dl-row span:first-child{color:var(--muted);flex:none}
+    .hc-dl-row span:last-child{text-align:right;word-break:break-word}
+    .hc-cf{display:flex;gap:12px;align-items:center;margin:8px 0}
+    .hc-cf .pv{width:84px;flex:none}
+    .hc-sw{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+    .hc-sw button{width:26px;height:26px;border-radius:50%;border:2px solid var(--border-2);padding:0;margin:0}
     .hc-th,.hc-in{cursor:pointer}
     #hcViewer{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;background:rgba(0,0,0,.94);color:#fff}
     #hcViewer .hv-bar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:rgba(0,0,0,.5)}
@@ -362,8 +397,12 @@ function hcManager(user, files, usage){
     <div class="hc-row2">
       <label class="btn-primary">${HC_IC('download', 16).replace('<svg', '<svg style="transform:rotate(180deg)"')} Envoyer des fichiers
         <input type="file" multiple hidden onchange="hcPicked(this)"></label>
+      <label class="btn-secondary" style="cursor:pointer;margin:0">Envoyer un dossier
+        <input type="file" webkitdirectory multiple hidden onchange="hcPickedFolder(this)"></label>
       ${pcOn ? `<select id="hcTarget" title="Où ranger les fichiers"><option value="auto">Automatique</option><option value="pc">Sur mon PC</option></select>` : ''}
     </div>
+    <label class="hc-imp"><input type="checkbox" id="hcEncrypt" class="hc-ck"> <span><b>🔒 Chiffrer avant l'envoi</b><small>Le fichier et son nom sont chiffrés dans ton navigateur avec le mot de passe de ton coffre : ni le site, ni Cloudflare, ni Google ne peuvent les lire.</small></span></label>
+    <label class="hc-imp"><input type="checkbox" id="hcImportant" class="hc-ck"> <span><b>🛡 Fichier important</b><small>Pour tes RAW, presets et retouches : gardé en ligne sur une place réservée, copié sur ton PC et sur tes Google Drive.</small></span></label>
     <div class="hc-drop">Glisse tes fichiers ou dossiers ici, ou touche « Envoyer des fichiers ».</div>
     <details class="hc-note" id="hcNoteBox" ontoggle="hcNoteToggle(this)">
       <summary><b>Envoyer du texte</b> <span style="color:var(--muted);font-size:.8rem">(à copier-coller)</span></summary>
@@ -375,18 +414,27 @@ function hcManager(user, files, usage){
     </details>
     <div id="hcUps"></div>
     <input class="hc-search" id="hcSearch" type="search" placeholder="Rechercher un fichier..." value="${HC_E(HC_ST.q)}" oninput="hcSearch(this.value)">
+    <div class="hc-cats" id="hcCats"></div>
+    <div class="hc-crumb" id="hcCrumb"></div>
     <div class="hc-selbar" id="hcSelBar"></div>
     <div class="hc-list" id="hcList"></div>
     <div class="hc-foot">
       <button class="btn-secondary" onclick="hcRefresh()">${HC_IC('refresh', 14)} Rafraîchir</button>
       <button class="btn-secondary" onclick="hcTrash()">${HC_IC('trash', 14)} Corbeille</button>
+      <button class="btn-secondary" onclick="hcStorage()">État des stockages</button>
+      <button class="btn-secondary" onclick="hcHelp()">❓ Aide</button>
+      <button class="btn-secondary" id="hcVaultBtn" onclick="hcVaultToggle()">🔒 Coffre verrouillé</button>
       <button class="btn-secondary" onclick="hcDoUnlink()">Délier</button>
     </div>
     <label style="display:block;margin:14px 0 4px;font-size:.82rem;color:var(--muted)">Cet appareil s'appelle (affiché sur chaque fichier envoyé d'ici)
       <input id="hcDevice" maxlength="60" placeholder="Ex. Téléphone de Henzo" value="${HC_E(hcDevice())}" onchange="hcSetDevice(this)" style="margin-top:4px"></label>
     <div class="ag-hint">Connecté en tant que <b>${HC_E(user.username)}</b>, sans code : la Super App s'en charge.</div>`, 'files');
-  hcRenderUsage(); hcRenderUps(); hcRenderList();
+  hcRenderUsage(); hcRenderUps(); hcRenderList(); hcLoadColors();
   hcNoteRestore(); hcApplyScroll();
+}
+
+async function hcLoadColors(){
+  try { const r = await hcApi('GET', '/folders'); HC_ST.colors = (r && r.colors) || {}; hcRenderList(); } catch(e){ /* ancien serveur : dossiers sans couleur */ }
 }
 
 function hcRenderUsage(){
@@ -413,34 +461,139 @@ function hcRenderUsage(){
     ${pcOff}</div>`;
 }
 
+// ---------- Catégories et dossiers ----------
+// Un fichier envoyé depuis un dossier s'appelle « Dossier › Sous › fichier.ext » : on en refait des dossiers.
+const HC_SEP = ' › ';
+const HC_EXT = {
+  photo: 'jpg jpeg png gif webp heic heif tif tiff bmp svg cr2 cr3 nef arw dng raf orf rw2 srw pef',
+  video: 'mp4 mov mkv avi webm m4v mts m2ts wmv flv 3gp',
+  audio: 'mp3 wav flac m4a aac ogg wma aiff',
+  doc: 'pdf doc docx xls xlsx ppt pptx txt md csv rtf odt ods odp json',
+  creation: 'psd psb ai indd xmp lrtemplate lrcat grd abr atn cube 3dl prproj aep fig sketch otf ttf woff woff2 zip rar 7z',
+};
+const HC_EXTK = {};
+for(const [k, l] of Object.entries(HC_EXT)) for(const e of l.split(' ')) HC_EXTK[e] = k;
+const hcCatOf = f => HC_EXTK[(f.name.split('.').pop() || '').toLowerCase()] || 'other';
+const HC_CATS = [['all', 'Tout'], ['protected', '🛡 Protégés'], ['encrypted', '🔒 Chiffrés'], ['photo', 'Photos'], ['video', 'Vidéos'], ['audio', 'Musique'], ['doc', 'Documents'], ['creation', 'Presets et créations'], ['other', 'Autres']];
+const HC_CAT_DESC = {
+  all: 'Tes fichiers normaux, du plus récent au plus ancien.',
+  protected: 'Tes fichiers importants : gardés en ligne sur une place réservée, copiés sur ton PC et tes Google Drive.',
+  encrypted: 'Fichiers chiffrés avec le mot de passe du coffre de Henzo Cloud. Leur contenu et leur nom ne sont pas lisibles ici.',
+  photo: 'Photos et fichiers RAW.', video: 'Vidéos.', audio: 'Musique et sons.', doc: 'PDF, Word, Excel, texte...',
+  creation: 'Presets, retouches, polices, archives ZIP...', other: 'Les autres types de fichiers.'
+};
+const hcInCat = (f, c) => c === 'all' ? !f.encrypted : c === 'protected' ? !!f.important : c === 'encrypted' ? !!f.encrypted : (!f.important && !f.encrypted && hcCatOf(f) === c);
+const hcIsHex = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+const hcMix = (h, to, t) => '#' + [1, 3, 5].map((i, n) => Math.max(0, Math.min(255, Math.round(parseInt(h.slice(i, i + 2), 16) + (to[n] - parseInt(h.slice(i, i + 2), 16)) * t))).toString(16).padStart(2, '0')).join('');
+let hcSvgN = 0;
+function hcFolderSvg(color){
+  const id = 'hcfg' + (++hcSvgN);
+  let top = '#4a4d57', bottom = '#1b1d23', back = '#0d0e11', line = 'rgba(255,255,255,.22)';
+  if(hcIsHex(color)){ top = hcMix(color, [255, 255, 255], .22); bottom = hcMix(color, [0, 0, 0], .2); back = hcMix(color, [0, 0, 0], .45); line = 'rgba(255,255,255,.28)'; }
+  return `<svg viewBox="0 0 96 72" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs><path d="M6 14a8 8 0 0 1 8-8h22l8 9h38a8 8 0 0 1 8 8v39a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8z" fill="${back}" stroke="${line}" stroke-width="1.2"/><rect x="6" y="22" width="84" height="44" rx="8" fill="url(#${id})" stroke="${line}" stroke-width="1.2"/></svg>`;
+}
+function hcBucket(iso){
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(new Date(iso))) / 86400000);
+  if(diff <= 0) return ["Aujourd'hui", 0]; if(diff === 1) return ['Hier', 1]; if(diff <= 7) return ['7 derniers jours', 2]; if(diff <= 30) return ['30 derniers jours', 3];
+  return ['Plus ancien', 4];
+}
+// Vue courante : { dirs:[{name,path,list}], files:[{f,label}], search }
+let HC_VIEW = { dirs: [], files: [], search: false };
+function hcCompute(){
+  const q = HC_ST.q.trim().toLowerCase();
+  const inCat = HC_ST.files.filter(f => hcInCat(f, HC_ST.cat));
+  if(q){ HC_VIEW = { dirs: [], files: inCat.filter(f => f.name.toLowerCase().includes(q)).map(f => ({ f, label: f.name })), search: true }; return HC_VIEW; }
+  const root = { dirs: new Map(), files: [] };
+  for(const f of inCat){
+    const parts = f.encrypted && !f.meta ? [f.name] : f.name.split(HC_SEP);
+    let node = root;
+    for(const d of parts.slice(0, -1)){ if(!node.dirs.has(d)) node.dirs.set(d, { dirs: new Map(), files: [] }); node = node.dirs.get(d); }
+    node.files.push({ f, label: parts[parts.length - 1] });
+  }
+  const all = n => [...n.files.map(x => x.f), ...[...n.dirs.values()].flatMap(all)];
+  let node = root; const path = [];
+  for(const d of HC_ST.cwd){ const nx = node.dirs.get(d); if(!nx) break; node = nx; path.push(d); }
+  HC_ST.cwd = path;
+  HC_VIEW = { dirs: [...node.dirs].map(([name, sub]) => ({ name, path: [...path, name].join(HC_SEP), list: all(sub) })), files: node.files, search: false };
+  return HC_VIEW;
+}
+const hcVisible = () => hcCompute().files.map(x => x.f);
+window.hcSetCat = async c => {
+  HC_ST.cat = c; HC_ST.cwd = []; hcLs.set('hc_cat', c); HC_ST.sel.clear(); hcRenderList();
+  if(c === 'encrypted' && !hcVaultOpen() && HC_ST.files.some(f => f.encrypted)) await hcUnlockVault(); // ouvre le coffre pour afficher les noms
+};
+window.hcOpenDir = i => { const d = HC_VIEW.dirs[i]; if(!d) return; HC_ST.cwd = d.path.split(HC_SEP); HC_ST.sel.clear(); hcRenderList(); };
+window.hcUp = () => { HC_ST.cwd = HC_ST.cwd.slice(0, -1); HC_ST.sel.clear(); hcRenderList(); };
+
 function hcRenderList(){
   const box = document.getElementById('hcList'); if(!box) return;
-  const q = HC_ST.q.trim().toLowerCase();
-  const L = q ? HC_ST.files.filter(f => f.name.toLowerCase().includes(q)) : HC_ST.files;
+  { const n = document.getElementById('hcVaultNote'); if(n) n.remove(); }
+  hcVaultBtnRefresh();
+  const V = hcCompute();
+  // Catégories (avec le nombre de fichiers ; les vides sont cachées, sauf Tout, Protégés, Chiffrés et celle ouverte)
+  const cats = document.getElementById('hcCats');
+  if(cats) cats.innerHTML = HC_CATS.map(([k, l]) => {
+    const n = HC_ST.files.filter(f => hcInCat(f, k)).length;
+    if(!n && !['all', 'protected', 'encrypted'].includes(k) && k !== HC_ST.cat) return '';
+    return `<button class="hc-cat${k === HC_ST.cat ? ' on' : ''}" title="${HC_E(HC_CAT_DESC[k] || '')}" onclick="hcSetCat('${k}')">${HC_E(l)} <small>${n}</small></button>`;
+  }).join('');
+  const crumb = document.getElementById('hcCrumb');
+  if(crumb) crumb.innerHTML = HC_ST.cwd.length && !V.search ? `<button onclick="hcUp()">‹ Retour</button><span>${HC_E([(HC_CATS.find(c => c[0] === HC_ST.cat) || HC_CATS[0])[1], ...HC_ST.cwd].join(' › '))}</span>` : '';
   const ids = new Set(HC_ST.files.map(f => f.id));
   [...HC_ST.sel].forEach(id => { if(!ids.has(id)) HC_ST.sel.delete(id); }); // fichiers disparus
-  hcRenderSel(L);
-  if(!L.length){ box.innerHTML = `<div class="ag-empty">${q ? 'Aucun fichier ne correspond.' : 'Aucun fichier pour l\'instant. Touche « Envoyer des fichiers ».'}</div>`; return; }
-  box.innerHTML = L.map(f => {
-    const T = window.HCThumbs;
+  hcRenderSel(V.files.map(x => x.f));
+  if(!V.files.length && !V.dirs.length){ box.innerHTML = `<div class="ag-empty">${HC_ST.q.trim() ? 'Aucun fichier ne correspond.' : HC_ST.files.length ? 'Aucun fichier ici.' : 'Aucun fichier pour l\'instant. Touche « Envoyer des fichiers ».'}</div>`; return; }
+  const T = window.HCThumbs;
+  if(HC_ST.cat === 'encrypted' && !hcVaultOpen() && HC_ST.files.some(f => f.encrypted)) box.insertAdjacentHTML('beforebegin', '<div id="hcVaultNote" class="ag-hint" style="color:var(--text)">🔒 Les noms de tes fichiers chiffrés sont cachés tant que le coffre est verrouillé. <button class="btn-secondary" style="width:auto;margin:6px 0 0;padding:5px 12px" onclick="hcVaultToggle()">🔓 Ouvrir le coffre</button></div>');
+  else { const n = document.getElementById('hcVaultNote'); if(n) n.remove(); }
+  const items = [
+    ...V.dirs.map((d, i) => ({ d, i, date: d.list.reduce((m, f) => (f.createdAt > m ? f.createdAt : m), '') })),
+    ...V.files.map(x => ({ x, date: x.f.createdAt }))
+  ].sort((a, b) => (a.date < b.date ? 1 : -1));
+  let last = -1, html = '';
+  for(const it of items){
+    if(!V.search){ const [lab, rank] = hcBucket(it.date); if(rank !== last){ last = rank; html += `<div class="hc-grp">${HC_E(lab)}</div>`; } }
+    if(it.d){
+      const d = it.d, total = d.list.reduce((t, f) => t + f.size, 0);
+      html += `<div class="hc-f" data-did="${it.i}"><div class="hc-dirth" onclick="hcOpenDir(${it.i})">${hcFolderSvg(HC_ST.colors[d.path])}</div>
+        <div class="hc-in" onclick="hcOpenDir(${it.i})"><div class="hc-n">${HC_E(d.name)}</div><div class="hc-d">${d.list.length} élément${d.list.length > 1 ? 's' : ''} · ${HC_SIZE(total)}</div></div></div>`;
+      continue;
+    }
+    const { f, label } = it.x;
     const k = T ? T.kind(f.name, f.mime) : 'file';
     const ext = (f.name.split('.').pop() || '').slice(0, 4).toUpperCase();
     const where = f.location === 'pc' ? (f.offline ? ' · <span class="off">Sur le PC, hors ligne</span>' : ' · Sur le PC')
       : f.moving ? ' · <span style="color:var(--accent)">Déplacement vers le PC...</span>'
       : f.toPc ? ' · <span style="color:var(--accent)">En ligne, ira sur le PC quand il sera rallumé</span>' : '';
+    let badges = '';
+    if(f.important){
+      const n = (f.drive || []).length;
+      badges += ` · <span class="hc-tag">🛡 Important${n ? ` · ${n} copie${n > 1 ? 's' : ''} Drive` : ''}</span>`;
+      if(f.driveError) badges += ` · <span class="off" title="${HC_E(f.driveError)}">Drive : ${HC_E(f.driveError)}</span>`;
+      if(f.pcCopy === 'done') badges += ' · copie PC ✓';
+      else if(f.pcCopy === 'running') badges += ' · <span style="color:var(--accent)">copie PC en cours...</span>';
+      else if(f.pcCopy === 'error') badges += ` · <span class="off" title="${HC_E(f.pcCopyError || '')}">PC : ${HC_E(f.pcCopyError || 'copie échouée')}</span>`;
+    }
+    if(f.encrypted) badges += ' · <span class="hc-tag">🔒 Chiffré</span>';
     const canMove = f.location !== 'pc' && HC_ST.usage && HC_ST.usage.pc && HC_ST.usage.pc.configured;
     const on = HC_ST.sel.has(f.id);
-    return `<div class="hc-f${on ? ' on' : ''}">
+    const th = f.encrypted ? `<div class="hc-th" onclick="hcView('${HC_E(f.id)}')" style="font-size:1.3rem">🔒</div>`
+      : `<div class="hc-th k-${k}" data-th="${HC_E(f.id)}" onclick="hcView('${HC_E(f.id)}')">${T ? T.icon(k, 20) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${HC_E(f.id)}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>`;
+    html += `<div class="hc-f${on ? ' on' : ''}" data-fid="${HC_E(f.id)}" data-flabel="${HC_E(label)}">
       <input type="checkbox" class="hc-ck" title="Sélectionner" ${on ? 'checked' : ''} onchange="hcToggle('${HC_E(f.id)}', this.checked)">
-      <div class="hc-th k-${k}" data-th="${HC_E(f.id)}" onclick="hcView('${HC_E(f.id)}')">${T ? T.icon(k, 20) : ''}<small>${HC_E(ext)}</small>${f.hasThumb ? `<img alt="" data-hcid="${HC_E(f.id)}" onload="this.parentNode.classList.add('has-img')">` : ''}</div>
-      <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(f.name)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
+      ${th}
+      <div class="hc-in" onclick="hcView('${HC_E(f.id)}')"><div class="hc-n">${HC_E(label)}</div><div class="hc-d">${HC_SIZE(f.size)} · ${HC_DATE(f.createdAt)}${where}${badges}${f.device ? ` · <span class="hc-dev">${HC_DEV_IC} ${HC_E(f.device)}</span>` : ''}</div></div>
       <div class="hc-a">
+        <button class="${f.important ? 'imp' : ''}" title="${f.important ? 'Retirer « Important » (et les copies de sauvegarde)' : 'Marquer comme Important : copie sur ton PC et tes Google Drive'}" onclick="hcImportant('${HC_E(f.id)}')" ${f.location === 'pc' ? 'disabled' : ''}>${HC_SHIELD}</button>
         <button title="Télécharger" onclick="hcDownload('${HC_E(f.id)}')" ${f.offline ? 'disabled' : ''}>${HC_IC('download', 16)}</button>
         ${canMove ? `<button title="Déplacer sur mon PC (libère la place en ligne)" onclick="hcMove('${HC_E(f.id)}')" ${f.moving || f.toPc ? 'disabled' : ''}>${HC_PC}</button>` : ''}
         <button class="del" title="Mettre à la corbeille" onclick="hcDelete('${HC_E(f.id)}')">${HC_IC('trash', 16)}</button>
       </div></div>`;
-  }).join('');
-  L.filter(f => f.moving).forEach(f => hcWatchMove(f.id));
+  }
+  box.innerHTML = html;
+  hcAttachMenu(box);
+  V.files.map(x => x.f).filter(f => f.moving).forEach(f => hcWatchMove(f.id));
   // Miniatures : demandées par paquets quand elles apparaissent à l'écran.
   const imgs = box.querySelectorAll('img[data-hcid]');
   const load = im => { const id = im.dataset.hcid; delete im.dataset.hcid; hcWantThumb(id, im); };
@@ -448,8 +601,8 @@ function hcRenderList(){
     const ob = new IntersectionObserver(en => en.forEach(e => { if(e.isIntersecting){ ob.unobserve(e.target); load(e.target); } }), { rootMargin: '200px' });
     imgs.forEach(im => ob.observe(im));
   } else imgs.forEach(load);
-  // Fichiers sans miniature (envoyés avant, ou depuis le PC) : on la fabrique en arrière-plan.
-  if(window.HCThumbs) L.filter(f => !f.hasThumb && !f.offline && ['image', 'video', 'pdf', 'audio'].includes(window.HCThumbs.kind(f.name, f.mime))).forEach(hcBackfill);
+  // Fichiers sans miniature (envoyés avant, ou depuis le PC) : on la fabrique en arrière-plan (jamais pour un fichier chiffré).
+  if(window.HCThumbs && window.HCThumbs.canThumb) V.files.map(x => x.f).filter(f => !f.hasThumb && !f.offline && !f.encrypted && window.HCThumbs.canThumb(f.name, f.mime)).forEach(hcBackfill);
 }
 
 // ---------- Miniatures (photo, vidéo, PDF, pochette de musique) ----------
@@ -481,10 +634,13 @@ async function hcRunBackfill(){
   if(hcBackBusy) return; hcBackBusy = true;
   while(HC_BACK.length){
     const f = HC_BACK.shift();
+    if(f.encrypted) continue; // jamais de miniature pour un fichier chiffré
+    // Les RAW/PSD se lisent en entier pour trouver leur aperçu : pas en tâche de fond sur données mobiles ou en économie de données.
+    const cx = navigator.connection;
+    if(window.HCThumbs.thumbKind(f.name, f.mime) === 'embedded' && cx && (cx.saveData || cx.type === 'cellular')) continue; // on réessaiera plus tard
     HC_TRIED.add(f.id);
     try { localStorage.setItem('hc_thumb_tried', JSON.stringify([...HC_TRIED].slice(-1000))); } catch(e){}
-    const k = window.HCThumbs.kind(f.name, f.mime);
-    if((k === 'image' && f.size > 40e6) || (k === 'pdf' && f.size > 60e6)) continue; // trop gros à relire
+    if(f.size > window.HCThumbs.maxBytes(f.name, f.mime)) continue; // trop gros à relire
     try {
       const { url } = await hcApi('GET', `/files/${f.id}/download`);
       const data = await window.HCThumbs.make(url, f.name, f.mime);
@@ -501,13 +657,12 @@ function hcShowThumb(id, data){
   im.src = data; th.appendChild(im);
 }
 // Le lecteur de PDF (pdf.js) et la fabrique de miniatures : chargés une fois.
-(function(){ if(window.HCThumbs) return; const sc = document.createElement('script'); sc.src = 'henzo-miniatures.js?v=2'; document.head.appendChild(sc); })();
+(function(){ if(window.HCThumbs) return; const sc = document.createElement('script'); sc.src = 'henzo-miniatures.js?v=3'; document.head.appendChild(sc); })();
 (function(){ if(window.HCOffice) return; const sc = document.createElement('script'); sc.src = 'henzo-office.js?v=2'; document.head.appendChild(sc); })();
 
 window.hcSearch = v => { HC_ST.q = v; hcRenderList(); };
 
 // ---------- Sélection de plusieurs fichiers ----------
-const hcVisible = () => { const q = HC_ST.q.trim().toLowerCase(); return q ? HC_ST.files.filter(f => f.name.toLowerCase().includes(q)) : HC_ST.files; };
 function hcRenderSel(L){
   const bar = document.getElementById('hcSelBar'); if(!bar) return;
   L = L || hcVisible();
@@ -558,6 +713,7 @@ window.hcBatchDownload = async function(){
   if(L.length > 1) HC_TOAST(`Téléchargement de ${L.length} fichiers... (le navigateur peut demander l'autorisation)`);
   for(const f of L){
     try {
+      if(f.encrypted){ await hcDownload(f.id); await hcSleep(1200); continue; }
       const { url } = await hcApi('GET', `/files/${f.id}/download`);
       const a = document.createElement('a'); a.href = url; a.rel = 'noopener'; a.download = f.name;
       document.body.appendChild(a); a.click(); a.remove();
@@ -569,7 +725,9 @@ window.hcBatchDownload = async function(){
 window.hcRefresh = async function(){
   try {
     const [files, usage] = await Promise.all([hcApi('GET', '/files'), hcApi('GET', '/usage')]);
+    await hcReveal(files.files || []);
     HC_ST.files = files.files || []; HC_ST.usage = usage;
+    hcLoadColors();
     hcRenderUsage(); hcRenderList();
   } catch(e){ HC_TOAST(e.message); }
 };
@@ -579,10 +737,295 @@ window.hcDownload = async function(id, view){
   if(f && f.offline){ alert('Ce fichier est sur ton PC, qui est éteint. Rallume-le puis réessaie.'); return; }
   try {
     const { url } = await hcApi('GET', `/files/${id}/download`);
+    if(f && f.encrypted){
+      // Fichier chiffré : déchiffré dans le navigateur, puis enregistré.
+      if(!await hcUnlockVault()) return;
+      const r = await fetch(url); if(!r.ok) throw new Error('Téléchargement impossible.');
+      const plain = await HC_VM.decryptBlob(await r.blob());
+      const a = document.createElement('a'); a.href = URL.createObjectURL(plain); a.download = f.name.split(HC_SEP).pop();
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return;
+    }
     if(view){ window.open(url, '_blank', 'noopener'); return; }
     const a = document.createElement('a'); a.href = url; a.rel = 'noopener';
     if(f) a.download = f.name;
     document.body.appendChild(a); a.click(); a.remove();
+  } catch(e){ alert(e.message); }
+};
+
+// ---------- Coffre chiffré (le mot de passe reste dans la mémoire de la page, jamais envoyé ni gardé) ----------
+// Le code de chiffrement est celui de Henzo Cloud (henzo-vault.js) : AES-256-GCM, tout se passe dans le navigateur.
+// Ce coffre est différent du coffre de mots de passe de la Super App.
+let HC_VM = null;
+async function hcVault(){ if(!HC_VM) HC_VM = await import('./henzo-vault.js?v=1'); return HC_VM; }
+const hcVaultOpen = () => !!(HC_VM && HC_VM.hasPassphrase());
+try { sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT' && HC_VM) HC_VM.setPassphrase(null); }); } catch(e){}
+// Noms des fichiers chiffrés : opaques sur le serveur ; coffre ouvert, on les déchiffre ici.
+async function hcReveal(files){
+  if(!hcVaultOpen()) return;
+  for(const f of files){
+    if(!f.encrypted || !f.encMeta) continue;
+    try { const m = await HC_VM.decryptMeta(f.encMeta); f.meta = m; f.name = String(m.name || f.name); f.note = m.note || ''; } catch(e){ /* illisible : le nom reste caché */ }
+  }
+}
+function hcVaultBtnRefresh(){ const b = document.getElementById('hcVaultBtn'); if(b) b.textContent = hcVaultOpen() ? '🔓 Coffre ouvert (verrouiller)' : '🔒 Coffre verrouillé'; }
+// Demande le mot de passe (une fois par visite). Rend true si le coffre est ouvert.
+function hcUnlockVault(){
+  return new Promise(async resolve => {
+    try { await hcVault(); } catch(e){ alert('Le coffre chiffré ne peut pas se charger : ' + e.message); return resolve(false); }
+    if(HC_VM.hasPassphrase()) return resolve(true);
+    let check;
+    try { check = (await hcApi('GET', '/vault')).check; } catch(e){ alert(e.message); return resolve(false); }
+    let opened = false;
+    const body = check
+      ? `<div class="ag-hint" style="margin-top:0">Tape le mot de passe de ton coffre. Il reste dans cette page : il n'est jamais envoyé.</div><input id="hcVp1" type="password" autocomplete="off" placeholder="Mot de passe du coffre">`
+      : `<div class="ag-hint" style="margin-top:0">Crée le mot de passe de ton coffre. Il sert à chiffrer tes fichiers : toi seul pourras les lire.</div>
+         <div class="ag-hint" style="color:var(--red)">Si tu l'oublies, tes fichiers chiffrés sont perdus pour toujours. Personne ne peut le retrouver. Note-le dans un endroit sûr.</div>
+         <input id="hcVp1" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (12 caractères ou plus)"><input id="hcVp2" type="password" autocomplete="new-password" placeholder="Retape le mot de passe" style="margin-top:8px">`;
+    hcDialog({ title: check ? 'Ouvrir le coffre' : 'Créer ton coffre', body, ok: check ? 'Ouvrir' : 'Créer le coffre', onOk: async () => {
+      const pass = document.getElementById('hcVp1').value;
+      if(check){
+        HC_VM.setPassphrase(pass);
+        if(!(await HC_VM.verifyCheck(check))){ HC_VM.setPassphrase(null); throw new Error('Mot de passe incorrect.'); }
+      } else {
+        if(pass.length < 12) throw new Error('Choisis au moins 12 caractères (une phrase facile à retenir marche très bien).');
+        if(pass !== document.getElementById('hcVp2').value) throw new Error('Les deux mots de passe sont différents.');
+        HC_VM.setPassphrase(pass);
+        await hcApi('PUT', '/vault', { check: await HC_VM.makeCheck() });
+      }
+      opened = true; hcVaultBtnRefresh();
+    } });
+    const t = setInterval(() => { if(!document.getElementById('hcDlg')){ clearInterval(t); if(opened) hcRefresh(); resolve(opened); } }, 200);
+  });
+}
+window.hcVaultToggle = async function(){
+  if(hcVaultOpen()){ HC_VM.setPassphrase(null); hcVaultBtnRefresh(); await hcRefresh(); HC_TOAST('Coffre verrouillé : les noms des fichiers chiffrés sont de nouveau cachés.'); return; }
+  await hcUnlockVault();
+};
+// Envoi d'un fichier depuis le code (chiffrer / déchiffrer un fichier déjà là) : rend true si l'envoi a réussi.
+const hcUploadFile = (file, opts) => new Promise(res => hcAddFiles([file], res, opts));
+async function hcEncryptExisting(f){
+  if(!await hcAsk(`Chiffrer « ${f.name} » ?\n\nLe fichier est remplacé par une version chiffrée que toi seul peux lire, avec le mot de passe de ton coffre. La version non chiffrée est supprimée DÉFINITIVEMENT (sans passer par la corbeille), copies Drive et PC comprises.`)) return;
+  if(!await hcUnlockVault()) return;
+  let blob;
+  try {
+    const { url } = await hcApi('GET', `/files/${f.id}/download`);
+    const r = await fetch(url); if(!r.ok) throw new Error('Téléchargement impossible.');
+    blob = await r.blob();
+  } catch(e){ alert(e.message); return; }
+  const plain = new File([blob], f.name, { type: f.mime || '', lastModified: Date.parse(f.createdAt) || Date.now() });
+  if(!await hcUploadFile(plain, { encrypted: true, important: !!f.important })){ alert("Le chiffrement n'a pas abouti : l'original n'a pas été supprimé."); return; }
+  try { await hcApi('DELETE', `/files/${f.id}`); } catch(e){ /* déjà à la corbeille */ }
+  try { await hcApi('DELETE', `/trash/${f.id}`); } catch(e){ alert("Le fichier chiffré est en place, mais je n'ai pas pu effacer l'original : " + e.message + '\n\nVide la corbeille à la main.'); }
+  hcRefresh();
+}
+async function hcDecryptFiles(list){
+  const n = list.length;
+  if(!await hcAsk(`Déchiffrer ${n === 1 ? '« ' + list[0].name + ' »' : n + ' fichiers'} ?\n\n${n === 1 ? 'Le fichier sera remis' : 'Les fichiers seront remis'} EN CLAIR, avec ${n === 1 ? 'son' : 'leur'} vrai nom : le site, Render, Cloudflare et Google pourront ${n === 1 ? 'le' : 'les'} lire.\nLa version chiffrée est supprimée définitivement.`)) return;
+  if(!await hcUnlockVault()) return;
+  let done = 0;
+  for(const f of list){
+    try {
+      const { url } = await hcApi('GET', `/files/${f.id}/download`);
+      const r = await fetch(url); if(!r.ok) throw new Error('Téléchargement impossible.');
+      const { blob, meta } = await HC_VM.decryptBlobFull(await r.blob());
+      let name = (meta && meta.name) || (f.meta && f.meta.name) || (/^Fichier chiffré /.test(f.name) ? null : f.name);
+      if(!name) name = (prompt('Quel nom donner à ce fichier ?') || '').trim() || 'fichier-dechiffre';
+      const plain = new File([blob], name, { type: (meta && meta.type) || '', lastModified: (meta && meta.modified) || Date.now() });
+      if(!await hcUploadFile(plain, { encrypted: false, important: !!f.important })){ alert(`« ${name} » n'a pas pu être remis en clair : la version chiffrée est gardée.`); continue; }
+      try { await hcApi('DELETE', `/files/${f.id}`); } catch(e){ /* déjà à la corbeille */ }
+      try { await hcApi('DELETE', `/trash/${f.id}`); } catch(e){ alert(`« ${name} » est en clair, mais je n'ai pas pu supprimer la version chiffrée : ${e.message}`); }
+      done++;
+    } catch(e){ alert(e.message); }
+  }
+  hcRefresh();
+  if(done) HC_TOAST(`${done} fichier${done > 1 ? 's' : ''} remis en clair`);
+}
+
+// ---------- Clic droit / appui long : menus, renommer, propriétés, note, couleur de dossier ----------
+function hcCtxClose(){ const c = document.getElementById('hcCtx'); if(c) c.remove(); }
+function hcCtxOpen(x, y, items){
+  hcCtxClose();
+  const box = document.createElement('div'); box.id = 'hcCtx'; box.className = 'hc-ctx';
+  for(const it of items){
+    if(it === 'sep'){ const d = document.createElement('div'); d.className = 'sep'; box.appendChild(d); continue; }
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = it.label; b.disabled = !!it.disabled;
+    if(it.danger) b.className = 'danger';
+    b.onclick = () => { hcCtxClose(); it.run(); };
+    box.appendChild(b);
+  }
+  document.body.appendChild(box);
+  box.style.left = Math.max(8, Math.min(x, window.innerWidth - box.offsetWidth - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(y, window.innerHeight - box.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointerdown', e => { if(!e.target.closest || !e.target.closest('#hcCtx')) hcCtxClose(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') hcCtxClose(); });
+window.addEventListener('scroll', () => hcCtxClose(), true);
+function hcMenuItems(row){
+  if(row.dataset.fid){
+    const f = HC_ST.files.find(x => x.id === row.dataset.fid); if(!f) return [];
+    const label = row.dataset.flabel || f.name;
+    const canMove = f.location !== 'pc' && HC_ST.usage && HC_ST.usage.pc && HC_ST.usage.pc.configured;
+    return [
+      { label: 'Ouvrir', run: () => hcView(f.id) },
+      { label: 'Télécharger' + (f.encrypted ? ' (déchiffré ici)' : ''), disabled: f.offline, run: () => hcDownload(f.id) },
+      { label: 'Renommer…', disabled: f.encrypted && !f.meta, run: () => hcFileDialog(f, label, 'rename') },
+      { label: 'Propriétés et note', run: () => hcFileDialog(f, label, 'props') },
+      'sep',
+      f.encrypted
+        ? { label: '🔓 Déchiffrer (remettre en clair)…', disabled: f.offline, run: () => hcDecryptFiles([f]) }
+        : { label: '🔒 Chiffrer ce fichier…', disabled: f.offline, run: () => hcEncryptExisting(f) },
+      { label: f.important ? 'Retirer « Important »' : '🛡 Marquer comme Important', disabled: f.location === 'pc', run: () => hcImportant(f.id) },
+      ...(canMove ? [{ label: 'Déplacer sur mon PC', disabled: f.moving || f.toPc, run: () => hcMove(f.id) }] : []),
+      'sep',
+      { label: 'Mettre à la corbeille', danger: true, run: () => hcDelete(f.id) },
+    ];
+  }
+  const d = HC_VIEW.dirs[+row.dataset.did]; if(!d) return [];
+  return [
+    { label: 'Ouvrir', run: () => { HC_ST.cwd = d.path.split(HC_SEP); HC_ST.sel.clear(); hcRenderList(); } },
+    { label: 'Renommer…', run: () => hcFolderDialog(d, 'rename') },
+    { label: 'Couleur…', disabled: d.list.every(f => f.encrypted), run: () => hcFolderDialog(d, 'color') },
+    { label: 'Propriétés', run: () => hcFolderDialog(d, 'props') },
+    ...(d.list.every(f => f.encrypted) ? [{ label: '🔓 Déchiffrer tout le dossier…', run: () => hcDecryptFiles(d.list) }] : []),
+    'sep',
+    { label: 'Mettre le dossier à la corbeille', danger: true, run: () => hcDeleteFolder(d) },
+  ];
+}
+function hcAttachMenu(box){
+  if(box._hcm) return; box._hcm = true;
+  box.addEventListener('contextmenu', e => { const r = e.target.closest('[data-fid],[data-did]'); if(!r) return; e.preventDefault(); hcCtxOpen(e.clientX, e.clientY, hcMenuItems(r)); });
+  let timer = null, lp = false;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  box.addEventListener('touchstart', e => {
+    const r = e.target.closest('[data-fid],[data-did]'); if(!r || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    timer = setTimeout(() => { lp = true; hcCtxOpen(t.clientX, t.clientY, hcMenuItems(r)); }, 550);
+  }, { passive: true });
+  box.addEventListener('touchmove', cancel, { passive: true });
+  box.addEventListener('touchend', cancel); box.addEventListener('touchcancel', cancel);
+  box.addEventListener('click', e => { if(lp){ e.stopPropagation(); e.preventDefault(); lp = false; } }, true);
+}
+let HC_DLG = null;
+function hcDialog({ title, body, ok, onOk }){
+  HC_DLG = { onOk };
+  agSheet('hcDlg', `<h3>${HC_E(title)}</h3>${body}<div id="hcDlgErr" class="ag-hint" style="color:var(--red);margin:6px 0 0"></div>
+    <div class="hc-row2" style="margin-top:12px"><button class="btn-secondary" style="margin:0" onclick="agCloseSheet('hcDlg')">${onOk ? 'Annuler' : 'Fermer'}</button>${onOk ? `<button class="btn-primary" id="hcDlgOk" style="margin:0">${HC_E(ok || 'Enregistrer')}</button>` : ''}</div>`);
+  const sh = document.getElementById('hcDlg'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
+  const b = document.getElementById('hcDlgOk');
+  if(b) b.onclick = async () => {
+    b.disabled = true; document.getElementById('hcDlgErr').textContent = '';
+    try { await onOk(); agCloseSheet('hcDlg'); } catch(e){ document.getElementById('hcDlgErr').textContent = e.message || 'Erreur'; b.disabled = false; }
+  };
+  const i = document.querySelector('#hcDlg input[type=text]'); if(i) i.focus();
+}
+const hcRow = (k, v) => `<div class="hc-dl-row"><span>${HC_E(k)}</span><span>${HC_E(v)}</span></div>`;
+const hcCatLabel = f => ({ photo: 'Photo', video: 'Vidéo', audio: 'Musique', doc: 'Document', creation: 'Preset ou création', other: 'Autre' }[hcCatOf(f)]);
+
+function hcFileDialog(f, label, mode){
+  const prefix = f.name.slice(0, f.name.length - label.length); // le dossier ne change pas, seul le nom
+  let body = `<label>Nom</label><input id="hcDlgName" type="text" maxlength="200" value="${HC_E(label)}">`;
+  if(mode === 'props'){
+    body += `<label>Note</label><textarea id="hcDlgNote" rows="3" maxlength="500" placeholder="Une note sur ce fichier (facultatif)" style="width:100%;font:inherit;padding:10px 12px;border:1px solid var(--border-2);border-radius:12px;background:var(--bg-2,var(--card));color:var(--text)">${HC_E(f.note || '')}</textarea>`;
+    const rows = [
+      ['Taille', `${HC_SIZE(f.size)} (${Number(f.size).toLocaleString('fr-FR')} octets)`],
+      ['Type', hcCatLabel(f) + (f.mime ? ` · ${f.mime}` : '')],
+      ['Envoyé le', new Date(f.createdAt).toLocaleString('fr-FR')],
+      ['Emplacement', f.location === 'pc' ? (f.offline ? 'Sur ton PC (éteint)' : 'Sur ton PC') : 'En ligne'],
+      ['Appareil', f.device || 'inconnu'],
+      ['Protection', f.important ? '🛡 Important' : 'Normal'],
+    ];
+    if(f.important){
+      rows.push(['Copies Google Drive', (f.drive || []).length ? f.drive.join(', ') : 'aucune pour le moment']);
+      rows.push(['Copie sur le PC', f.pcCopy === 'done' ? 'oui' : f.pcCopy === 'running' ? 'en cours' : f.pcCopy === 'error' ? 'échec' : 'pas encore']);
+    }
+    if(prefix) rows.unshift(['Dossier', prefix.slice(0, -HC_SEP.length)]);
+    body += rows.map(r => hcRow(r[0], r[1])).join('');
+  }
+  hcDialog({ title: mode === 'rename' ? 'Renommer le fichier' : 'Propriétés du fichier', body, onOk: async () => {
+    const nn = document.getElementById('hcDlgName').value.trim();
+    if(!nn) throw new Error('Le nom ne peut pas être vide.');
+    if(nn.includes(HC_SEP)) throw new Error('Le nom ne peut pas contenir « › ».');
+    const upd = {};
+    if(prefix + nn !== f.name) upd.name = prefix + nn;
+    const nt = document.getElementById('hcDlgNote');
+    if(nt && nt.value !== (f.note || '')) upd.note = nt.value;
+    if(Object.keys(upd).length){
+      if(f.encrypted){
+        // Nom et note d'un fichier chiffré : chiffrés eux aussi, le serveur ne les voit jamais.
+        if(!f.meta) throw new Error('Ouvre le coffre pour modifier ce fichier.');
+        await hcApi('PATCH', `/files/${f.id}`, { encMeta: await HC_VM.encryptMeta({ ...f.meta, name: upd.name ?? f.name, note: upd.note ?? (f.note || '') }) });
+      } else await hcApi('PATCH', `/files/${f.id}`, upd);
+      HC_TOAST('Enregistré'); await hcRefresh();
+    }
+  } });
+}
+
+const HC_COLORS = ['#e5484d', '#f76b15', '#f5d90a', '#30a46c', '#12a594', '#0091ff', '#3e63dd', '#8e4ec6', '#e93d82', '#8b5a2b', '#9ca3af', '#ffffff'];
+function hcFolderDialog(d, mode){
+  let color = hcIsHex(HC_ST.colors[d.path]) ? HC_ST.colors[d.path].toLowerCase() : null;
+  const name = d.name;
+  const encFolder = d.list.length > 0 && d.list.every(f => f.encrypted); // rien n'est envoyé en clair au serveur
+  let body = mode !== 'color' ? `<label>Nom du dossier</label><input id="hcDlgName" type="text" maxlength="120" value="${HC_E(name)}">` : '';
+  if(mode !== 'rename' && !encFolder){
+    body += `<label>Couleur du dossier</label><div class="hc-cf"><div class="pv" id="hcColPv">${hcFolderSvg(color)}</div><div style="flex:1">
+      <div style="display:flex;gap:8px;align-items:center"><input id="hcColPick" type="color" value="${color || '#3e63dd'}" style="width:44px;height:36px;padding:0;margin:0"><input id="hcColHex" type="text" maxlength="7" placeholder="#rrggbb" value="${color || ''}" style="margin:0"></div>
+      <div class="hc-sw">${HC_COLORS.map(c => `<button type="button" data-c="${c}" title="${c}" style="background:${c}"></button>`).join('')}</div>
+      <button type="button" class="btn-secondary" id="hcColReset" style="width:auto;margin:8px 0 0;padding:5px 12px">Noir (par défaut)</button></div></div>`;
+  }
+  if(mode === 'props'){
+    const total = d.list.reduce((n, f) => n + f.size, 0), dates = d.list.map(f => f.createdAt).sort();
+    body += [['Chemin', d.path], ['Contenu', `${d.list.length} fichier${d.list.length > 1 ? 's' : ''} (sous-dossiers compris)`], ['Taille', HC_SIZE(total)],
+      ['Plus ancien', new Date(dates[0]).toLocaleString('fr-FR')], ['Plus récent', new Date(dates[dates.length - 1]).toLocaleString('fr-FR')], ['Fichiers protégés', String(d.list.filter(f => f.important).length)]].map(r => hcRow(r[0], r[1])).join('');
+  }
+  hcDialog({ title: mode === 'rename' ? 'Renommer le dossier' : mode === 'color' ? 'Couleur du dossier' : 'Propriétés du dossier', body, onOk: async () => {
+    let target = d.path;
+    if(mode !== 'color'){
+      const nn = document.getElementById('hcDlgName').value.trim();
+      if(!nn) throw new Error('Le nom ne peut pas être vide.');
+      if(nn.includes(HC_SEP)) throw new Error('Le nom ne peut pas contenir « › ».');
+      if(nn !== name && encFolder){
+        if(d.list.some(f => !f.meta)) throw new Error('Ouvre le coffre pour renommer ce dossier.');
+        const np = [...d.path.split(HC_SEP).slice(0, -1), nn].join(HC_SEP);
+        for(const f of d.list) await hcApi('PATCH', `/files/${f.id}`, { encMeta: await HC_VM.encryptMeta({ ...f.meta, name: np + f.name.slice(d.path.length) }) });
+        HC_ST.cwd = []; target = np;
+      } else if(nn !== name){
+        await hcApi('POST', '/folders/rename', { path: d.path, name: nn });
+        HC_ST.cwd = []; // les chemins ont changé : retour à la racine
+        target = [...d.path.split(HC_SEP).slice(0, -1), nn].join(HC_SEP);
+      }
+    }
+    if(mode !== 'rename' && !encFolder && (color || null) !== (HC_ST.colors[d.path] || null)) await hcApi('PUT', '/folders/color', { path: target, color });
+    HC_TOAST('Enregistré'); await hcRefresh();
+  } });
+  if(mode !== 'rename' && !encFolder){
+    const pv = () => { document.getElementById('hcColPv').innerHTML = hcFolderSvg(color); document.getElementById('hcColHex').value = color || ''; if(color) document.getElementById('hcColPick').value = color; };
+    document.getElementById('hcColPick').oninput = e => { color = e.target.value.toLowerCase(); pv(); };
+    document.getElementById('hcColHex').oninput = e => { if(hcIsHex(e.target.value)){ color = e.target.value.toLowerCase(); document.getElementById('hcColPv').innerHTML = hcFolderSvg(color); document.getElementById('hcColPick').value = color; } };
+    document.querySelectorAll('#hcDlg .hc-sw button').forEach(b => { b.onclick = () => { color = b.dataset.c; pv(); }; });
+    document.getElementById('hcColReset').onclick = () => { color = null; pv(); };
+  }
+}
+async function hcDeleteFolder(d){
+  if(!await hcAsk(`Mettre le dossier « ${d.name} » (${d.list.length} fichier${d.list.length > 1 ? 's' : ''}, sous-dossiers compris) à la corbeille ?\nTu pourras le récupérer pendant 30 jours.`)) return;
+  let bad = 0;
+  for(const f of d.list){ try { await hcApi('DELETE', `/files/${f.id}`); } catch(e){ bad++; } }
+  HC_TOAST(bad ? `${d.list.length - bad} mis à la corbeille, ${bad} en échec` : 'Dossier mis à la corbeille');
+  hcRefresh();
+}
+
+window.hcImportant = async function(id){
+  const f = HC_ST.files.find(x => x.id === id); if(!f) return;
+  try {
+    const b = { value: !f.important };
+    if(f.important){
+      if(!await hcAsk(`Retirer la protection « Important » de « ${f.name} » ?\n\nIl pourra de nouveau être déplacé sur ton PC.`)) return;
+      if(((f.drive || []).length || f.pcCopy) && await hcAsk('Supprimer aussi ses copies de sauvegarde (Google Drive et PC) ?\n\nOK = oui, supprimer les copies\nAnnuler = non, les garder')) b.removeDrive = true;
+    }
+    await hcApi('POST', `/files/${id}/important`, b);
+    HC_TOAST(f.important ? 'Protection retirée' : '🛡 Marqué comme important');
+    hcRefresh();
   } catch(e){ alert(e.message); }
 };
 
@@ -625,6 +1068,69 @@ async function hcWatchMove(id){
 }
 
 // ---------- Corbeille ----------
+// ---------- État des stockages (compte administrateur) : place utilisée / libre de chaque endroit, et son évolution ----------
+const hcPct = (used, total) => (total ? Math.min(100, (used / total) * 100) : 0);
+const hcFmtPct = p => (p < 10 ? p.toFixed(1).replace('.', ',') : String(Math.round(p))) + ' %';
+const hcDelta = b => (b === 0 ? 'stable' : (b > 0 ? '+' : '−') + HC_SIZE(Math.abs(b)));
+function hcSparkline(hist){
+  if(!hist || hist.length < 2) return { svg: '', text: "Pas encore d'historique : le suivi a commencé aujourd'hui, la courbe se dessine au fil des jours." };
+  const W = 320, H = 64, pad = 6, vals = hist.map(p => p.used), lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = i => pad + (i * (W - 2 * pad)) / (hist.length - 1), y = v => H - pad - ((v - lo) / span) * (H - 2 * pad);
+  const pts = hist.map((p, i) => `${x(i).toFixed(1)},${y(p.used).toFixed(1)}`);
+  const area = `M${x(0).toFixed(1)},${H - pad} L${pts.join(' L')} L${x(hist.length - 1).toFixed(1)},${H - pad} Z`;
+  const last = hist[hist.length - 1];
+  const weekAgo = [...hist].reverse().find(p => (Date.parse(last.day) - Date.parse(p.day)) / 86400000 >= 7) || hist[0];
+  const days = Math.round((Date.parse(last.day) - Date.parse(weekAgo.day)) / 86400000);
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:64px;display:block"><path d="${area}" fill="color-mix(in srgb,var(--accent) 22%,transparent)"/><polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${x(hist.length - 1).toFixed(1)}" cy="${y(last.used).toFixed(1)}" r="3.5" fill="var(--accent)"/></svg>`,
+    text: `${hcDelta(last.used - weekAgo.used)} sur ${days} jour${days > 1 ? 's' : ''} · ${hist.length} relevés (du ${HC_DATE(hist[0].day)} au ${HC_DATE(last.day)})` };
+}
+window.hcStorage = async function(){
+  hcStyle();
+  hcSheet(`<div class="ag-empty">Chargement de l'état des stockages...</div>`, 'storage');
+  let data;
+  try { data = await hcApi('GET', '/storage'); }
+  catch(e){
+    hcSheet(`<div class="ag-hint" style="margin-top:0;color:var(--red)">${HC_E(e.status === 403 ? "Cette page est réservée au compte administrateur de Henzo Cloud (celui qui a été relié)." : e.message)}</div><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button>`, 'storage');
+    return;
+  }
+  const cards = (data.sources || []).map(s => {
+    let h = `<div class="hc-st"><div class="hc-store-h"><b>${HC_E(s.label)}</b>${s.email ? `<span class="ag-hint" style="margin:0">(${HC_E(s.email)})</span>` : ''}${s.kind === 'pc' ? `<span class="hc-chip${s.online ? '' : ' off'}"><span class="dot"></span>${s.online ? 'allumé' : 'éteint'}</span>` : ''}</div>`;
+    if(s.error){ return h + `<div class="ag-hint" style="color:var(--red)">${HC_E(s.error)}</div></div>`; }
+    if(s.total){
+      const p = hcPct(s.used, s.total);
+      h += `<div style="margin:8px 0 4px"><b>${HC_SIZE(s.used)}</b> utilisés sur ${HC_SIZE(s.total)} <span style="color:var(--muted)">${hcFmtPct(p)}</span></div>
+        <div class="hc-bar"><i style="width:${p}%;${p >= 90 ? 'background:var(--red)' : p >= 75 ? 'background:#e0a43a' : ''}"></i></div>
+        <div class="ag-hint" style="margin:4px 0 0">Libre : ${HC_SIZE(s.free)}${p >= 90 ? ' - presque plein !' : ''}</div>`;
+    } else {
+      h += `<div style="margin:8px 0 4px"><b>${HC_SIZE(s.used)}</b>${s.total === null && s.kind === 'drive' ? ' utilisés (espace illimité)' : ' utilisés'}</div>
+        ${s.kind === 'drive' && s.free == null ? '' : `<div class="ag-hint" style="margin:0">${s.free == null ? "Place libre : inconnue (le PC ne l'a pas encore indiquée)" : 'Libre sur le disque : ' + HC_SIZE(s.free)}</div>`}`;
+    }
+    if(s.detailBytes) h += `<div class="ag-hint" style="margin:2px 0 0">dont ${HC_SIZE(s.detailBytes)} de ${HC_E(s.detailLabel)}</div>`;
+    if(s.kind === 'drive' && s.trashBytes) h += `<div class="ag-hint" style="margin:2px 0 0">Corbeille Google Drive : ${HC_SIZE(s.trashBytes)}</div>`;
+    if(s.kind === 'pc' && !s.online && s.lastSeen) h += `<div class="ag-hint" style="margin:2px 0 0">Vu pour la dernière fois le ${HC_E(new Date(s.lastSeen).toLocaleString('fr-FR'))}</div>`;
+    const sp = hcSparkline(s.history);
+    h += `<div style="margin-top:10px"><div class="ag-hint" style="margin:0 0 4px">Évolution (30 jours)</div>${sp.svg}<div class="ag-hint" style="margin:4px 0 0">${HC_E(sp.text)}</div></div></div>`;
+    return h;
+  }).join('');
+  hcSheet(`<div class="ag-hint" style="margin-top:0">La place utilisée et libre de chaque endroit où sont rangés tes fichiers, et comment elle évolue (un relevé par jour).</div>${cards || '<div class="ag-empty">Aucun stockage à afficher.</div>'}
+    <div class="hc-foot"><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button><button class="btn-secondary" onclick="hcStorage()">${HC_IC('refresh', 14)} Rafraîchir</button></div>`, 'storage');
+};
+
+// ---------- Aide intégrée ----------
+window.hcHelp = function(){
+  hcStyle();
+  const D = (t, inner, open) => `<details class="hc-note"${open ? ' open' : ''}><summary><b>${t}</b></summary><div class="hc-help">${inner}</div></details>`;
+  hcSheet(`<div class="ag-hint" style="margin-top:0">Henzo Cloud range tes fichiers à plusieurs endroits sûrs. Touche un titre pour lire l'explication.</div>
+  ${D('Les catégories', `<ul><li><b>Tout :</b> tes fichiers normaux, du plus récent au plus ancien. Les dossiers s'ouvrent d'un clic, le bouton « ‹ Retour » ramène en arrière.</li><li><b>🛡 Protégés :</b> tes fichiers importants (RAW, presets, retouches).</li><li><b>🔒 Chiffrés :</b> tes fichiers secrets, lisibles par toi seul.</li><li><b>Photos, Vidéos, Musique, Documents, Presets et créations, Autres :</b> le reste, classé par type.</li></ul>`, true)}
+  ${D('Envoyer un fichier ou un dossier', `<ul><li>« Envoyer des fichiers » ou « Envoyer un dossier » (ou glisse-les dans la zone en pointillés sur ordinateur).</li><li><b>Automatique</b> = en ligne d'abord, puis sur ton PC quand c'est plein. <b>Sur mon PC</b> = directement sur ton PC.</li><li>Les gros fichiers partent par morceaux : si la connexion coupe, touche « Réessayer », l'envoi reprend où il s'était arrêté.</li><li>Un simple texte (lien, code) s'envoie avec « Envoyer du texte » : il est rangé comme un fichier .txt.</li></ul>`)}
+  ${D('🛡 Fichier important : ne jamais le perdre', `<ul><li>Coche « 🛡 Fichier important » avant d'envoyer, ou touche le bouclier d'un fichier.</li><li>Il est gardé <b>en ligne</b> sur une place réservée et n'est jamais déplacé tout seul.</li><li>Il est copié sur <b>ton PC</b> et sur <b>tes deux Google Drive</b>.</li><li>Si tu renvoies un fichier important du même nom, on te <b>demande avant de le remplacer</b> (l'ancien reste 30 jours à la corbeille).</li><li>En retirant la protection, on te demande si les copies doivent être supprimées aussi.</li></ul>`)}
+  ${D('🔒 Fichier chiffré : que toi seul puisses le lire', `<ul><li>Coche « 🔒 Chiffrer avant l'envoi », ou appui long sur un fichier puis « Chiffrer ce fichier… ».</li><li>Le fichier est brouillé <b>dans ton navigateur</b> avec le mot de passe de ton coffre. Le site, Render, Cloudflare et Google ne voient que du contenu illisible, et le <b>nom</b> aussi est caché.</li><li>Pour voir les noms ou ouvrir un fichier chiffré, <b>ouvre le coffre</b> (bouton « 🔒 Coffre verrouillé ») et tape ton mot de passe.</li><li><b>Si tu oublies ce mot de passe, les fichiers chiffrés sont perdus pour toujours.</b> Personne ne peut le retrouver.</li><li>Pas de miniature ni d'aperçu rapide pour ces fichiers.</li><li>Pour remettre en clair : coffre ouvert, appui long puis « 🔓 Déchiffrer ».</li><li>Ce coffre est différent du coffre de mots de passe de la Super App.</li></ul>`)}
+  ${D('Où sont mes fichiers ?', `<ul><li><b>En ligne (Cloudflare R2) :</b> accessible partout, espace limité (voir « État des stockages »).</li><li><b>Mon PC :</b> sans limite pratique, mais accessible seulement quand le PC est <b>allumé</b> avec le programme Henzo Cloud lancé.</li><li><b>Google Drive :</b> les copies de sauvegarde de tes fichiers importants.</li></ul><p class="ag-hint">Sous chaque fichier, la ligne grise indique où il est : « Sur le PC », « 2 copies Drive », « copie PC ✓ »…</p>`)}
+  ${D('Appui long (ou clic droit)', `<ul><li><b>Sur un fichier :</b> Ouvrir, Télécharger, Renommer, Propriétés et note, Chiffrer, Important, Déplacer sur mon PC, Corbeille.</li><li><b>Sur un dossier :</b> Ouvrir, Renommer, Couleur (toutes les couleurs au choix), Propriétés, Corbeille.</li></ul>`)}
+  ${D('Supprimer et récupérer un fichier', `<ul><li>La corbeille met le fichier de côté pendant <b>30 jours</b> : tu peux le restaurer depuis « Corbeille ».</li><li>Après 30 jours, ou avec « Vider la corbeille », il est supprimé pour de bon, copies Drive et PC comprises.</li></ul>`)}
+  <div class="hc-foot"><button class="btn-secondary" onclick="hcOpenFiles()">← Mes fichiers</button></div>`, 'help');
+};
+
 window.hcTrash = async function(){
   hcStyle();
   if(HC_WIN.view !== 'trash' || !document.getElementById('hcSheet')) hcSheet(`<div class="ag-empty">Chargement de la corbeille...</div>`);
@@ -717,9 +1223,10 @@ window.hcRetry = function(id){
 window.hcForget = function(id){ HC_ST.ups = HC_ST.ups.filter(x => x.id !== id); hcRenderUps(); };
 let hcUpId = 0;
 
-function hcAddFiles(list, onDone){
+function hcAddFiles(list, onDone, opts){
+  opts = opts || {};
   const target = document.getElementById('hcTarget')?.value || 'auto';
-  for(const file of list) HC_ST.ups.unshift({ id: ++hcUpId, file, name: file.name, size: file.size, pct: 0, msg: 'En attente...', state: '', target, onDone });
+  for(const file of list) HC_ST.ups.unshift({ id: ++hcUpId, file, name: file.name, size: file.size, pct: 0, msg: 'En attente...', state: '', target, important: opts.important ?? !!document.getElementById('hcImportant')?.checked, encrypted: opts.encrypted ?? !!document.getElementById('hcEncrypt')?.checked, onDone });
   hcRenderUps();
   hcQueue();
 }
@@ -769,12 +1276,22 @@ window.hcSendNote = function(){
 };
 
 // ---------- Glisser-déposer : fichiers et dossiers, sur la fenêtre « Fichiers » ----------
+// Dossier choisi ou déposé : on garde le chemin dans le nom (« Dossier › sous-dossier › fichier »), comme sur Henzo Cloud.
+const hcWithPath = (f, path) => {
+  const parts = (path || '').split('/').filter(Boolean);
+  if(parts.length < 2) return f;
+  return new File([f], parts.join(' › ').slice(0, 290), { type: f.type, lastModified: f.lastModified });
+};
+window.hcPickedFolder = function(input){
+  const picked = [...input.files].map(f => hcWithPath(f, f.webkitRelativePath)); input.value = '';
+  if(picked.length) hcAddFiles(picked);
+};
 async function hcFilesFromDrop(dt){
   const entries = [...(dt.items || [])].map(i => (i.kind === 'file' && i.webkitGetAsEntry ? i.webkitGetAsEntry() : null));
   if(!entries.length || entries.some(e => !e)) return [...dt.files].filter(f => f.size > 0 || f.type);
   const out = [];
   async function walk(en){
-    if(en.isFile){ try { out.push(await new Promise((ok, ko) => en.file(ok, ko))); } catch(e){} return; }
+    if(en.isFile){ try { out.push(hcWithPath(await new Promise((ok, ko) => en.file(ok, ko)), en.fullPath)); } catch(e){} return; }
     const rd = en.createReader();
     for(;;){
       const batch = await new Promise((ok, ko) => rd.readEntries(ok, ko)).catch(() => []);
@@ -810,7 +1327,7 @@ async function hcQueue(){
       await hcUploadOne(u);
     }
   } finally {
-    HC_ST.busy = false;
+    HC_ST.busy = false; HC_ST.batchChoice = null;
     // On garde seulement les 5 derniers envois réussis à l'écran.
     let okSeen = 0; HC_ST.ups = HC_ST.ups.filter(u => u.state !== 'ok' || ++okSeen <= 5);
     hcRenderUps();
@@ -829,13 +1346,45 @@ function hcPut(url, blob, onProgress){
 }
 
 async function hcUploadOne(u){
-  const file = u.file;
+  let file = u.file;
   const set = (pct, msg) => { if(pct != null) u.pct = pct; if(msg != null) u.msg = msg; hcRenderUps(); };
   // Même "empreinte" que le site Henzo Cloud : un envoi coupé reprend, même commencé sur le site.
-  const fingerprint = `${file.name}|${file.size}|${file.lastModified}`;
+  const baseFp = `${file.name}|${file.size}|${file.lastModified}`;
+  let fingerprint = baseFp, uploadName = null, encMeta = null, encKey = null;
   try {
     set(0, 'Préparation...');
-    const init = await hcApi('POST', '/uploads/init', { name: file.name, size: file.size, type: file.type, fingerprint, target: u.target, device: hcDevice() });
+    if(u.encrypted){
+      // Chiffrement dans le navigateur : le serveur ne voit ni le contenu, ni le vrai nom.
+      if(!await hcUnlockVault()) throw new Error('Coffre verrouillé : envoi annulé.');
+      set(0, 'Chiffrement...');
+      const VM = HC_VM;
+      const sha = async t => VM.toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))));
+      encKey = 'hc_enc_' + await sha(baseFp);
+      let params = null;
+      try { const j = JSON.parse(localStorage.getItem(encKey) || 'null'); if(j) params = { salt: VM.fromHex(j.salt), prefix: VM.fromHex(j.prefix) }; } catch(e){}
+      const meta = { name: file.name, type: file.type || '', modified: file.lastModified, note: '' };
+      const src = await VM.createEncryptedSource(file, params || {}, meta);
+      try { localStorage.setItem(encKey, JSON.stringify({ salt: VM.toHex(src.params.salt), prefix: VM.toHex(src.params.prefix) })); } catch(e){}
+      encMeta = await VM.encryptMeta(meta);
+      uploadName = 'Fichier chiffré ' + VM.toHex(src.params.prefix).slice(0, 8);
+      fingerprint = 'enc:' + await sha(baseFp + '|' + VM.toHex(src.params.prefix)); // sans le nom du fichier
+      file = src; // à partir d'ici, « file » est la version chiffrée
+    }
+    const body = { name: uploadName || file.name, size: file.size, type: file.type, fingerprint, target: u.target, device: hcDevice(), ...(u.important ? { important: true } : {}), ...(u.encrypted ? { encrypted: true, encMeta } : {}) };
+    let init = await hcApi('POST', '/uploads/init', body);
+    // Un fichier important du même nom existe déjà : on demande avant de le remplacer.
+    if(init.conflict){
+      let choice = HC_ST.batchChoice;
+      if(!choice){
+        const e = init.existing;
+        choice = await hcAsk(`Un fichier important « ${e.name} » existe déjà (${HC_SIZE(e.size)}, envoyé le ${HC_DATE(e.createdAt)}).\n\nLe remplacer par cette nouvelle version (${HC_SIZE(file.size)}) ?\nL'ancien reste 30 jours dans la corbeille.`) ? 'replace' : 'skip';
+        const waiting = HC_ST.ups.filter(x => x.state === '').length;
+        if(waiting && await hcAsk(`Faire la même chose pour les ${waiting} autres fichiers en attente qui existent déjà ?`)) HC_ST.batchChoice = choice;
+      }
+      if(choice === 'skip'){ u.state = 'ok'; u.file = null; if(u.onDone) u.onDone(false); set(100, "Non envoyé : tu as gardé l'ancienne version."); return; }
+      init = await hcApi('POST', '/uploads/init', { ...body, replace: true });
+    }
+    if(init.skipped){ u.state = 'ok'; u.file = null; if(u.onDone) u.onDone(true); set(100, 'Déjà sauvegardé (fichier identique)'); hcRefresh(); return; }
     const { fileId, partSize, totalParts } = init;
     const done = new Set(init.doneParts);
     const sizeOf = n => Math.min(partSize, file.size - (n - 1) * partSize);
@@ -852,7 +1401,7 @@ async function hcUploadOne(u){
     const worker = async () => {
       while(todo.length){
         const n = todo.shift();
-        const blob = file.slice((n - 1) * partSize, (n - 1) * partSize + sizeOf(n));
+        const blob = await file.slice((n - 1) * partSize, (n - 1) * partSize + sizeOf(n));
         for(let attempt = 1; ; attempt++){
           try {
             const { urls } = await hcApi('POST', `/uploads/${fileId}/parts`, { partNumbers: [n] });
@@ -872,12 +1421,13 @@ async function hcUploadOne(u){
     set(100, 'Finalisation...');
     await hcApi('POST', `/uploads/${fileId}/complete`, {});
     // Miniature fabriquée sur cet appareil, à partir du fichier (photo, vidéo, PDF, pochette).
-    if(window.HCThumbs){
+    if(encKey) try { localStorage.removeItem(encKey); } catch(e){}
+    if(window.HCThumbs && !u.encrypted){ // jamais de miniature pour un fichier chiffré
       set(100, 'Miniature...');
       try { const data = await window.HCThumbs.make(file, file.name, file.type); if(data){ await hcApi('POST', `/files/${fileId}/thumb`, { data }); HC_THUMBS.set(fileId, data); } } catch(e){}
     }
     u.state = 'ok'; u.file = null; if(u.onDone) u.onDone(true);
-    set(100, init.waitingForPc ? 'Terminé. Ton PC est éteint : le fichier attend en ligne et ira dessus tout seul quand il sera rallumé.' : 'Terminé');
+    set(100, u.encrypted ? 'Terminé : chiffré dans ton navigateur puis envoyé 🔒' : init.waitingForPc ? 'Terminé. Ton PC est éteint : le fichier attend en ligne et ira dessus tout seul quand il sera rallumé.' : 'Terminé');
     hcRefresh();
   } catch(e){
     u.state = 'fail'; if(u.onDone) u.onDone(false); // on garde le fichier pour le bouton Réessayer
@@ -931,7 +1481,13 @@ async function hvRender(){
   document.getElementById('hvNext').disabled = HV.i >= HV.list.length - 1;
   document.getElementById('hvDl').disabled = !!f.offline;
   document.getElementById('hvCopy').style.display = 'none'; HV.text = '';
+  if(HV.obj){ URL.revokeObjectURL(HV.obj); HV.obj = null; }
   if(f.offline) return hvNote('Ce fichier est sur ton PC, qui est éteint ou hors ligne. Rallume ton PC puis réessaie.', f, false);
+  if(f.encrypted && !f.meta){
+    if(!await hcUnlockVault()) return hvNote('Coffre verrouillé : saisis ton mot de passe pour ouvrir ce fichier.', f, false);
+    await hcReveal([f]); if(token !== HV.token) return;
+    document.getElementById('hvName').textContent = f.name;
+  }
   const k = hcViewKind(f);
   if(k === 'other'){
     const old = /^(doc|xls|ppt|pptx|odt|ods)$/.test((f.name.split('.').pop() || '').toLowerCase());
@@ -942,6 +1498,14 @@ async function hvRender(){
   try { url = (await hcApi('GET', `/files/${f.id}/download?inline=1`)).url; }
   catch(e){ if(token === HV.token) hvNote(e.message, f, false); return; }
   if(token !== HV.token) return;
+  if(f.encrypted){
+    try {
+      if(!await hcUnlockVault()) return hvNote('Coffre verrouillé : saisis ton mot de passe pour ouvrir ce fichier.', f, false);
+      const r = await fetch(url); if(!r.ok) throw new Error('Téléchargement impossible.');
+      HV.obj = URL.createObjectURL(await HC_VM.decryptBlob(await r.blob())); url = HV.obj;
+    } catch(e){ if(token === HV.token) hvNote(e.message, f, false); return; }
+    if(token !== HV.token) return;
+  }
   const b = hvBody();
   if(k === 'image'){
     const im = document.createElement('img'); im.className = 'hv-img'; im.alt = f.name;
@@ -1032,6 +1596,7 @@ window.hcViewCopy = async function(){
 };
 window.hcViewDl = () => { const f = HV.list[HV.i]; if(f) hcDownload(f.id); };
 window.hcCloseViewer = function(){
+  if(HV.obj){ URL.revokeObjectURL(HV.obj); HV.obj = null; }
   HV.token++; hvStop();
   const v = document.getElementById('hcViewer'); if(v) v.remove();
 };
