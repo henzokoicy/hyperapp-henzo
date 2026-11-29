@@ -33,6 +33,14 @@ function extractUrl(text){
   if(t.length > 400 && m[0].length < t.length * 0.5) return '';
   try { return new URL(m[0].replace(/[).,;]+$/, '')).href; } catch(e){ return ''; }
 }
+// Tous les liens d'un texte (pour le bloc-notes).
+function allUrls(text){
+  const out = [], seen = new Set();
+  for(const m of String(text || '').match(/https?:\/\/[^\s<>"']+/gi) || []){
+    try { const u = new URL(m.replace(/[).,;:!?]+$/, '')).href; const k = norm(u); if(!seen.has(k)){ seen.add(k); out.push(u); } } catch(e){}
+  }
+  return out;
+}
 const norm = u => { try { const x = new URL(u); return (x.host.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '') + x.search).toLowerCase(); } catch(e){ return String(u).toLowerCase(); } };
 const host = u => { try { return new URL(u).host.replace(/^www\./, ''); } catch(e){ return u; } };
 function autoTitle(u){
@@ -115,7 +123,7 @@ function style(){
 function itemHtml(l){
   return `<div class="item${l.hidden ? ' off' : ''}">
     <div class="ico">${E(host(l.url).charAt(0))}</div>
-    <div class="txt"><a href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.title || host(l.url))}</a><small>${E(host(l.url))}${l.note ? ' · ' + E(l.note) : ''}</small></div>
+    <div class="txt"><a href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.title || host(l.url))}</a><small>${l.source === 'note' ? '📝 ' : ''}${E(host(l.url))}${l.note ? ' · ' + E(l.note) : ''}</small></div>
     <div class="acts">
       <button class="btn-ghost" onclick="lkToggle('${l.id}')">${l.hidden ? 'Afficher' : 'Cacher'}</button>
       <button class="btn-ghost" onclick="lkCopy('${l.id}')" title="Copier">📋</button>
@@ -129,6 +137,7 @@ function renderList(){
   const hiddenCount = LK.list.filter(l => l.hidden).length;
   const rows = LK.list.filter(l => (LK.showHidden || !l.hidden) && (!q || (l.title + ' ' + l.url + ' ' + l.note).toLowerCase().includes(q)));
   box.innerHTML = rows.length ? rows.map(itemHtml).join('') : `<p class="ag-hint">${LK.list.length ? 'Aucun lien ne correspond.' : 'Aucun lien pour l\'instant. Copie un lien puis reviens ici, ou colle-le ci-dessus.'}</p>`;
+  renderNotesSection();
   const t = document.getElementById('lkHiddenBtn');
   if(t){ t.style.display = hiddenCount ? '' : 'none'; t.textContent = LK.showHidden ? 'Masquer les liens cachés' : `Voir les liens cachés (${hiddenCount})`; }
 }
@@ -156,6 +165,7 @@ async function open(){
       <button class="btn-ghost" onclick="lkPasteBtn()">📋 Coller un lien</button><button onclick="lkAddFromInput()">Enregistrer</button></div>
     <div id="lkDetect" style="margin:10px 0"></div>
     <input id="lkSearch" type="text" placeholder="Rechercher..." oninput="lkSearch(this.value)" style="margin:6px 0 4px">
+    <div id="lkNotes"></div>
     <div id="lkList"><p class="ag-hint">Chargement...</p></div>
     <p class="row" style="margin-top:8px"><button id="lkHiddenBtn" class="btn-ghost" style="display:none" onclick="lkToggleHidden()"></button></p></div>`);
   renderDetect();
@@ -195,7 +205,7 @@ window.lkEditSave = async id => {
 async function saveUrl(url){
   const r = await addLink(url);
   toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓');
-  renderList();
+  renderList(); try { decorateNotes(); } catch(e){}
   return r;
 }
 window.lkAddFromInput = async () => {
@@ -219,16 +229,19 @@ window.lkEnableDetect = async () => {
 };
 
 // ---------- Détection du lien copié ----------
-function banner(url){
+function banner(url, many){
   style();
   const old = document.getElementById('lkBanner'); if(old) old.remove();
   const b = document.createElement('div'); b.id = 'lkBanner';
-  b.innerHTML = `<b>${ICON} Lien copié</b><small>${E(url)}</small>
+  b.innerHTML = many
+    ? `<b>${ICON} ${many.length} liens dans ta note</b><small>${E(many.map(host).join(', '))}</small>
+    <div class="row" style="display:flex;gap:8px"><button id="lkBy">Tout enregistrer dans Mes liens</button><button id="lkBn" class="btn-ghost">Ignorer</button></div>`
+    : `<b>${ICON} ${arguments[2] === 'note' ? 'Lien dans ta note' : 'Lien copié'}</b><small>${E(url)}</small>
     <div class="row" style="display:flex;gap:8px"><button id="lkBy">Enregistrer dans Mes liens</button><button id="lkBn" class="btn-ghost">Ignorer</button></div>`;
   document.body.appendChild(b);
   const close = () => { clearTimeout(tm); b.remove(); };
   const tm = setTimeout(close, 20000);
-  b.querySelector('#lkBy').onclick = async () => { close(); await saveUrl(url); };
+  b.querySelector('#lkBy').onclick = async () => { close(); if(many){ const n = await saveFromNotes(many.map(u => ({ url: u }))); toast(`${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓`); renderList(); decorateNotes(); } else await saveUrl(url); };
   b.querySelector('#lkBn').onclick = close;
 }
 let checking = false;
@@ -252,6 +265,111 @@ async function checkClipboard(){
 window.addEventListener('focus', () => setTimeout(checkClipboard, 300));
 document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(checkClipboard, 300); });
 setTimeout(checkClipboard, 4000);
+
+// ---------- Bloc-notes : les liens écrits dans tes notes ----------
+const noteList = () => { try { return typeof notes !== 'undefined' && Array.isArray(notes) ? notes : []; } catch(e){ return []; } };
+const noteTitle = n => (n.title || (n.content || '').slice(0, 40) || 'Note').trim();
+// Liens des notes (non archivées) qui ne sont pas encore dans Mes liens.
+function pendingFromNotes(){
+  const have = new Set(LK.list.map(l => norm(l.url))), out = [], seen = new Set();
+  for(const n of noteList()){
+    if(n.archived) continue;
+    for(const u of allUrls((n.title || '') + ' ' + (n.content || ''))){
+      const k = norm(u); if(have.has(k) || seen.has(k)) continue;
+      seen.add(k); out.push({ url: u, noteId: n.id, from: noteTitle(n) });
+    }
+  }
+  return out;
+}
+function renderNotesSection(){
+  const box = document.getElementById('lkNotes'); if(!box) return;
+  const p = pendingFromNotes();
+  box.innerHTML = p.length ? `<div class="item" style="flex-direction:column;align-items:stretch">
+    <div class="row" style="justify-content:space-between"><b>📝 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
+    ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(autoTitle(x.url))}</a><small>dans « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
+    ${p.length > 8 ? `<small class="ag-hint">Et ${p.length - 8} autre(s)... touche « Tout enregistrer ».</small>` : ''}</div>` : '';
+}
+async function saveFromNotes(items){
+  let added = 0;
+  await mutate(list => {
+    const have = new Set(list.map(l => norm(l.url)));
+    for(const x of items){
+      if(have.has(norm(x.url))) continue;
+      const now = Date.now();
+      list.unshift({ id: newId(), url: x.url, title: autoTitle(x.url), note: '', hidden: false, source: 'note', noteId: x.noteId || null, createdAt: now, updatedAt: now });
+      have.add(norm(x.url)); added++;
+    }
+  });
+  return added;
+}
+window.lkNotesAll = async () => { const n = await saveFromNotes(pendingFromNotes()); toast(n ? `${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓` : 'Rien de nouveau'); renderList(); decorateNotes(); };
+window.lkNotesOne = async i => { const x = pendingFromNotes()[i]; if(!x) return; await saveFromNotes([x]); toast('Lien enregistré ✓'); renderList(); decorateNotes(); };
+// Bouton « Mes liens » sur chaque note qui contient un lien, et liens cliquables dans le texte.
+window.lkNoteBtn = async id => {
+  const n = noteList().find(x => x.id === id); if(!n) return;
+  if(!LK.loaded) await refresh();
+  const c = await saveFromNotes(allUrls((n.title || '') + ' ' + (n.content || '')).map(u => ({ url: u, noteId: id })));
+  toast(c ? `${c} lien${c > 1 ? 's' : ''} enregistré${c > 1 ? 's' : ''} dans Mes liens ✓` : 'Déjà dans Mes liens');
+  decorateNotes();
+};
+function linkify(root){
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+  while(w.nextNode()) nodes.push(w.currentNode);
+  for(const t of nodes){
+    if(t.parentElement && t.parentElement.closest('a')) continue;
+    const txt = t.nodeValue; if(!/https?:\/\//i.test(txt)) continue;
+    const frag = document.createDocumentFragment(); let last = 0;
+    txt.replace(/https?:\/\/[^\s<>"']+/gi, (m, off) => {
+      const clean = m.replace(/[).,;:!?]+$/, '');
+      frag.append(txt.slice(last, off));
+      const a = document.createElement('a'); a.href = clean; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = clean; a.style.cssText = 'color:var(--accent,#c5f82a);word-break:break-all';
+      a.onclick = e => e.stopPropagation();
+      frag.append(a); last = off + clean.length;
+      return m;
+    });
+    frag.append(txt.slice(last)); t.replaceWith(frag);
+  }
+}
+function decorateNotes(){
+  const have = new Set(LK.list.map(l => norm(l.url)));
+  document.querySelectorAll('#notesList .note-card[data-note]').forEach(card => {
+    const n = noteList().find(x => String(x.id) === card.dataset.note); if(!n) return;
+    const c = card.querySelector('.note-content'); if(c && !c.dataset.lk){ c.dataset.lk = '1'; linkify(c); }
+    const urls = allUrls((n.title || '') + ' ' + (n.content || '')); if(!urls.length) return;
+    const acts = card.querySelector('.note-actions'); if(!acts) return;
+    let b = acts.querySelector('.lk-note-btn');
+    if(!b){ b = document.createElement('button'); b.className = 'lk-note-btn note-btn-edit'; acts.insertBefore(b, acts.firstChild); }
+    const todo = urls.filter(u => !have.has(norm(u))).length;
+    b.textContent = todo ? `🔗 Mes liens (${todo})` : '🔗 Dans Mes liens ✓';
+    b.title = todo ? 'Enregistrer les liens de cette note dans Mes liens' : 'Tous les liens de cette note sont dans Mes liens';
+    b.onclick = () => window.lkNoteBtn(n.id);
+  });
+}
+// On se branche sur l'affichage des notes et leur enregistrement, sans toucher à leur code.
+(function hookNotes(){
+  const r = window.renderNotes;
+  if(typeof r === 'function' && !r.__lk){
+    window.renderNotes = function(){ const out = r.apply(this, arguments); try { decorateNotes(); } catch(e){} return out; };
+    window.renderNotes.__lk = true;
+  }
+  const sv = window.saveNote;
+  if(typeof sv === 'function' && !sv.__lk){
+    window.saveNote = async function(){
+      const el = document.getElementById('noteContent'), before = el ? el.value : '';
+      const out = await sv.apply(this, arguments);
+      // Après l'enregistrement de la note : on propose les liens qu'elle contient et qui ne sont pas encore enregistrés.
+      try {
+        if(before && lsGet(LS_OFF) !== '1' && await userId()){
+          if(!LK.loaded) await refresh();
+          const have = new Set(LK.list.map(l => norm(l.url))), fresh = allUrls(before).filter(u => !have.has(norm(u)));
+          if(fresh.length){ banner(fresh[0], fresh.length > 1 ? fresh : null, 'note'); }
+        }
+      } catch(e){}
+      return out;
+    };
+    window.saveNote.__lk = true;
+  }
+})();
 
 // ---------- « Partager » depuis une autre appli (Android, app installée) ----------
 (function share(){
@@ -299,4 +417,6 @@ function buttons(){
 const timer = setInterval(() => { buttons(); if(document.querySelector('.lk-drawer') && document.querySelector('.lk-um') && (!document.getElementById('agSide') || document.querySelector('.lk-side'))) clearInterval(timer); }, 1000);
 
 window.MesLiens = { open, add: saveUrl };
+// Quand les liens sont connus, on met à jour les boutons des notes déjà affichées.
+setTimeout(async () => { try { if(await userId()){ await refresh(); decorateNotes(); } } catch(e){} }, 5000);
 })();
