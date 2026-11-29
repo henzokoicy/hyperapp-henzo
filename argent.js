@@ -1397,26 +1397,74 @@ function agFoldAll(){
 }
 
 // ---------- Barre laterale (ordinateur) ----------
+// Toute la barre est construite ici, en un seul endroit : onglets ET outils (Fichiers, Mes liens, Lecteur...).
+// Avant, chaque outil s'ajoutait lui-même après coup et disparaissait quand la barre était refaite.
+// Les groupes se replient (liste déroulante) et se souviennent de leur état.
+Object.assign(AG_ICONS, {
+  cloud: '<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.3 12.6 3.5 3.5 0 0 0 6.5 19z"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21a2 2 0 0 0 4 0"/>'
+});
+const AG_SIDE_KEY = 'ag_side_open';
+function agSideState(){ try { return JSON.parse(localStorage.getItem(AG_SIDE_KEY) || 'null') || null; } catch(e){ return null; } }
+function agSideSave(){
+  const st = {};
+  document.querySelectorAll('#agSide details.ag-side-grp').forEach(d => { st[d.dataset.g] = d.open; });
+  try { localStorage.setItem(AG_SIDE_KEY, JSON.stringify(st)); } catch(e){}
+}
+// Un outil de la barre : ouvre la fenêtre de l'outil ; s'il n'est pas encore chargé, on le dit au lieu de ne rien faire.
+function agSideDo(k){
+  const call = (fn, a) => typeof fn === 'function' ? (fn(a), true) : false;
+  const run = {
+    files: () => call(window.hcOpenFiles),
+    liens: () => window.MesLiens ? (window.MesLiens.open(), true) : false,
+    lecteur: () => call(window.lcOpen),
+    coffre: () => window.CF ? (window.CF.open(), true) : false,
+    notifs: () => typeof otNotifs === 'function' ? (otNotifs(), true) : false,
+    data: () => typeof otOpenData === 'function' ? (otOpenData(), true) : false,
+    perso: () => call(window.nsOuvrir),
+    vision: () => call(window.visionOuvrir),
+    aide: () => call(window.caOuvrir)
+  }[k];
+  let ok = false;
+  try { ok = !!(run && run()); } catch(e){ ok = false; }
+  if(!ok){ try { agToast('Chargement en cours... réessaie dans un instant'); } catch(e){} }
+}
 function agBuildSide(){
   if(document.getElementById('agSide')) return;
   const side = document.createElement('aside');
   side.id = 'agSide';
   const item = t => `<button class="ag-side-it" data-tab="${t}" onclick="agGoTab('${t}')"><span class="si">${agIcon(AG_TAB_ICONS[t], 18)}</span><span class="sl">${AG_TAB_LABELS[t]}</span><span class="sc">${agIcon('chev', 16)}</span></button>`;
+  const tool = (cls, ic, label, k) => `<button class="ag-side-it ${cls}" type="button" onclick="agSideDo('${k}')"><span class="si">${agIcon(ic, 18)}</span><span class="sl">${label}</span></button>`;
+  const saved = agSideState();
+  const grp = (id, label, body, dflt) => `<details class="ag-side-grp" data-g="${id}"${(saved ? saved[id] : dflt) ? ' open' : ''}><summary class="ag-side-sec">${label}</summary>${body}</details>`;
   side.innerHTML = `
     <div class="ag-side-brand"><span class="lg">H</span><span><b>Henzo Studio</b><small>Super App</small></span></div>
-    <div class="ag-side-sec">Menu principal</div>${item('dash')}
-    <div class="ag-side-sec">Argent</div>${AG_GROUPS.argent.tabs.map(item).join('')}
-    <div class="ag-side-sec">Studio</div>${AG_GROUPS.studio.tabs.map(item).join('')}
-    <div class="ag-side-sec">Idées</div>${AG_GROUPS.idees.tabs.map(item).join('')}
-    <div class="ag-side-sec">Coach</div>${item('ia')}
+    ${item('dash')}
+    ${grp('outils', 'Fichiers et liens', tool('hc-side', 'cloud', 'Fichiers', 'files') + tool('lk-side', 'link', 'Mes liens', 'liens') + tool('lc-side', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-side', 'key', 'Coffre-fort', 'coffre'), true)}
+    ${grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(item).join(''), false)}
+    ${grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(item).join(''), false)}
+    ${grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(item).join(''), false)}
+    ${item('ia')}
     <div class="ag-side-foot">
-      <button class="ag-side-it" onclick="agOpenThemes()"><span class="si">${agIcon('palette', 18)}</span><span class="sl">Thème</span></button>
-      <button class="ag-side-it" onclick="typeof openProfileModal==='function'&&openProfileModal()"><span class="si">${agIcon('user', 18)}</span><span class="sl">Mon profil</span></button>
+      ${grp('reglages', 'Réglages et aide',
+        tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('ns-side', 'palette', 'Personnaliser', 'perso') +
+        `<button class="ag-side-it" onclick="agOpenThemes()"><span class="si">${agIcon('palette', 18)}</span><span class="sl">Thème</span></button>` +
+        tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('ca-side', 'info', 'Centre d\'aide', 'aide') +
+        `<button class="ag-side-it" onclick="typeof openProfileModal==='function'&&openProfileModal()"><span class="si">${agIcon('user', 18)}</span><span class="sl">Mon profil</span></button>`, false)}
     </div>`;
+  side.addEventListener('toggle', agSideSave, true);
   document.body.appendChild(side);
+  if(window.agCurrentTab) agSyncSide(window.agCurrentTab);
 }
 function agSyncSide(tab){
-  document.querySelectorAll('#agSide .ag-side-it[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  window.agCurrentTab = tab;
+  document.querySelectorAll('#agSide .ag-side-it[data-tab]').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('on', on);
+    const d = on && b.closest('details.ag-side-grp'); // le groupe de la page affichée reste ouvert
+    if(d && !d.open) d.open = true;
+  });
 }
 
 // ---------- Boutons du haut : icones fines ----------

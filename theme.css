@@ -288,6 +288,13 @@ input,select,textarea{border-radius:12px}
   .ag-side-it.on .si{background:color-mix(in srgb,var(--accent) 25%,transparent);color:var(--text)}
   .ag-side-it.on .sc{opacity:1}
   .ag-side-foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--border)}
+  .ag-side-grp>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;border-radius:10px;padding:4px 10px;margin:12px 0 4px;user-select:none}
+  .ag-side-grp>summary::-webkit-details-marker{display:none}
+  .ag-side-grp>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;opacity:.7;margin-right:4px}
+  .ag-side-grp[open]>summary::after{transform:rotate(45deg)}
+  .ag-side-grp>summary:hover{background:var(--card);color:var(--text)}
+  .ag-side-grp>summary.ag-side-sec{margin:12px 0 4px}
+  .ag-side-foot .ag-side-grp>summary{margin-top:0}
   body.ag-ui .tabs#mainTabs{display:none !important}
   body.ag-ui .burger-btn{display:none}
   body.ag-ui .seg-bar{display:none}
