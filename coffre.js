@@ -116,7 +116,10 @@ function bitsLabel(bits){
   if(b < 80) return { bits: b, label: 'Bon', col: 'var(--green)' };
   return { bits: b, label: 'Excellent', col: 'var(--green)' };
 }
-const meter = (bits) => { const e = bitsLabel(bits); return `<div class="cf-meter"><i style="width:${Math.min(100, bits / 1.2)}%;background:${e.col}"></i></div><small style="color:${e.col}">${e.label} · ≈ ${e.bits} bits</small>`; };
+const meter = bits => {
+  const e = bitsLabel(bits), n = bits < 40 ? 1 : bits < 60 ? 2 : bits < 80 ? 3 : 4;
+  return `<div class="cf-meter">${[1, 2, 3, 4].map(k => `<i style="${k <= n ? 'background:' + e.col : ''}"></i>`).join('')}</div><div class="cf-meter-l" style="color:${e.col}">${e.label}<small>≈ ${e.bits} bits</small></div>`;
+};
 
 const GEN_DEF = { mode: 'rand', len: 20, lower: true, upper: true, digits: true, sym: true, amb: true, minD: 1, minS: 1 };
 const PRESETS = [
@@ -437,95 +440,355 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 // ============================================================
 // INTERFACE
+// Même design que Henzo Cloud / la partie Fichiers : menu à gauche (barre d'onglets en bas sur téléphone),
+// cartes douces, interrupteurs, boutons « i » qui expliquent chaque notion.
 // ============================================================
-const CSS = `
-#cfWrap{position:fixed;inset:0;z-index:100000;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column}
-#cfWrap *{box-sizing:border-box}
-.cf-top{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--card)}
-.cf-top h2{flex:1;margin:0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px}
-.cf-nav{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;border-bottom:1px solid var(--border);background:var(--card)}
-.cf-main{flex:1;overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch}
-.cf-in{max-width:720px;margin:0 auto}
-.cf-btn{border:1px solid var(--border);background:var(--card);color:var(--text);padding:9px 14px;border-radius:12px;font:600 13px Inter,sans-serif;cursor:pointer}
+const CSS_RAW = `
+&{position:fixed;inset:0;z-index:1500;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;color:var(--text);font:15px/1.5 Inter,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 520px at 85% -10%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 60%),radial-gradient(800px 420px at -10% 10%,color-mix(in srgb,var(--accent-dk,var(--accent)) 22%,transparent),transparent 60%),var(--bg)}
+*{box-sizing:border-box}
+button{width:auto;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;border-radius:0;box-shadow:none;transition:none;cursor:pointer;text-align:inherit}
+input,select,textarea{width:100%;margin:0;box-shadow:none;font:inherit;color:var(--text)}
+label{display:block;margin:0;font-size:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{opacity:1;background:none;-webkit-text-fill-color:currentColor;color:var(--text);text-transform:none}
+[hidden]{display:none !important}
+svg.cf-svg{flex:none;display:block}
+svg.fill{fill:currentColor}
+.cf-app{max-width:1100px;margin:0 auto;padding:16px 16px 40px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:22px;align-items:start}
+.cf-side{position:sticky;top:16px;display:flex;flex-direction:column;gap:2px;padding:14px;border:1px solid var(--border-2);border-radius:20px;background:linear-gradient(180deg,var(--card2),var(--card));max-height:calc(100vh - 32px);overflow:auto}
+.cf-brand{display:flex;align-items:center;gap:12px;padding:4px 8px 14px}
+.cf-brand b{display:block;font-size:1.1rem;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.cf-brand small{display:block;color:var(--muted);font-size:.75rem}
+.cf-logo{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;color:var(--pri-fg,#fff);background:linear-gradient(135deg,var(--accent-2),var(--accent-dk,var(--accent)));box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 35%,transparent)}
+.cf-navit{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:1px solid transparent;border-radius:12px;color:var(--text-2);font-weight:600;font-size:.93rem;text-align:left}
+.cf-navit:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.cf-navit.on{background:color-mix(in srgb,var(--accent) 20%,var(--card2));border-color:var(--border-2);color:var(--text)}
+.cf-navit em{margin-left:auto;font-style:normal;font-size:.7rem;font-weight:800;min-width:20px;height:20px;padding:0 6px;border-radius:99px;display:grid;place-items:center;background:var(--accent);color:var(--pri-fg,#fff)}
+.cf-sp{flex:1;min-height:12px}
+.cf-main{min-width:0}
+.cf-head{display:flex;align-items:flex-start;gap:12px;margin:2px 0 16px}
+.cf-ht{flex:1;min-width:0}
+.cf-ht h1{font-size:1.45rem;font-weight:800;letter-spacing:-.02em;line-height:1.2;word-break:break-word}
+.cf-ht p{color:var(--muted);font-size:.9rem;margin-top:4px;line-height:1.45}
+.cf-ha{display:flex;gap:8px}
+.cf-onlymob{display:none}
+.cf-card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--border-2);border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:0 8px 24px color-mix(in srgb,#000 22%,transparent)}
+.cf-card-h{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.cf-card-h h3{font-size:1.02rem;font-weight:700;flex:1}
+.cf-help{color:var(--muted);font-size:.82rem;line-height:1.45;margin-top:6px}
+.cf-i{width:22px;height:22px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--muted) 70%,transparent);color:var(--muted);font:700 .72rem Inter,sans-serif;display:inline-grid;place-items:center;flex:none;vertical-align:middle;line-height:1}
+.cf-i:hover{color:var(--accent-2);border-color:var(--accent)}
+.cf-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border:1px solid var(--border-2);border-radius:999px;background:var(--card);color:var(--text);font-weight:600;font-size:.92rem;transition:transform .15s,border-color .15s,background .15s}
 .cf-btn:hover{border-color:var(--accent)}
-.cf-btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.cf-btn:active{transform:scale(.97)}
+.cf-btn:disabled{opacity:.4;cursor:not-allowed}
+.cf-btn.pri{background:var(--pri-bg,var(--accent));border-color:var(--pri-bg,var(--accent));color:var(--pri-fg,#fff)}
 .cf-btn.dng{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
-.cf-btn.sm{padding:6px 10px;font-size:12px;border-radius:10px}
-.cf-ic{width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:11px}
-.cf-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
-.cf-card h3{margin:0 0 10px;font-size:14px}
-.cf-lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
-.cf-inp,.cf-sel,.cf-area{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:14px Inter,sans-serif}
-.cf-area{min-height:90px;resize:vertical}
-.cf-inp:focus,.cf-sel:focus,.cf-area:focus{outline:none;border-color:var(--accent)}
-.cf-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.cf-btn.sm{padding:7px 13px;font-size:.82rem}
+.cf-btn.wide{width:100%}
+.cf-ibtn{width:40px;height:40px;border-radius:13px;border:1px solid var(--border-2);background:var(--card);color:var(--text);display:inline-grid;place-items:center;flex:none}
+.cf-ibtn:hover{border-color:var(--accent);color:var(--accent-2)}
+.cf-ibtn.sm{width:34px;height:34px;border-radius:11px}
+.cf-ibtn.dng{color:var(--red)}
+.cf-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .cf-row.end{justify-content:flex-end}
-.cf-field{display:flex;gap:6px;align-items:center}
-.cf-field .cf-inp{flex:1}
-.cf-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px}
-.cf-chip{flex:none;padding:6px 12px;border-radius:99px;border:1px solid var(--border);background:var(--card);color:var(--muted);font:600 12px Inter,sans-serif;cursor:pointer}
-.cf-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.cf-it{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:14px;cursor:pointer;border:1px solid transparent}
-.cf-it:hover{background:var(--card);border-color:var(--border)}
-.cf-av{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none}
+.cf-row.center{justify-content:center}
+.cf-fg{margin-bottom:14px}
+.cf-fg>label{font-size:.86rem;font-weight:600;color:var(--text-2);margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.cf-inp,.cf-sel,.cf-area{padding:12px 14px;border:1px solid var(--border-2);border-radius:14px;background:var(--bg-2,var(--bg));outline:none;transition:border-color .2s;min-height:46px}
+.cf-area{min-height:96px;resize:vertical}
+.cf-inp:focus,.cf-sel:focus,.cf-area:focus{border-color:var(--accent)}
+.cf-sel{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b93a8' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+.cf-inwrap{display:flex;align-items:center;gap:8px;border:1px solid var(--border-2);border-radius:14px;background:var(--bg-2,var(--bg));padding:0 6px 0 0;transition:border-color .2s}
+.cf-inwrap:focus-within{border-color:var(--accent)}
+.cf-inwrap .cf-inp{border:0;background:none;flex:1;min-width:0;width:auto}
+.cf-inwrap .cf-ibtn{border:0;background:none;width:36px;height:36px}
+.cf-search{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:0 14px;border:1px solid var(--border-2);border-radius:999px;background:var(--bg-2,var(--bg));color:var(--muted)}
+.cf-search:focus-within{border-color:var(--accent)}
+.cf-search input{border:0;background:none;outline:none;padding:12px 0;min-width:0;min-height:46px}
+.cf-bar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.cf-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
+.cf-chips::-webkit-scrollbar{display:none}
+.cf-chip{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:99px;border:1px solid var(--border-2);background:var(--card);color:var(--muted);font-weight:600;font-size:.82rem}
+.cf-chip small{opacity:.75;font-weight:700}
+.cf-chip.on{background:var(--pri-bg,var(--accent));border-color:var(--pri-bg,var(--accent));color:var(--pri-fg,#fff)}
+.cf-seg{display:flex;padding:4px;gap:4px;border:1px solid var(--border-2);border-radius:14px;background:var(--bg-2,var(--bg))}
+.cf-seg button{flex:1;padding:10px 8px;border-radius:10px;color:var(--muted);font-weight:600;font-size:.88rem;text-align:center}
+.cf-seg button.on{background:color-mix(in srgb,var(--accent) 22%,var(--card2));color:var(--text);box-shadow:0 0 0 1px var(--border-2) inset}
+.cf-list{padding:6px}
+.cf-it{display:flex;align-items:center;gap:12px;width:100%;padding:11px 10px;border-radius:14px;text-align:left}
+.cf-it:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.cf-it+.cf-it{border-top:1px solid var(--border)}
 .cf-it .t{flex:1;min-width:0}
-.cf-it .t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cf-it .t small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.cf-tag{font-size:10px;padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red);font-weight:700}
-.cf-meter{height:6px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:8px}
-.cf-meter i{display:block;height:100%;border-radius:99px;transition:width .2s}
-.cf-pw{font:600 18px ui-monospace,Menlo,monospace;word-break:break-all;padding:12px;border-radius:12px;background:var(--bg);border:1px dashed var(--border);margin:8px 0}
-.cf-val{font:14px ui-monospace,Menlo,monospace;word-break:break-all;white-space:pre-wrap}
-.cf-fl{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)}
-.cf-fl:last-child{border:0}
+.cf-it .t b{display:block;font-size:.95rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cf-it .t small{display:block;color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cf-it .chev{color:var(--muted);flex:none}
+.cf-av{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:800;color:#fff;flex:none;font-size:1.05rem;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.cf-av.lg{width:56px;height:56px;border-radius:17px;font-size:1.4rem}
+.cf-tag{font-size:.66rem;padding:3px 9px;border-radius:99px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red);flex:none}
+.cf-tag.amb{background:color-mix(in srgb,#e0a43a 18%,transparent);color:#e0a43a}
+.cf-fav{color:#e0a43a;flex:none}
+.cf-meter{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px}
+.cf-meter i{height:6px;border-radius:99px;background:var(--border-2)}
+.cf-meter-l{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:.82rem;font-weight:700}
+.cf-meter-l small{color:var(--muted);font-weight:500}
+.cf-pw{font:600 1.35rem/1.45 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;padding:16px;border-radius:16px;background:var(--bg-2,var(--bg));border:1px dashed var(--border-2);text-align:center;letter-spacing:.02em}
+.cf-pw .d{color:var(--accent-2)}
+.cf-pw .s{color:#e0a43a}
+.cf-fl{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--border)}
+.cf-fl:first-of-type{border-top:0}
 .cf-fl .k{flex:1;min-width:0}
-.cf-fl .k small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
-.cf-code{font:700 26px ui-monospace,Menlo,monospace;letter-spacing:3px;color:var(--accent)}
-.cf-center{max-width:380px;margin:8vh auto 0;text-align:center}
-.cf-center h2{margin:12px 0 6px}
-.cf-center p{color:var(--muted);font-size:13px;line-height:1.5}
-.cf-err{color:var(--red);font-size:13px;margin-top:8px;min-height:1px}
+.cf-fl .k small{display:block;color:var(--muted);font-size:.74rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px}
+.cf-val{font-size:.95rem;word-break:break-word;white-space:pre-wrap}
+.cf-val.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.cf-val a{color:var(--accent-2);text-decoration:none}
+.cf-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.cf-act{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:16px;border:1px solid var(--border-2);background:linear-gradient(180deg,var(--card2),var(--card));font-weight:600;font-size:.78rem;color:var(--text);text-align:center}
+.cf-act:hover{border-color:var(--accent)}
+.cf-act.dng{color:var(--red)}
+.cf-act.pri{background:var(--pri-bg,var(--accent));border-color:var(--pri-bg,var(--accent));color:var(--pri-fg,#fff)}
+.cf-act.on{color:#e0a43a}
+.cf-code{font:800 2rem ui-monospace,Menlo,monospace;letter-spacing:.14em;color:var(--accent-2)}
+.cf-bar2{height:6px;border-radius:99px;background:var(--border-2);overflow:hidden;margin-top:8px}
+.cf-bar2 i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width 1s linear}
+.cf-sw{display:flex;align-items:center;gap:14px;padding:12px 14px;margin-bottom:10px;cursor:pointer;border:1px solid var(--border-2);border-radius:14px;background:color-mix(in srgb,var(--card3) 38%,transparent);transition:border-color .2s,background .2s}
+.cf-sw input{position:absolute;opacity:0;width:0;height:0;margin:0;padding:0;border:0;pointer-events:none}
+.cf-sw .sw{flex:none;width:46px;height:27px;border-radius:99px;background:color-mix(in srgb,var(--muted) 35%,transparent);position:relative;transition:background .2s}
+.cf-sw .sw::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.cf-sw input:checked+.sw{background:var(--accent)}
+.cf-sw input:checked+.sw::after{transform:translateX(19px)}
+.cf-sw:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--card2))}
+.cf-sw .pt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cf-sw .pt b{font-size:.93rem;color:var(--text)}
+.cf-sw .pt small{color:var(--muted);font-size:.78rem;line-height:1.35;font-weight:400}
+.cf-sw .sw.rad{width:22px;height:22px;background:none;border:2px solid color-mix(in srgb,var(--muted) 60%,transparent)}
+.cf-sw .sw.rad::after{top:3px;left:3px;width:12px;height:12px;background:var(--accent);transform:scale(0);transition:transform .15s;box-shadow:none}
+.cf-sw input:checked+.sw.rad{background:none;border-color:var(--accent)}
+.cf-sw input:checked+.sw.rad::after{transform:scale(1)}
+.cf-range{-webkit-appearance:none;appearance:none;height:8px;border-radius:99px;background:var(--border-2);padding:0;border:0;outline:none;margin:14px 0 6px}
+.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--accent);border:3px solid var(--card);box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+.cf-range::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid var(--card);cursor:pointer}
+.cf-len{display:flex;align-items:baseline;justify-content:space-between}
+.cf-len b{font-size:1.6rem;font-weight:800}
+.cf-step{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border-2);border-radius:99px;padding:3px;background:var(--bg-2,var(--bg))}
+.cf-step button{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:1.1rem;font-weight:700}
+.cf-step button:hover{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.cf-step b{min-width:28px;text-align:center}
+.cf-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px}
+.cf-opt span{font-size:.9rem;color:var(--text-2)}
+.cf-set{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--border)}
+.cf-set:first-of-type{border-top:0}
+.cf-set .k{flex:1;min-width:0}
+.cf-set .k b{display:flex;align-items:center;gap:8px;font-size:.93rem}
+.cf-set .k small{display:block;color:var(--muted);font-size:.8rem;line-height:1.4;margin-top:2px}
+.cf-set .cf-sel{width:auto;min-width:150px;min-height:42px}
+.cf-ring{position:relative;width:150px;height:150px;margin:0 auto}
+.cf-ring svg{transform:rotate(-90deg)}
+.cf-ring .n{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.cf-ring .n b{font-size:2.4rem;font-weight:800;line-height:1}
+.cf-ring .n small{color:var(--muted);font-size:.78rem}
+.cf-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
+.cf-stat{text-align:left;padding:12px;border:1px solid var(--border-2);border-radius:14px;background:color-mix(in srgb,var(--card3) 38%,transparent)}
+.cf-stat b{font-size:1.5rem;font-weight:800;display:block;line-height:1.1}
+.cf-stat span{font-size:.78rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+.cf-empty{text-align:center;padding:34px 18px}
+.cf-empty .ico{width:68px;height:68px;border-radius:22px;margin:0 auto 14px;display:grid;place-items:center;color:var(--accent-2);background:color-mix(in srgb,var(--accent) 14%,var(--card2));border:1px solid var(--border-2)}
+.cf-empty h3{font-size:1.15rem;font-weight:800;margin-bottom:6px}
+.cf-empty p{color:var(--muted);font-size:.9rem;line-height:1.5;max-width:380px;margin:0 auto}
+.cf-solo{min-height:100%;display:grid;place-items:center;padding:24px 16px}
+.cf-solo-x{position:fixed;top:16px;right:16px}
+.cf-hero{width:100%;max-width:430px;text-align:center}
+.cf-hero .ico{width:76px;height:76px;border-radius:24px;margin:0 auto 16px;display:grid;place-items:center;color:var(--pri-fg,#fff);background:linear-gradient(135deg,var(--accent-2),var(--accent-dk,var(--accent)));box-shadow:0 14px 36px color-mix(in srgb,var(--accent) 38%,transparent)}
+.cf-hero h2{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+.cf-hero>p{color:var(--muted);font-size:.92rem;line-height:1.5;margin-bottom:18px}
+.cf-hero .cf-card{text-align:left;margin-bottom:0}
+.cf-err{color:var(--red);font-size:.86rem;margin-top:10px;min-height:1px}
 .cf-ok{color:var(--green)}
-.cf-modal{position:absolute;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:5}
-.cf-mbox{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px;width:100%;max-width:400px;max-height:90vh;overflow:auto}
-.cf-mbox h3{margin:0 0 6px}
-.cf-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cf-chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}
-.cf-score{font:800 44px Inter,sans-serif}
-.cf-fab{position:fixed;right:18px;bottom:18px;z-index:6;width:54px;height:54px;border-radius:18px;font-size:28px;line-height:1;box-shadow:var(--shadow-lg)}
-.cf-sync{font-size:11px;color:var(--muted)}
-.cf-warn{background:color-mix(in srgb,#e0a43a 14%,transparent);border:1px solid color-mix(in srgb,#e0a43a 40%,transparent);padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.5;margin:10px 0}
+.cf-warn{background:color-mix(in srgb,#e0a43a 13%,transparent);border:1px solid color-mix(in srgb,#e0a43a 40%,transparent);padding:11px 13px;border-radius:14px;font-size:.84rem;line-height:1.5;margin:12px 0;color:var(--text)}
+.cf-note{background:color-mix(in srgb,var(--accent) 11%,var(--card2));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);padding:11px 13px;border-radius:14px;font-size:.84rem;line-height:1.5;margin:0 0 14px;color:var(--text-2);display:flex;gap:10px;align-items:flex-start}
+.cf-modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:50;overflow:auto}
+.cf-mbox{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--border-2);border-radius:22px;padding:22px;width:100%;max-width:420px;max-height:92vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.cf-mbox h3{font-size:1.15rem;font-weight:800;margin-bottom:10px}
+.cf-mbox p{color:var(--text-2);font-size:.92rem;line-height:1.55;margin-bottom:8px}
+.cf-mbox ul{margin:6px 0 8px;padding-left:20px;color:var(--text-2);font-size:.9rem;line-height:1.55}
+.cf-chk{display:flex !important;align-items:flex-start;gap:10px;margin:8px 0;font-size:.9rem;color:var(--text-2);cursor:pointer}
+.cf-chk input{appearance:none;-webkit-appearance:none;width:22px;height:22px;min-height:0;padding:0;flex:none;margin-top:1px;border:2px solid color-mix(in srgb,var(--text) 40%,transparent);border-radius:7px;background:color-mix(in srgb,var(--bg) 55%,transparent);display:grid;place-content:center;cursor:pointer;transition:background .15s,border-color .15s}
+.cf-chk input:checked{background:var(--accent);border-color:var(--accent)}
+.cf-chk input:checked::after{content:'';width:6px;height:11px;border:solid var(--pri-fg,#fff);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.cf-tabs{display:none}
+@media (max-width:820px){
+  .cf-app{grid-template-columns:1fr;gap:0;padding:14px 14px 104px}
+  .cf-side{display:none}
+  .cf-onlymob{display:inline-grid}
+  .cf-ht h1{font-size:1.3rem}
+  .cf-tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:5;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border-2)}
+  .cf-tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:14px;color:var(--muted);font-size:.68rem;font-weight:700}
+  .cf-tab.on{color:var(--text);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+  .cf-tab em{position:absolute;top:2px;right:16%;font-style:normal;font-size:.62rem;font-weight:800;min-width:16px;height:16px;padding:0 4px;border-radius:99px;display:grid;place-items:center;background:var(--accent);color:var(--pri-fg,#fff)}
+  .cf-card{padding:16px;border-radius:18px}
+  .cf-bar .cf-btn span{display:none}
+  .cf-bar .cf-btn{padding:0;width:46px;height:46px;flex:none}
+  .cf-acts{gap:6px}
+  .cf-set{flex-wrap:wrap}
+  .cf-set .cf-sel{width:100%}
+}
 `;
-function injectCss(){ if(!$('#cfCss')){ const s = document.createElement('style'); s.id = 'cfCss'; s.textContent = CSS; document.head.appendChild(s); } }
-const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.3"/></svg>';
-const hue = s => { let h = 0; for(const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-const av = i => `<div class="cf-av" style="background:hsl(${hue(i.name || '?')} 45% 42%)">${esc((i.name || '?').trim().charAt(0).toUpperCase() || '?')}</div>`;
+function scopeCss(css, pre){
+  let out = '', i = 0;
+  while(i < css.length){
+    const open = css.indexOf('{', i); if(open < 0){ out += css.slice(i); break; }
+    const head = css.slice(i, open).trim();
+    if(head.startsWith('@media')){
+      let depth = 1, j = open + 1;
+      while(depth && j < css.length){ if(css[j] === '{') depth++; else if(css[j] === '}') depth--; j++; }
+      out += head + '{' + scopeCss(css.slice(open + 1, j - 1), pre) + '}'; i = j;
+    } else {
+      const close = css.indexOf('}', open);
+      out += head.split(',').map(s => { s = s.trim(); return s === '&' ? pre : s.startsWith('&') ? pre + s.slice(1) : pre + ' ' + s; }).join(',') + css.slice(open, close + 1);
+      i = close + 1;
+    }
+  }
+  return out;
+}
+const CSS = scopeCss(CSS_RAW, '#cfWrap');
+function injectCss(){ let s = $('#cfCss'); if(!s){ s = document.createElement('style'); s.id = 'cfCss'; document.head.appendChild(s); } s.textContent = CSS; }
 
-function modal(title, body, ok, validate){
+// ---------- Icônes ----------
+const IC = {
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3M14 9l2 2"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="9" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="9" cy="15" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  share: '<path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/>',
+  sliders: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.7A16.7 16.7 0 0 0 2 12s3.5 6 10 6a9.7 9.7 0 0 0 4-.9"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
+  refresh: '<path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  back: '<path d="m15 6-6 6 6 6"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  note: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>',
+  id: '<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.5-1.6 1.6-2.3 3-2.3s2.5.7 3 2.3M15 10h3M15 14h3"/>',
+  alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17.5h0"/>',
+};
+const ic = (n, s, cls) => `<svg class="cf-svg${cls ? ' ' + cls : ''}" width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+const ICON = ic('lock', 16);
+const hue = s => { let h = 0; for(const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const av = (i, lg) => { const h = hue(i.name || '?'); return `<div class="cf-av${lg ? ' lg' : ''}" style="background:linear-gradient(135deg,hsl(${h} 55% 52%),hsl(${(h + 35) % 360} 55% 38%))">${esc((i.name || '?').trim().charAt(0).toUpperCase() || '?')}</div>`; };
+
+// ---------- Explications (boutons « i ») ----------
+const INFO = {
+  master: ['Le mot de passe maître', '<p>C\'est <b>la seule clé</b> de ton coffre. Tu le tapes à chaque ouverture, et il ne quitte jamais ton appareil : ni Supabase, ni moi ne le connaissons.</p><p>Le mieux : <b>une phrase de plusieurs mots</b> que toi seul connais, par exemple « bateau rouge mange ma banane 2026 ». C\'est long, donc très solide, et facile à retenir.</p><p><b>Attention :</b> si tu l\'oublies, personne ne peut récupérer ton coffre. Note-le dans un endroit sûr, hors de ton téléphone.</p>'],
+  strength: ['La force d\'un mot de passe', '<p>La barre estime <b>combien de temps un pirate mettrait à le deviner</b>.</p><ul><li><b>Faible</b> : se devine en quelques minutes.</li><li><b>Moyen</b> : tient face à un humain, pas à un ordinateur.</li><li><b>Bon</b> : solide pour la plupart des sites.</li><li><b>Excellent</b> : pratiquement impossible à deviner.</li></ul><p>Plus il est <b>long</b> et mélangé (lettres, chiffres, symboles), plus il est fort. Les « bits » comptent le nombre de possibilités : à partir de 80, c\'est très solide.</p>'],
+  genmode: ['Les deux types de mots de passe', '<p><b>Aléatoire</b> : un mélange de lettres, chiffres et symboles, comme <i>k9#Tq!2xV</i>. C\'est le plus sûr. À laisser enregistrer dans le coffre, on ne le retient pas.</p><p><b>Facile à taper</b> : des syllabes prononçables, comme <i>kamubo-tefira42</i>. Un peu moins dense, mais plus simple à recopier sur une télé ou un code Wi-Fi. Allonge-le pour compenser.</p>'],
+  genlen: ['La longueur', '<p>C\'est le critère <b>le plus important</b> : chaque caractère en plus multiplie la difficulté à deviner. 16 caractères suffisent pour la plupart des sites, 20 à 28 pour une banque ou un e-mail.</p><p>Certains sites refusent les mots de passe très longs : réduis alors la longueur.</p>'],
+  genamb: ['Caractères ambigus', '<p>Des caractères qui se ressemblent : <b>I</b> (i majuscule), <b>l</b> (L minuscule), <b>1</b>, <b>O</b>, <b>0</b>, <b>o</b>. Les éviter est pratique si tu dois recopier le mot de passe à la main.</p>'],
+  genmin: ['Minimums', '<p>Certains sites exigent « au moins 2 chiffres et 1 symbole ». Règle ici le nombre minimum de chiffres et de symboles que le générateur doit toujours mettre.</p>'],
+  presets: ['Les modèles', '<p>Des réglages tout prêts pour un usage : <b>Banque</b> (très long), <b>Site strict</b> (sans symbole, pour les sites qui les refusent), <b>Code PIN</b> (6 chiffres), <b>Wi-Fi</b> (facile à taper).</p><p>Avec « Enregistrer ces critères », tu crées <b>tes propres modèles</b> (ils apparaissent avec une étoile).</p>'],
+  totp: ['Code 2FA (double authentification)', '<p>Beaucoup de sites demandent, en plus du mot de passe, <b>un code à 6 chiffres qui change toutes les 30 secondes</b>. Ton coffre peut le fabriquer, comme Google Authenticator.</p><p><b>Comment faire :</b> quand tu actives la double authentification sur un site, il te montre un QR code et souvent une <b>clé secrète</b> (lettres et chiffres). Copie cette clé ici (ou le lien « otpauth… »). Le coffre affichera ensuite le code.</p>'],
+  hist: ['Anciens mots de passe', '<p>Quand tu changes un mot de passe, <b>l\'ancien est gardé ici</b>, au cas où tu en aurais encore besoin (un site qui n\'a pas enregistré le changement, par exemple). Les 20 derniers sont conservés.</p>'],
+  trash: ['La corbeille', '<p>Un élément supprimé reste <b>30 jours</b> dans la corbeille : tu peux le restaurer. Après, il est effacé pour de bon.</p>'],
+  fav: ['Les favoris', '<p>Touche l\'étoile pour garder un élément <b>en haut de la liste</b>.</p>'],
+  autolock: ['Verrouillage automatique', '<p>Si tu ne touches plus à l\'app pendant ce délai, le coffre <b>se verrouille tout seul</b> et il faut retaper le mot de passe maître. Il se verrouille aussi 30 secondes après avoir quitté l\'app.</p>'],
+  clip: ['Presse-papiers', '<p>Quand tu copies un mot de passe, il reste dans la mémoire de ton téléphone. Le coffre <b>l\'efface tout seul</b> après ce délai, pour qu\'il ne traîne pas.</p>'],
+  quick: ['Déverrouillage rapide', '<p>Pour ne pas retaper ton long mot de passe maître à chaque fois, tu peux utiliser <b>un code PIN</b> ou <b>ton empreinte / Face ID</b>.</p><ul><li>Ça ne marche que <b>sur cet appareil</b>.</li><li>Le PIN s\'efface après 5 erreurs.</li><li>Le mot de passe maître reste indispensable sur un nouvel appareil.</li></ul>'],
+  audit: ['La note de santé', '<p>Une note sur 100 qui résume la solidité de tes mots de passe. Elle baisse si certains sont <b>faibles</b>, <b>réutilisés</b>, <b>anciens</b> ou <b>piratés</b>. Corrige ceux de la liste pour la faire monter.</p>'],
+  weak: ['Mots de passe faibles', '<p>Ils sont courts ou trop simples : un pirate peut les deviner vite. Remplace-les par un mot de passe généré.</p>'],
+  reused: ['Mots de passe réutilisés', '<p>Le <b>même</b> mot de passe sur plusieurs sites : si l\'un des sites est piraté, tous tes comptes liés sont en danger. Utilise un mot de passe différent par site.</p>'],
+  old: ['Mots de passe anciens', '<p>Pas changés depuis plus d\'un an. Ce n\'est pas grave pour un site sans importance, mais change vite ceux de ta banque ou de ton e-mail de temps en temps.</p>'],
+  pwned: ['Mots de passe piratés', '<p>Le bouton « Vérifier les fuites » compare tes mots de passe à une grande liste de mots de passe volés (service <b>Have I Been Pwned</b>).</p><p><b>Ton mot de passe n\'est jamais envoyé.</b> Seuls les 5 premiers caractères d\'une empreinte à sens unique partent, ce qui ne permet pas de le retrouver.</p><p>S\'il apparaît dans une fuite, change-le tout de suite.</p>'],
+  sharelink: ['Le lien à usage unique', '<p>Tu obtiens <b>un lien</b> à envoyer (message, e-mail). La personne l\'ouvre, voit le mot de passe, et <b>le lien meurt aussitôt</b> : impossible de le rouvrir. Il expire aussi tout seul après le délai choisi.</p><p>Le contenu est chiffré avant de partir, et la clé est dans le lien lui-même : le serveur ne peut rien lire. La personne n\'a pas besoin de compte.</p>'],
+  shareacc: ['Envoyer à un compte Henzo', '<p>Pour partager avec quelqu\'un qui a aussi la Super App. Tu tapes son e-mail, et le mot de passe arrive <b>directement dans son coffre</b> (onglet Partages), chiffré pour lui seul.</p><p>Il faut que cette personne ait <b>activé le partage</b> dans son coffre. C\'est une <b>copie</b> : si tu changes ensuite le mot de passe, elle garde l\'ancien.</p>'],
+  fp: ['Code de vérification', '<p>C\'est l\'empreinte de ta clé de partage. Compare-la avec celle de la personne (par appel ou message) pour être sûr qu\'on parle bien de la même clé, et que personne ne s\'est glissé au milieu.</p>'],
+  sync: ['Synchronisation', '<p>Ton coffre est <b>chiffré sur ton appareil</b>, puis copié sur Supabase pour le retrouver sur tes autres appareils. Supabase ne voit que du texte illisible.</p><p>Hors ligne, tes changements sont gardés sur l\'appareil et envoyés dès que la connexion revient.</p>'],
+  backup: ['Sauvegarde et export', '<p><b>Sauvegarde chiffrée</b> : un fichier protégé par un mot de passe de ton choix. C\'est le plus sûr pour garder une copie.</p><p><b>CSV en clair</b> : un tableau lisible par tout le monde, avec <b>tous tes mots de passe</b>. À n\'utiliser que pour passer à un autre gestionnaire, puis à supprimer aussitôt.</p>'],
+  import: ['Importer', '<p>Tu peux récupérer tes mots de passe depuis <b>Chrome, Edge, Bitwarden, 1Password, LastPass…</b> : exporte-les en fichier CSV depuis ce service, puis choisis le fichier ici. Les doublons sont ignorés. Supprime le CSV ensuite.</p>'],
+  type: ['Les types d\'éléments', '<ul><li><b>Connexion</b> : un site, un identifiant, un mot de passe.</li><li><b>Carte bancaire</b> : numéro, expiration, code.</li><li><b>Note sécurisée</b> : un texte secret (code Wi-Fi, code de secours…).</li><li><b>Identité</b> : nom, adresse, numéro de pièce.</li></ul>'],
+};
+const info = k => `<button class="cf-i" type="button" data-a="info:${k}" aria-label="En savoir plus" title="En savoir plus">i</button>`;
+
+// ---------- Fenêtres ----------
+function modal(title, body, ok, validate, opts){
+  opts = opts || {};
   return new Promise(res => {
     const m = document.createElement('div'); m.className = 'cf-modal';
-    m.innerHTML = `<form class="cf-mbox" autocomplete="off"><h3>${esc(title)}</h3>${body}<div class="cf-err" data-err></div><div class="cf-row end"><button type="button" class="cf-btn" data-x>Annuler</button><button class="cf-btn pri">${esc(ok || 'OK')}</button></div></form>`;
+    m.innerHTML = `<form class="cf-mbox" autocomplete="off"><h3>${esc(title)}</h3>${body}<div class="cf-err" data-err></div><div class="cf-row end">${opts.single ? '' : '<button type="button" class="cf-btn" data-x>Annuler</button>'}<button class="cf-btn pri">${esc(ok || 'OK')}</button></div></form>`;
     const f = $('form', m), close = v => { m.remove(); res(v); };
-    $('[data-x]', m).onclick = () => close(null);
+    const x = $('[data-x]', m); if(x) x.onclick = () => close(null);
     m.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.stopPropagation(); close(null); } });
+    m.addEventListener('pointerdown', e => { if(e.target === m) close(null); });
     f.onsubmit = async e => {
       e.preventDefault();
       const fd = Object.fromEntries(new FormData(f)); fd.__form = f;
-      if(validate){ try { const er = await validate(fd); if(er){ $('[data-err]', m).textContent = er; return; } } catch(x){ $('[data-err]', m).textContent = x.message || 'Erreur'; return; } }
+      if(validate){ try { const er = await validate(fd); if(er){ $('[data-err]', m).textContent = er; return; } } catch(x2){ $('[data-err]', m).textContent = x2.message || 'Erreur'; return; } }
       close(fd);
     };
     ($('#cfWrap') || document.body).appendChild(m);
-    const fi = $('input,textarea,select', m); if(fi) fi.focus();
+    const fi = $('input,textarea,select', m); if(fi && !opts.single) fi.focus();
   });
 }
-const pwdIn = (name, label, extra) => `<label class="cf-lbl">${esc(label)}</label><input class="cf-inp" type="password" name="${name}" autocomplete="off" ${extra || ''}>`;
+const infoBox = k => { const d = INFO[k]; if(d) modal(d[0], d[1], 'Compris', null, { single: true }); };
+const pwdIn = (name, label, extra) => `<div class="cf-fg"><label>${esc(label)}</label><div class="cf-inwrap"><input class="cf-inp" type="password" name="${name}" autocomplete="off" ${extra || ''}><button type="button" class="cf-ibtn" data-a="eyeIn" aria-label="Afficher ou masquer">${ic('eye', 18)}</button></div></div>`;
 const confirmBox = async msg => (typeof agConfirm === 'function' ? agConfirm(msg) : window.confirm(msg));
 
-// ---------- Rendu ----------
+// ---------- Cadre de l'écran ----------
+const TABS = [['list', 'Mots de passe', 'lock', 'Coffre'], ['gen', 'Générateur', 'dice', 'Générer'], ['audit', 'Audit', 'shield', 'Audit'], ['shares', 'Partages', 'share', 'Partages'], ['settings', 'Réglages', 'sliders', 'Réglages']];
+const tabOf = v => ['detail', 'edit'].includes(v) ? 'list' : v;
+function headOf(){
+  const v = S.view;
+  if(v === 'detail'){ const i = getItem(S.id); return [i ? (i.name || 'Sans nom') : 'Détail', i ? TYPES[i.type].l + ' · modifié le ' + fmtDate(i.up) : '']; }
+  if(v === 'edit'){ const isNew = S.edit && !getItem(S.edit.id); return [isNew ? 'Nouvel élément' : 'Modifier', 'Seul le nom est obligatoire. Tout est chiffré avant d\'être enregistré.']; }
+  return ({
+    list: ['Mes mots de passe', 'Tes identifiants, cartes et notes secrètes, chiffrés sur ton appareil.'],
+    gen: ['Générateur', 'Crée un mot de passe solide, puis garde-le dans ton coffre.'],
+    audit: ['Audit de sécurité', 'On repère les mots de passe faibles, réutilisés, anciens ou piratés.'],
+    shares: ['Partages', 'Envoie un mot de passe à quelqu\'un sans jamais l\'écrire en clair dans un message.'],
+    settings: ['Réglages', 'Verrouillage, sauvegarde et sécurité de ton coffre.']
+  })[v] || ['Coffre-fort', ''];
+}
+function syncText(){ return S.sync === 'off' ? 'Hors ligne' : S.sync === 'err' ? 'Erreur de synchro' : S.sync === 'ok' ? 'Synchronisé' : 'Chiffré sur ton appareil'; }
+function shell(){
+  const side = TABS.map(([k, l, i]) => `<button class="cf-navit" data-a="v:${k}">${ic(i, 19)}<span>${l}</span>${k === 'shares' ? '<em data-badge hidden></em>' : ''}</button>`).join('');
+  const tabs = TABS.map(([k, l, i, s]) => `<button class="cf-tab" data-a="v:${k}">${ic(i, 22)}<span>${s}</span>${k === 'shares' ? '<em data-badge hidden></em>' : ''}</button>`).join('');
+  return `<div class="cf-app">
+    <div class="cf-side"><div class="cf-brand"><span class="cf-logo">${ic('lock', 19)}</span><div><b>Coffre-fort</b><small id="cfSync">${syncText()}</small></div></div>
+      ${side}<div class="cf-sp"></div>
+      <button class="cf-navit" data-a="lock">${ic('lock', 19)}<span>Verrouiller</span></button>
+      <button class="cf-navit" data-a="close">${ic('x', 19)}<span>Fermer</span></button></div>
+    <div class="cf-main"><div class="cf-head"><div class="cf-ht"><h1 id="cfTitle"></h1><p id="cfSub"></p></div>
+      <div class="cf-ha"><button class="cf-ibtn" data-a="lock" title="Verrouiller le coffre" aria-label="Verrouiller">${ic('lock', 18)}</button><button class="cf-ibtn cf-onlymob" data-a="close" title="Fermer" aria-label="Fermer">${ic('x', 18)}</button></div></div>
+      <div id="cfBody"></div></div></div>
+    <div class="cf-tabs" role="tablist" aria-label="Sections">${tabs}</div>`;
+}
+function updateChrome(){
+  const h = headOf(), tab = tabOf(S.view);
+  const t = $('#cfTitle'), s = $('#cfSub'); if(t) t.textContent = h[0]; if(s) s.textContent = h[1];
+  document.querySelectorAll('#cfWrap .cf-navit[data-a^="v:"],#cfWrap .cf-tab[data-a^="v:"]').forEach(b => b.classList.toggle('on', b.dataset.a === 'v:' + tab));
+  const n = (V && V.inboxN) || 0;
+  document.querySelectorAll('#cfWrap [data-badge]').forEach(e => { e.textContent = n; e.hidden = !n; });
+  renderBar();
+}
+function renderBar(){ const s = $('#cfSync'); if(s) s.textContent = syncText(); }
+
+// ---------- Ouverture / rendu ----------
 function openPanel(){
   injectCss(); S.open = true; S.stage = 'loading';
   let w = $('#cfWrap'); if(w) w.remove();
-  w = document.createElement('div'); w.id = 'cfWrap'; document.body.appendChild(w);
+  w = document.createElement('div'); w.id = 'cfWrap'; w.setAttribute('data-iac-off', ''); // pas de micro ni « Remplir avec l'IA » : tes secrets ne doivent jamais partir ailleurs
+  document.body.appendChild(w);
   w.addEventListener('click', onClick); w.addEventListener('input', onInput); w.addEventListener('change', onChange);
   w.addEventListener('pointerdown', bump); w.addEventListener('keydown', bump);
   w.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('.cf-modal')) closePanel(); });
@@ -536,52 +799,42 @@ function closePanel(){
   S.open = false; if(V) lock(); V = null;
   clearInterval(tickT); const w = $('#cfWrap'); if(w) w.remove();
 }
-function top(){
-  const open = S.stage === 'open';
-  const sync = S.sync === 'off' ? 'hors ligne' : S.sync === 'err' ? 'erreur de synchro' : S.sync === 'ok' ? 'synchronisé' : '';
-  return `<div class="cf-top"><h2>${ICON} Coffre-fort ${open && sync ? `<span class="cf-sync" id="cfSync">· ${sync}</span>` : '<span class="cf-sync" id="cfSync"></span>'}</h2>
-  <button class="cf-btn cf-ic" data-a="close" aria-label="Fermer">✕</button></div>
-  ${open ? `<div class="cf-nav">${[['list', 'Éléments'], ['gen', 'Générateur'], ['audit', 'Audit'], ['shares', 'Partages' + (V && V.inboxN ? ' (' + V.inboxN + ')' : '')], ['settings', 'Réglages']].map(n => `<button class="cf-chip ${S.view === n[0] || (n[0] === 'list' && ['detail', 'edit'].includes(S.view)) ? 'on' : ''}" data-a="v:${n[0]}">${n[1]}</button>`).join('')}<button class="cf-chip" data-a="lock">🔒 Verrouiller</button></div>` : ''}`;
-}
-function renderBar(){ const s = $('#cfSync'); if(s) s.textContent = S.sync === 'off' ? '· hors ligne' : S.sync === 'err' ? '· erreur de synchro' : S.sync === 'ok' ? '· synchronisé' : ''; }
 function render(){
   const w = $('#cfWrap'); if(!w) return;
-  w.querySelectorAll(':scope > .cf-top, :scope > .cf-nav, :scope > .cf-main, :scope > .cf-fab').forEach(n => n.remove());
-  w.insertAdjacentHTML('afterbegin', top() + '<div class="cf-main"><div class="cf-in" id="cfBody"></div></div>');
+  [...w.children].forEach(n => { if(!n.classList.contains('cf-modal')) n.remove(); });
+  if(S.stage === 'open') w.insertAdjacentHTML('afterbegin', shell());
+  else w.insertAdjacentHTML('afterbegin', `<div class="cf-solo"><button class="cf-ibtn cf-solo-x" data-a="close" aria-label="Fermer">${ic('x', 18)}</button><div class="cf-hero" id="cfBody"></div></div>`);
   renderBody();
 }
+function hero(icon, title, text, inner){ return `<div class="ico">${ic(icon, 34)}</div><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}${inner || ''}`; }
 function renderBody(){
   const b = $('#cfBody'); if(!b) return;
-  const nv = $('#cfWrap > .cf-nav');
-  if(nv){ const t = document.createElement('div'); t.innerHTML = top(); const nn = t.querySelector('.cf-nav'); if(nn) nv.replaceWith(nn); }
-  const fab = $('#cfWrap > .cf-fab'); if(fab) fab.remove();
   const st_ = S.stage;
-  if(st_ === 'loading'){ b.innerHTML = '<div class="cf-center"><p>Chargement…</p></div>'; return; }
-  if(st_ === 'login'){ b.innerHTML = '<div class="cf-center"><h2>Connexion requise</h2><p>Connecte-toi à la Super App pour utiliser ton coffre.</p></div>'; return; }
-  if(st_ === 'offline'){ b.innerHTML = '<div class="cf-center"><h2>Hors ligne</h2><p>Le coffre n\'a pas encore été ouvert sur cet appareil. Reconnecte-toi à internet une première fois.</p></div>'; return; }
-  if(st_ === 'nosql'){ b.innerHTML = '<div class="cf-center"><h2>Une dernière étape</h2><p>La table du coffre n\'existe pas encore. Dans Supabase › SQL Editor, colle le contenu du fichier <b>supabase/coffre.sql</b> et clique sur Run, puis rouvre le coffre.</p></div>'; return; }
+  if(st_ === 'loading'){ b.innerHTML = hero('lock', 'Coffre-fort', 'Chargement…'); return; }
+  if(st_ === 'login'){ b.innerHTML = hero('lock', 'Connexion requise', 'Connecte-toi d\'abord à la Super App pour utiliser ton coffre.'); return; }
+  if(st_ === 'offline'){ b.innerHTML = hero('alert', 'Hors ligne', 'Ton coffre n\'a pas encore été ouvert sur cet appareil. Reconnecte-toi à internet une première fois, puis il marchera même sans connexion.'); return; }
+  if(st_ === 'nosql'){ b.innerHTML = hero('alert', 'Une dernière étape', 'La table du coffre n\'existe pas encore. Dans Supabase › SQL Editor, colle le contenu du fichier <b>supabase/coffre.sql</b>, clique sur Run, puis rouvre le coffre.'); return; }
   if(st_ === 'setup'){
-    b.innerHTML = `<form class="cf-center" data-f="setup" autocomplete="off"><div style="font-size:42px">🔐</div><h2>Crée ton mot de passe maître</h2>
-    <p>C'est la seule clé de ton coffre. Il est transformé en clé de chiffrement sur cet appareil : Supabase et moi ne le voyons jamais.</p>
-    <input class="cf-inp" type="password" name="m1" placeholder="Mot de passe maître (une phrase longue, c'est idéal)" autocomplete="new-password" data-strength="1">
-    <div id="cfSetM"></div>
-    <input class="cf-inp" type="password" name="m2" placeholder="Répète-le" style="margin-top:10px" autocomplete="new-password">
-    <div class="cf-warn" style="text-align:left"><label class="cf-chk"><input type="checkbox" name="ack"> Je comprends que si je l'oublie, personne ne pourra récupérer mes données.</label></div>
-    <button class="cf-btn pri" style="width:100%">Créer mon coffre</button><div class="cf-err" data-err></div></form>`;
+    b.innerHTML = `${hero('key', 'Crée ton mot de passe maître', 'C\'est la clé unique de ton coffre. Il sert à chiffrer tout ce que tu enregistres, sur cet appareil : Supabase et moi ne le voyons jamais.')}
+    <form class="cf-card" data-f="setup" autocomplete="off">
+      <div class="cf-fg"><label>Mot de passe maître ${info('master')}</label><div class="cf-inwrap"><input class="cf-inp" type="password" name="m1" placeholder="Une phrase de plusieurs mots, c'est idéal" autocomplete="new-password" data-strength="1"><button type="button" class="cf-ibtn" data-a="eyeIn" aria-label="Afficher ou masquer">${ic('eye', 18)}</button></div><div id="cfSetM"></div></div>
+      <div class="cf-fg"><label>Répète-le</label><div class="cf-inwrap"><input class="cf-inp" type="password" name="m2" placeholder="Retape le même" autocomplete="new-password"></div></div>
+      <div class="cf-warn"><label class="cf-chk" style="margin:0"><input type="checkbox" name="ack"><span>Je comprends que si je l'oublie, <b>personne ne pourra récupérer</b> mes données.</span></label></div>
+      <button class="cf-btn pri wide">Créer mon coffre</button><div class="cf-err" data-err></div></form>`;
     return;
   }
   if(st_ === 'locked'){
     const q = qGet();
-    b.innerHTML = `<form class="cf-center" data-f="unlock" autocomplete="off"><div style="font-size:42px">🔒</div><h2>Coffre verrouillé</h2>
-    ${S.msg ? `<p>${esc(S.msg)}</p>` : '<p>Entre ton mot de passe maître.</p>'}
-    <input class="cf-inp" type="password" name="m" placeholder="Mot de passe maître" autocomplete="off" autofocus>
-    <button class="cf-btn pri" style="width:100%;margin-top:10px">Déverrouiller</button>
-    <div class="cf-row" style="justify-content:center">${q.bio ? '<button type="button" class="cf-btn" data-a="bioUnlock">Empreinte / Face ID</button>' : ''}${q.pin ? '<button type="button" class="cf-btn" data-a="pinUnlock">Code PIN</button>' : ''}</div>
-    <div class="cf-err" data-err></div></form>`;
+    b.innerHTML = `${hero('lock', 'Coffre verrouillé', S.msg ? esc(S.msg) : 'Entre ton mot de passe maître pour l\'ouvrir.')}
+    <form class="cf-card" data-f="unlock" autocomplete="off">
+      <div class="cf-fg" style="margin-bottom:12px"><div class="cf-inwrap"><input class="cf-inp" type="password" name="m" placeholder="Mot de passe maître" autocomplete="off"><button type="button" class="cf-ibtn" data-a="eyeIn" aria-label="Afficher ou masquer">${ic('eye', 18)}</button></div></div>
+      <button class="cf-btn pri wide">Déverrouiller</button>
+      ${q.bio || q.pin ? `<div class="cf-row center">${q.bio ? `<button type="button" class="cf-btn sm" data-a="bioUnlock">${ic('shield', 16)} Empreinte / Face ID</button>` : ''}${q.pin ? `<button type="button" class="cf-btn sm" data-a="pinUnlock">${ic('key', 16)} Code PIN</button>` : ''}</div>` : ''}
+      <div class="cf-err" data-err></div></form>`;
     setTimeout(() => { const i = $('input[name=m]'); if(i) i.focus(); }, 50);
     return;
   }
-  // stage open
+  updateChrome();
   if(S.view === 'list') return viewList(b);
   if(S.view === 'detail') return viewDetail(b);
   if(S.view === 'edit') return viewEdit(b);
@@ -592,30 +845,41 @@ function renderBody(){
 }
 
 // ---- Liste ----
+function matches(i, f, q){
+  if(f === 'trash') return !!i.del;
+  if(i.del) return false;
+  if(f === 'fav' && !i.fav) return false;
+  if(['login', 'card', 'note', 'identity'].includes(f) && i.type !== f) return false;
+  if(!q) return true;
+  return [i.name, i.url, i.user, i.email, i.fullname, i.notes].some(v => String(v || '').toLowerCase().includes(q));
+}
 function filtered(){
   const q = S.q.trim().toLowerCase();
-  return items().filter(i => {
-    if(S.filter === 'trash') return !!i.del;
-    if(i.del) return false;
-    if(S.filter === 'fav' && !i.fav) return false;
-    if(['login', 'card', 'note', 'identity'].includes(S.filter) && i.type !== S.filter) return false;
-    if(!q) return true;
-    return [i.name, i.url, i.user, i.email, i.fullname, i.notes].some(v => String(v || '').toLowerCase().includes(q));
-  }).sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
+  return items().filter(i => matches(i, S.filter, q)).sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || String(a.name || '').localeCompare(String(b.name || ''), 'fr'));
 }
+const TYPE_IC = { login: 'key', card: 'card', note: 'note', identity: 'id' };
 function listHtml(){
   const L = filtered();
-  if(!L.length) return `<div class="cf-center"><p>${S.filter === 'trash' ? 'La corbeille est vide.' : S.q ? 'Aucun résultat.' : 'Ton coffre est vide. Appuie sur + pour ajouter un élément ou ouvre le générateur.'}</p></div>`;
+  if(!L.length){
+    if(S.q) return `<div class="cf-card cf-empty"><div class="ico">${ic('search', 30)}</div><h3>Aucun résultat</h3><p>Rien ne correspond à « ${esc(S.q)} ». Vérifie l'orthographe ou cherche avec un autre mot.</p></div>`;
+    if(S.filter === 'trash') return `<div class="cf-card cf-empty"><div class="ico">${ic('trash', 30)}</div><h3>La corbeille est vide</h3><p>Les éléments que tu supprimes restent ici 30 jours, au cas où tu changerais d'avis. ${info('trash')}</p></div>`;
+    if(items().filter(i => !i.del).length) return `<div class="cf-card cf-empty"><div class="ico">${ic('lock', 30)}</div><h3>Rien dans cette catégorie</h3><p>Choisis « Tous » pour voir l'ensemble de ton coffre.</p></div>`;
+    return `<div class="cf-card cf-empty"><div class="ico">${ic('lock', 32)}</div><h3>Ton coffre est vide</h3>
+      <p>Ajoute ton premier mot de passe, ou laisse le générateur t'en créer un solide pour un site. Tout est chiffré sur ton appareil avant d'être enregistré.</p>
+      <div class="cf-row center"><button class="cf-btn pri" data-a="new">${ic('plus', 18)} Ajouter un élément</button><button class="cf-btn" data-a="v:gen">${ic('dice', 18)} Générer un mot de passe</button></div></div>`;
+  }
   const a = audit();
-  return L.map(i => {
-    const flag = i.type === 'login' && i.pass ? (V.pwned[i.id] > 0 ? 'piraté' : a.byPass[i.pass] && a.byPass[i.pass].length > 1 ? 'réutilisé' : estimate(i.pass).bits < 45 ? 'faible' : '') : '';
-    return `<div class="cf-it" data-a="open:${esc(i.id)}">${av(i)}<div class="t"><b>${i.fav ? '★ ' : ''}${esc(i.name || 'Sans nom')}</b><small>${esc(i.user || i.email || i.url || TYPES[i.type].l)}</small></div>${flag ? `<span class="cf-tag">${flag}</span>` : ''}</div>`;
-  }).join('');
+  return `<div class="cf-card cf-list">${L.map(i => {
+    const flag = i.type === 'login' && i.pass ? (V.pwned[i.id] > 0 ? ['piraté', 'Ce mot de passe a fuité sur internet', ''] : a.byPass[i.pass] && a.byPass[i.pass].length > 1 ? ['réutilisé', 'Le même mot de passe est utilisé ailleurs', 'amb'] : estimate(i.pass).bits < 45 ? ['faible', 'Mot de passe trop facile à deviner', 'amb'] : null) : null;
+    return `<button class="cf-it" data-a="open:${esc(i.id)}">${av(i)}<div class="t"><b>${esc(i.name || 'Sans nom')}</b><small>${esc(i.user || i.email || i.url || TYPES[i.type].l)}</small></div>${i.fav ? `<span class="cf-fav" title="Favori">${ic('star', 17, 'fill')}</span>` : ''}${flag ? `<span class="cf-tag ${flag[2]}" title="${esc(flag[1])}">${flag[0]}</span>` : ''}<span class="chev">${ic('chev', 18)}</span></button>`;
+  }).join('')}</div>`;
 }
 function viewList(b){
-  b.innerHTML = `<input class="cf-inp" id="cfQ" type="search" placeholder="Rechercher…" value="${esc(S.q)}" style="margin-bottom:10px">
-  <div class="cf-chips">${FILTERS.map(f => `<button class="cf-chip ${S.filter === f[0] ? 'on' : ''}" data-a="f:${f[0]}">${f[1]}</button>`).join('')}</div><div id="cfList">${listHtml()}</div>`;
-  $('#cfWrap').insertAdjacentHTML('beforeend', '<button class="cf-btn pri cf-fab" data-a="new" aria-label="Ajouter">+</button>');
+  const q = S.q.trim().toLowerCase();
+  const cnt = f => items().filter(i => matches(i, f, '')).length;
+  b.innerHTML = `<div class="cf-bar"><label class="cf-search">${ic('search', 18)}<input id="cfQ" type="search" placeholder="Rechercher un nom, un site…" value="${esc(S.q)}" autocomplete="off"></label><button class="cf-btn pri" data-a="new" aria-label="Ajouter">${ic('plus', 18)}<span>Ajouter</span></button></div>
+  <div class="cf-chips">${FILTERS.map(f => `<button class="cf-chip ${S.filter === f[0] ? 'on' : ''}" data-a="f:${f[0]}">${f[1]}${f[0] !== 'all' ? `<small>${cnt(f[0])}</small>` : ''}</button>`).join('')}</div>
+  <div id="cfList">${listHtml()}</div>`;
 }
 
 // ---- Détail ----
@@ -624,19 +888,22 @@ function viewDetail(b){
   const T = TYPES[i.type];
   let rows = '';
   T.f.forEach(([k, l, kind]) => {
-    if(k === 'name' || !i[k]) return;
-    if(k === 'totp'){ rows += `<div class="cf-fl"><div class="k"><small>Code 2FA</small><div class="cf-code" data-totp="${esc(i.id)}">······</div><div class="cf-meter"><i id="cfTotpBar" style="width:0;background:var(--accent)"></i></div></div><button class="cf-btn sm" data-a="copyTotp">Copier</button></div>`; return; }
+    if(k === 'name' || !i[k] || k === 'totp') return;
     const secret = kind === 'secret', shown = S.show[k];
     let val = secret && !shown ? '••••••••••••' : esc(i[k]);
-    if(k === 'url' && safeUrl(i[k])) val = `<a href="${esc(safeUrl(i[k]))}" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">${esc(i[k])}</a>`;
-    rows += `<div class="cf-fl"><div class="k"><small>${esc(l)}</small><div class="cf-val">${val}</div></div>${secret ? `<button class="cf-btn sm" data-a="eye:${k}">${shown ? 'Masquer' : 'Voir'}</button>` : ''}${kind !== 'area' || k === 'notes' ? `<button class="cf-btn sm" data-a="copy:${k}">Copier</button>` : ''}</div>`;
+    if(k === 'url' && safeUrl(i[k])) val = `<a href="${esc(safeUrl(i[k]))}" target="_blank" rel="noopener noreferrer">${esc(i[k])}</a>`;
+    rows += `<div class="cf-fl"><div class="k"><small>${esc(l)}</small><div class="cf-val${secret ? ' mono' : ''}">${val}</div></div>${secret ? `<button class="cf-ibtn sm" data-a="eye:${k}" title="${shown ? 'Masquer' : 'Afficher'}" aria-label="${shown ? 'Masquer' : 'Afficher'}">${ic(shown ? 'eyeoff' : 'eye', 17)}</button>` : ''}<button class="cf-ibtn sm" data-a="copy:${k}" title="Copier" aria-label="Copier">${ic('copy', 17)}</button></div>`;
   });
-  const hist = (i.hist || []).length ? `<div class="cf-card"><h3>Anciens mots de passe</h3>${i.hist.map((h, n) => `<div class="cf-fl"><div class="k"><small>${fmtDate(h.t)}</small><div class="cf-val">${S.show['h' + n] ? esc(h.p) : '••••••••••••'}</div></div><button class="cf-btn sm" data-a="eye:h${n}">${S.show['h' + n] ? 'Masquer' : 'Voir'}</button><button class="cf-btn sm" data-a="copyH:${n}">Copier</button></div>`).join('')}</div>` : '';
-  const strength = i.type === 'login' && i.pass ? `<div style="margin-top:8px">${meter(estimate(i.pass).bits)}</div>` : '';
-  b.innerHTML = `<div class="cf-row" style="margin:0 0 12px"><button class="cf-btn sm" data-a="v:list">← Retour</button></div>
-  <div class="cf-card"><div class="cf-it" style="cursor:default;padding:0">${av(i)}<div class="t"><b style="font-size:17px">${esc(i.name || 'Sans nom')}</b><small>${TYPES[i.type].l} · modifié le ${fmtDate(i.up)}</small></div></div>
-  ${strength}${V.pwned[i.id] > 0 ? `<div class="cf-warn">⚠ Ce mot de passe apparaît dans ${V.pwned[i.id].toLocaleString('fr-FR')} fuites connues. Change-le.</div>` : ''}${rows}</div>${hist}
-  <div class="cf-row">${i.del ? `<button class="cf-btn pri" data-a="restore">Restaurer</button><button class="cf-btn dng" data-a="purge">Supprimer définitivement</button>` : `<button class="cf-btn pri" data-a="edit">Modifier</button><button class="cf-btn" data-a="share">Partager</button><button class="cf-btn" data-a="fav">${i.fav ? '★ Retirer des favoris' : '☆ Favori'}</button><button class="cf-btn dng" data-a="trash">Corbeille</button>`}</div>`;
+  const totp = i.totp ? `<div class="cf-card"><div class="cf-card-h"><h3>Code 2FA</h3>${info('totp')}<span class="cf-help" style="margin:0" id="cfTotpLeft"></span></div><div style="display:flex;align-items:center;gap:10px"><div class="cf-code" data-totp="${esc(i.id)}" style="flex:1">······</div><button class="cf-ibtn" data-a="copyTotp" title="Copier le code" aria-label="Copier le code">${ic('copy', 18)}</button></div><div class="cf-bar2"><i id="cfTotpBar" style="width:0"></i></div><p class="cf-help">Ce code change toutes les 30 secondes. Tape-le sur le site quand il te le demande.</p></div>` : '';
+  const hist = (i.hist || []).length ? `<div class="cf-card"><div class="cf-card-h"><h3>Anciens mots de passe</h3>${info('hist')}</div>${i.hist.map((h, n) => `<div class="cf-fl"><div class="k"><small>Remplacé le ${fmtDate(h.t)}</small><div class="cf-val mono">${S.show['h' + n] ? esc(h.p) : '••••••••••••'}</div></div><button class="cf-ibtn sm" data-a="eye:h${n}" aria-label="Afficher ou masquer">${ic(S.show['h' + n] ? 'eyeoff' : 'eye', 17)}</button><button class="cf-ibtn sm" data-a="copyH:${n}" aria-label="Copier">${ic('copy', 17)}</button></div>`).join('')}</div>` : '';
+  const strength = i.type === 'login' && i.pass ? `<div style="margin-top:6px"><div class="cf-card-h" style="margin:0"><span class="cf-help" style="margin:0;flex:1">Force du mot de passe</span>${info('strength')}</div>${meter(estimate(i.pass).bits)}</div>` : '';
+  const acts = i.del
+    ? `<button class="cf-act pri" data-a="restore">${ic('refresh', 22)}Restaurer</button><button class="cf-act dng" data-a="purge">${ic('trash', 22)}Supprimer</button>`
+    : `<button class="cf-act pri" data-a="edit">${ic('edit', 22)}Modifier</button><button class="cf-act" data-a="share">${ic('share', 22)}Partager</button><button class="cf-act${i.fav ? ' on' : ''}" data-a="fav">${ic('star', 22, i.fav ? 'fill' : '')}Favori</button><button class="cf-act dng" data-a="trash">${ic('trash', 22)}Corbeille</button>`;
+  b.innerHTML = `<div class="cf-row" style="margin:0 0 12px"><button class="cf-btn sm" data-a="v:list">${ic('back', 16)} Retour</button></div>
+  <div class="cf-card"><div style="display:flex;align-items:center;gap:14px;margin-bottom:6px">${av(i, true)}<div style="min-width:0"><b style="font-size:1.15rem">${esc(i.name || 'Sans nom')}</b><div class="cf-help" style="margin:0">${TYPES[i.type].l}${i.fav ? ' · favori' : ''}</div></div></div>
+  ${V.pwned[i.id] > 0 ? `<div class="cf-warn">${ic('alert', 16)} Ce mot de passe apparaît dans <b>${V.pwned[i.id].toLocaleString('fr-FR')}</b> fuites connues. Change-le dès que possible.</div>` : ''}${rows}${strength}</div>
+  ${totp}${hist}<div class="cf-acts" style="${i.del ? 'grid-template-columns:repeat(2,1fr)' : ''}">${acts}</div>`;
   tick();
 }
 async function tick(){
@@ -647,23 +914,38 @@ async function tick(){
     const r = await totpCode(i.totp);
     el.textContent = r.code.replace(/(\d{3})(\d+)/, '$1 $2'); el.dataset.code = r.code;
     const bar = $('#cfTotpBar'); if(bar){ bar.style.width = (r.left / r.period * 100) + '%'; bar.style.background = r.left <= 5 ? 'var(--red)' : 'var(--accent)'; }
+    const lf = $('#cfTotpLeft'); if(lf) lf.textContent = r.left + ' s';
   } catch(e){ el.textContent = 'clé 2FA invalide'; el.style.fontSize = '14px'; }
 }
 
 // ---- Édition ----
+const FIELD_HELP = {
+  name: ['Le nom de ce que tu enregistres', 'Par exemple « Netflix » ou « Carte Visa ».'],
+  url: ['Adresse du site', 'Facultatif. Elle te permet d\'ouvrir le site d\'un clic depuis la fiche.'],
+  user: ['L\'identifiant ou l\'e-mail', 'Ce que tu tapes pour te connecter.'],
+  pass: ['Mot de passe', 'Tape-le, ou touche le dé pour en créer un solide automatiquement.'],
+  totp: ['Clé 2FA (double authentification)', 'Facultatif. Colle la clé secrète donnée par le site pour afficher le code à 6 chiffres ici.', 'totp'],
+  notes: ['Notes', 'Ce que tu veux garder avec : code de secours, réponse à une question secrète…'],
+  holder: ['Titulaire de la carte', ''], number: ['Numéro de carte', 'Les 16 chiffres devant la carte.'], exp: ['Expiration', 'Au format MM/AA.'],
+  cvv: ['Code CVV', 'Les 3 chiffres au dos de la carte.'], pin: ['Code PIN', 'Le code secret de la carte.'],
+  fullname: ['Nom complet', ''], email: ['E-mail', ''], phone: ['Téléphone', ''], address: ['Adresse', ''], idnum: ['Numéro de pièce / sécurité sociale', 'Gardé chiffré, comme tout le reste.']
+};
 function viewEdit(b){
   const e = S.edit, T = TYPES[e.type];
   const isNew = !getItem(e.id);
+  let seg = '';
+  if(isNew) seg = `<div class="cf-fg"><label>Que veux-tu enregistrer ? ${info('type')}</label><div class="cf-seg">${Object.keys(TYPES).map(k => `<button type="button" class="${e.type === k ? 'on' : ''}" data-a="setType:${k}">${esc(TYPES[k].l.replace('Carte bancaire', 'Carte').replace('Note sécurisée', 'Note'))}</button>`).join('')}</div></div>`;
   let f = '';
-  if(isNew) f += `<label class="cf-lbl">Type</label><select class="cf-sel" name="type" data-a-change="type">${Object.keys(TYPES).map(k => `<option value="${k}" ${e.type === k ? 'selected' : ''}>${TYPES[k].l}</option>`).join('')}</select>`;
-  T.f.forEach(([k, l, kind]) => {
-    const v = esc(e[k] || '');
-    if(kind === 'area') f += `<label class="cf-lbl">${esc(l)}</label><textarea class="cf-area" name="${k}">${v}</textarea>`;
-    else if(kind === 'secret') f += `<label class="cf-lbl">${esc(l)}</label><div class="cf-field"><input class="cf-inp" type="password" name="${k}" value="${v}" autocomplete="off" ${k === 'pass' ? 'data-strength="pass"' : ''}><button type="button" class="cf-btn sm" data-a="eyeIn">Voir</button>${k === 'pass' ? '<button type="button" class="cf-btn sm" data-a="genIn">Générer</button>' : ''}</div>${k === 'pass' ? `<div id="cfEdM">${e.pass ? meter(estimate(e.pass).bits) : ''}</div>` : ''}`;
-    else f += `<label class="cf-lbl">${esc(l)}</label><input class="cf-inp" type="${kind === 'url' ? 'text' : 'text'}" name="${k}" value="${v}" autocomplete="off" ${k === 'name' ? 'required' : ''}>`;
+  T.f.forEach(([k, l0, kind]) => {
+    const v = esc(e[k] || ''), h = FIELD_HELP[k] || [l0, ''], l = h[0] || l0;
+    const head = `<label>${esc(l)}${k === 'name' ? ' <span style="color:var(--red)">*</span>' : ''}${h[2] ? ' ' + info(h[2]) : ''}</label>`;
+    const help = h[1] ? `<p class="cf-help">${esc(h[1])}</p>` : '';
+    if(kind === 'area') f += `<div class="cf-fg">${head}<textarea class="cf-area" name="${k}">${v}</textarea>${help}</div>`;
+    else if(kind === 'secret') f += `<div class="cf-fg">${head}<div class="cf-inwrap"><input class="cf-inp" type="password" name="${k}" value="${v}" autocomplete="off" ${k === 'pass' ? 'data-strength="pass"' : ''}><button type="button" class="cf-ibtn" data-a="eyeIn" aria-label="Afficher ou masquer" title="Afficher ou masquer">${ic('eye', 18)}</button>${k === 'pass' ? `<button type="button" class="cf-ibtn" data-a="genIn" aria-label="Générer un mot de passe" title="Générer un mot de passe solide">${ic('dice', 18)}</button>` : ''}</div>${k === 'pass' ? `<div id="cfEdM">${e.pass ? meter(estimate(e.pass).bits) : ''}</div>` : ''}${help}</div>`;
+    else f += `<div class="cf-fg">${head}<input class="cf-inp" type="text" name="${k}" value="${v}" autocomplete="off" ${k === 'name' ? 'required' : ''}>${help}</div>`;
   });
-  b.innerHTML = `<form data-f="edit"><div class="cf-card"><h3>${isNew ? 'Nouvel élément' : 'Modifier'}</h3>${f}<div class="cf-err" data-err></div></div>
-  <div class="cf-row"><button class="cf-btn pri">Enregistrer</button><button type="button" class="cf-btn" data-a="cancelEdit">Annuler</button>${e.type === 'login' ? '<button type="button" class="cf-btn" data-a="v:gen">Critères du générateur</button>' : ''}</div></form>`;
+  b.innerHTML = `<form data-f="edit">${seg}<div class="cf-card">${f}<div class="cf-err" data-err></div></div>
+  <div class="cf-row" style="margin-top:0"><button class="cf-btn pri">${ic('check', 18)} Enregistrer</button><button type="button" class="cf-btn" data-a="cancelEdit">Annuler</button>${e.type === 'login' ? `<button type="button" class="cf-btn" data-a="v:gen">${ic('dice', 18)} Régler le générateur</button>` : ''}</div></form>`;
 }
 function readForm(form, base){
   const o = Object.assign({}, base), fd = new FormData(form);
@@ -672,28 +954,34 @@ function readForm(form, base){
 }
 
 // ---- Générateur ----
+const colorPw = p => [...p].map(c => /\d/.test(c) ? `<span class="d">${esc(c)}</span>` : /[^A-Za-z0-9]/.test(c) ? `<span class="s">${esc(c)}</span>` : esc(c)).join('');
+function sw(label, desc, attrs, checked){ return `<label class="cf-sw"><input type="checkbox" ${attrs} ${checked ? 'checked' : ''}><span class="sw" aria-hidden="true"></span><span class="pt"><b>${label}</b><small>${desc}</small></span></label>`; }
 function viewGen(b){
   const g = S.gen, say = g.mode === 'say';
   const custom = st().presets || [];
-  b.innerHTML = `<div class="cf-card"><h3>Générateur de mots de passe</h3>
-  <div class="cf-chips" style="flex-wrap:wrap">${PRESETS.map((p, n) => `<button class="cf-chip" data-a="preset:${n}">${esc(p.n)}</button>`).join('')}${custom.map((p, n) => `<button class="cf-chip" data-a="cpreset:${n}">★ ${esc(p.n)}</button>`).join('')}</div>
-  <label class="cf-lbl">Type</label><select class="cf-sel" data-g="mode"><option value="rand" ${!say ? 'selected' : ''}>Aléatoire (le plus sûr)</option><option value="say" ${say ? 'selected' : ''}>Facile à taper (syllabes)</option></select>
-  <label class="cf-lbl">Longueur : <b id="cfLen">${g.len}</b></label><input type="range" min="4" max="64" value="${g.len}" data-g="len" style="width:100%">
-  <label class="cf-chk"><input type="checkbox" data-g="upper" ${g.upper ? 'checked' : ''}> Majuscules (A-Z)</label>
-  ${say ? '' : `<label class="cf-chk"><input type="checkbox" data-g="lower" ${g.lower ? 'checked' : ''}> Minuscules (a-z)</label>`}
-  <label class="cf-chk"><input type="checkbox" data-g="digits" ${g.digits ? 'checked' : ''}> Chiffres (0-9)</label>
-  <label class="cf-chk"><input type="checkbox" data-g="sym" ${g.sym ? 'checked' : ''}> Symboles (!@#$…)</label>
-  ${say ? '' : `<label class="cf-chk"><input type="checkbox" data-g="amb" ${g.amb ? 'checked' : ''}> Éviter les caractères ambigus (I l 1 O 0 o)</label>
-  <div class="cf-grid2"><div><label class="cf-lbl">Chiffres minimum</label><input class="cf-inp" type="number" min="1" max="20" value="${g.minD}" data-g="minD"></div><div><label class="cf-lbl">Symboles minimum</label><input class="cf-inp" type="number" min="1" max="20" value="${g.minS}" data-g="minS"></div></div>`}
-  <div class="cf-row"><button class="cf-btn pri" data-a="gen">Générer</button><button class="cf-btn" data-a="savePreset">Enregistrer ces critères</button></div></div>
-  <div id="cfGenOut">${genOutHtml()}</div>`;
+  b.innerHTML = `<div class="cf-card"><div class="cf-card-h"><h3>Ton mot de passe</h3>${info('strength')}</div><div id="cfGenOut">${genOutHtml()}</div></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Modèles</h3>${info('presets')}</div>
+    <div class="cf-chips" style="flex-wrap:wrap;overflow:visible;padding-bottom:0">${PRESETS.map((p, n) => `<button class="cf-chip" data-a="preset:${n}">${esc(p.n)}</button>`).join('')}${custom.map((p, n) => `<button class="cf-chip" data-a="cpreset:${n}">${ic('star', 13, 'fill')} ${esc(p.n)}</button>`).join('')}</div>
+    <p class="cf-help">Touche un modèle pour régler les critères d'un coup, par exemple pour une banque ou un code Wi-Fi.</p></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Critères</h3></div>
+    <div class="cf-fg"><label>Type de mot de passe ${info('genmode')}</label><div class="cf-seg"><button type="button" class="${!say ? 'on' : ''}" data-a="gmode:rand">Aléatoire</button><button type="button" class="${say ? 'on' : ''}" data-a="gmode:say">Facile à taper</button></div></div>
+    <div class="cf-fg"><div class="cf-len"><label style="margin:0">Longueur ${info('genlen')}</label><b id="cfLen">${g.len}</b></div><input class="cf-range" type="range" min="4" max="64" value="${g.len}" data-g="len" aria-label="Longueur"></div>
+    ${sw('Majuscules', 'A B C…', 'data-g="upper"', g.upper)}
+    ${say ? '' : sw('Minuscules', 'a b c…', 'data-g="lower"', g.lower)}
+    ${sw('Chiffres', '1 2 3…', 'data-g="digits"', g.digits)}
+    ${sw('Symboles', '! @ # $…  (certains sites les refusent)', 'data-g="sym"', g.sym)}
+    ${say ? '' : sw('Éviter les caractères ambigus ' + info('genamb'), 'I l 1 O 0 o se ressemblent : on les évite pour pouvoir recopier sans erreur', 'data-g="amb"', g.amb)}
+    ${say ? '' : `<div class="cf-opt"><span>Chiffres au minimum ${info('genmin')}</span><div class="cf-step"><button type="button" data-a="gstep:minD:-1" aria-label="Moins">−</button><b>${g.minD}</b><button type="button" data-a="gstep:minD:1" aria-label="Plus">+</button></div></div>
+    <div class="cf-opt"><span>Symboles au minimum</span><div class="cf-step"><button type="button" data-a="gstep:minS:-1" aria-label="Moins">−</button><b>${g.minS}</b><button type="button" data-a="gstep:minS:1" aria-label="Plus">+</button></div></div>`}
+    <div class="cf-row"><button class="cf-btn" data-a="savePreset">${ic('star', 17)} Enregistrer ces critères comme modèle</button></div></div>`;
   if(!S.genOut) doGen(true);
 }
 function genOutHtml(){
   if(!S.genOut) return '';
   const o = S.genOut;
-  return `<div class="cf-card"><div class="cf-pw" id="cfPwTxt">${esc(o.pw)}</div>${meter(o.bits)}
-  <div class="cf-row"><button class="cf-btn" data-a="genCopy">Copier</button><button class="cf-btn" data-a="gen">Régénérer</button><button class="cf-btn pri" data-a="genSave">Enregistrer pour un site / usage</button></div></div>`;
+  return `<div class="cf-pw" id="cfPwTxt">${colorPw(o.pw)}</div>${meter(o.bits)}
+  <div class="cf-row"><button class="cf-btn" data-a="genCopy">${ic('copy', 17)} Copier</button><button class="cf-btn" data-a="gen">${ic('refresh', 17)} Un autre</button><button class="cf-btn pri" data-a="genSave">${ic('plus', 17)} Enregistrer</button></div>
+  <p class="cf-help">« Enregistrer » te demande à quel site ou usage il sert, puis le garde chiffré dans ton coffre avec le nom que tu choisis.</p>`;
 }
 function doGen(silent){
   try { S.genOut = genPass(S.gen); V.data.settings.gen = Object.assign({}, S.gen); }
@@ -704,31 +992,46 @@ function doGen(silent){
 // ---- Audit ----
 function viewAudit(b){
   const a = audit(), n = a.L.length;
-  const grp = (title, arr, tag) => arr.length ? `<div class="cf-card"><h3>${title} (${arr.length})</h3>${arr.map(i => `<div class="cf-it" data-a="open:${esc(i.id)}">${av(i)}<div class="t"><b>${esc(i.name)}</b><small>${esc(i.user || i.url || '')}</small></div>${tag ? `<span class="cf-tag">${tag(i)}</span>` : ''}</div>`).join('')}</div>` : '';
   const col = a.score >= 80 ? 'var(--green)' : a.score >= 50 ? '#e0a43a' : 'var(--red)';
-  b.innerHTML = `<div class="cf-card" style="text-align:center"><div class="cf-score" style="color:${col}">${a.score}<small style="font-size:16px;color:var(--muted)">/100</small></div>
-  <div style="color:var(--muted);font-size:13px">Santé de tes ${n} mot(s) de passe</div>
-  <div class="cf-row" style="justify-content:center"><button class="cf-btn pri" data-a="pwned">Vérifier les fuites de données</button></div>
-  <div id="cfPwnProg" style="font-size:12px;color:var(--muted);margin-top:8px">${V.pwnedDone ? 'Dernière vérification : ' + new Date(V.pwnedDone).toLocaleTimeString('fr-FR') : 'Seuls 5 caractères d\'une empreinte sont envoyés (Have I Been Pwned). Jamais tes mots de passe.'}</div></div>
-  ${grp('Piratés', a.pwned, i => V.pwned[i.id].toLocaleString('fr-FR') + ' fuites')}${grp('Faibles', a.weak, i => estimate(i.pass).label)}${grp('Réutilisés', a.reused, () => 'réutilisé')}${grp('Anciens (plus d\'un an)', a.old, i => Math.floor((now() - (i.pt || i.cr || i.up)) / DAY / 30) + ' mois')}
-  ${n && !a.pwned.length && !a.weak.length && !a.reused.length && !a.old.length ? '<div class="cf-card cf-ok">Tout est en ordre. Bravo !</div>' : ''}`;
+  const word = !n ? 'Rien à analyser' : a.score >= 90 ? 'Excellent' : a.score >= 80 ? 'Très bien' : a.score >= 50 ? 'À améliorer' : 'Fragile';
+  const C = 2 * Math.PI * 62, off = C * (1 - a.score / 100);
+  const grp = (title, arr, tag, k) => arr.length ? `<div class="cf-card"><div class="cf-card-h"><h3>${title} (${arr.length})</h3>${info(k)}</div><div class="cf-list" style="padding:0">${arr.map(i => `<button class="cf-it" data-a="open:${esc(i.id)}">${av(i)}<div class="t"><b>${esc(i.name)}</b><small>${esc(i.user || i.url || '')}</small></div>${tag ? `<span class="cf-tag amb">${tag(i)}</span>` : ''}<span class="chev">${ic('chev', 18)}</span></button>`).join('')}</div></div>` : '';
+  const stat = (num, lab, k, c) => `<div class="cf-stat"><b style="color:${num ? c : 'var(--text)'}">${num}</b><span>${lab} ${info(k)}</span></div>`;
+  b.innerHTML = `<div class="cf-card" style="text-align:center"><div class="cf-card-h" style="justify-content:center"><h3>Santé de ton coffre</h3>${info('audit')}</div>
+    <div class="cf-ring"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="var(--border-2)" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg><div class="n"><b style="color:${col}">${a.score}</b><small>sur 100</small></div></div>
+    <p style="font-weight:700;margin-top:10px;color:${col}">${word}</p><p class="cf-help">${n ? `Analyse de tes ${n} mot${n > 1 ? 's' : ''} de passe.` : 'Ajoute des connexions pour obtenir une note.'}</p>
+    <div class="cf-stats">${stat(a.weak.length, 'faibles', 'weak', 'var(--red)')}${stat(a.reused.length, 'réutilisés', 'reused', '#e0a43a')}${stat(a.old.length, 'anciens', 'old', '#e0a43a')}${stat(a.pwned.length, 'piratés', 'pwned', 'var(--red)')}</div></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Vérifier les fuites de données</h3>${info('pwned')}</div>
+    <p class="cf-help" style="margin:0 0 12px">On compare tes mots de passe à une grande liste de mots de passe volés. <b>Aucun de tes mots de passe n'est envoyé.</b></p>
+    <button class="cf-btn pri wide" data-a="pwned" ${n ? '' : 'disabled'}>${ic('shield', 18)} Lancer la vérification</button>
+    <div id="cfPwnProg" class="cf-help">${V.pwnedDone ? 'Dernière vérification : ' + new Date(V.pwnedDone).toLocaleTimeString('fr-FR') : ''}</div></div>
+  ${grp('Piratés', a.pwned, i => V.pwned[i.id].toLocaleString('fr-FR') + ' fuites', 'pwned')}${grp('Faibles', a.weak, i => estimate(i.pass).label, 'weak')}${grp('Réutilisés', a.reused, () => 'réutilisé', 'reused')}${grp('Anciens (plus d\'un an)', a.old, i => Math.floor((now() - (i.pt || i.cr || i.up)) / DAY / 30) + ' mois', 'old')}
+  ${n && !a.pwned.length && !a.weak.length && !a.reused.length && !a.old.length ? `<div class="cf-note"><span class="cf-ok">${ic('check', 20)}</span><span>Tout est en ordre. Aucun mot de passe faible, réutilisé, ancien ou piraté repéré. Bravo !</span></div>` : ''}`;
 }
 
 // ---- Réglages ----
 function viewSettings(b){
   const s = st(), q = qGet();
-  b.innerHTML = `<div class="cf-card"><h3>Verrouillage</h3>
-  <label class="cf-lbl">Verrouiller après inactivité</label><select class="cf-sel" data-s="autolock">${[[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes']].map(o => `<option value="${o[0]}" ${s.autolock === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>
-  <label class="cf-lbl">Effacer le presse-papiers après</label><select class="cf-sel" data-s="clip">${[[15, '15 secondes'], [30, '30 secondes'], [60, '1 minute'], [0, 'jamais']].map(o => `<option value="${o[0]}" ${s.clip === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>
-  <div class="cf-row"><button class="cf-btn" data-a="${q.pin ? 'pinOff' : 'pinOn'}">${q.pin ? 'Désactiver' : 'Activer'} le code PIN</button>${bioOK() ? `<button class="cf-btn" data-a="${q.bio ? 'bioOff' : 'bioOn'}">${q.bio ? 'Désactiver' : 'Activer'} empreinte / Face ID</button>` : ''}<button class="cf-btn" data-a="chgMaster">Changer le mot de passe maître</button></div>
-  <p style="font-size:12px;color:var(--muted)">Le PIN et la biométrie ne servent que sur cet appareil. Le mot de passe maître reste indispensable en cas de problème.</p></div>
-  <div class="cf-card"><h3>Importer</h3><p style="font-size:13px;color:var(--muted);margin:0 0 8px">CSV exporté de Chrome, Edge, Bitwarden, 1Password, LastPass… ou une sauvegarde chiffrée Henzo.</p>
-  <div class="cf-row"><label class="cf-btn">Importer un CSV<input type="file" accept=".csv,text/csv" hidden data-imp="csv"></label><label class="cf-btn">Importer une sauvegarde<input type="file" accept=".json,.henzocoffre" hidden data-imp="bak"></label></div></div>
-  <div class="cf-card"><h3>Exporter</h3><div class="cf-row" style="margin-top:0"><button class="cf-btn pri" data-a="expBak">Sauvegarde chiffrée (recommandé)</button><button class="cf-btn dng" data-a="expCsv">CSV en clair</button></div></div>
-  <div class="cf-card"><h3>Synchronisation</h3><p style="font-size:13px;color:var(--muted);margin:0">Contenu chiffré sur ton appareil, synchronisé avec Supabase. ${lsGet('cf_dirty_' + V.uid) ? '<b style="color:#e0a43a">Des modifications attendent d\'être envoyées.</b>' : 'Tout est à jour.'}</p><div class="cf-row"><button class="cf-btn" data-a="syncNow">Synchroniser maintenant</button></div></div>
-  <div class="cf-card"><h3>Zone sensible</h3><div class="cf-row" style="margin-top:0"><button class="cf-btn dng" data-a="wipe">Supprimer tout le coffre</button></div></div>`;
+  const sel = (key, opts) => `<select class="cf-sel" data-s="${key}">${opts.map(o => `<option value="${o[0]}" ${s[key] === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+  b.innerHTML = `<div class="cf-card"><div class="cf-card-h"><h3>Verrouillage</h3></div>
+    <div class="cf-set"><div class="k"><b>Verrouillage automatique ${info('autolock')}</b><small>Le coffre se referme tout seul après ce délai sans activité.</small></div>${sel('autolock', [[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes']])}</div>
+    <div class="cf-set"><div class="k"><b>Effacer le presse-papiers ${info('clip')}</b><small>Un mot de passe copié est effacé de la mémoire après ce délai.</small></div>${sel('clip', [[15, '15 secondes'], [30, '30 secondes'], [60, '1 minute'], [0, 'Jamais']])}</div>
+    <div class="cf-set"><div class="k"><b>Code PIN ${info('quick')}</b><small>${q.pin ? 'Activé sur cet appareil. Effacé après 5 erreurs.' : 'Ouvre le coffre avec 6 chiffres au lieu du mot de passe maître.'}</small></div><button class="cf-btn sm" data-a="${q.pin ? 'pinOff' : 'pinOn'}">${q.pin ? 'Désactiver' : 'Activer'}</button></div>
+    ${bioOK() ? `<div class="cf-set"><div class="k"><b>Empreinte / Face ID ${info('quick')}</b><small>${q.bio ? 'Activé sur cet appareil.' : 'Ouvre le coffre avec ton empreinte ou ton visage.'}</small></div><button class="cf-btn sm" data-a="${q.bio ? 'bioOff' : 'bioOn'}">${q.bio ? 'Désactiver' : 'Activer'}</button></div>` : ''}
+    <div class="cf-set"><div class="k"><b>Mot de passe maître ${info('master')}</b><small>Change la clé de ton coffre. Tes données restent intactes.</small></div><button class="cf-btn sm" data-a="chgMaster">Changer</button></div></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Importer</h3>${info('import')}</div>
+    <p class="cf-help" style="margin:0 0 4px">Récupère tes mots de passe depuis Chrome, Bitwarden, 1Password… ou une sauvegarde Henzo.</p>
+    <div class="cf-row"><label class="cf-btn">${ic('upload', 17)} Fichier CSV<input type="file" accept=".csv,text/csv" hidden data-imp="csv"></label><label class="cf-btn">${ic('upload', 17)} Sauvegarde chiffrée<input type="file" accept=".json,.henzocoffre" hidden data-imp="bak"></label></div></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Exporter</h3>${info('backup')}</div>
+    <p class="cf-help" style="margin:0 0 4px">Garde une copie de ton coffre. La sauvegarde chiffrée est protégée par un mot de passe de ton choix.</p>
+    <div class="cf-row"><button class="cf-btn pri" data-a="expBak">${ic('download', 17)} Sauvegarde chiffrée</button><button class="cf-btn dng" data-a="expCsv">${ic('download', 17)} CSV en clair</button></div></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Synchronisation</h3>${info('sync')}</div>
+    <p class="cf-help" style="margin:0">Chiffré sur ton appareil, copié sur Supabase pour tes autres appareils. ${lsGet('cf_dirty_' + V.uid) ? '<b style="color:#e0a43a">Des modifications attendent d\'être envoyées.</b>' : '<span class="cf-ok">Tout est à jour.</span>'}</p>
+    <div class="cf-row"><button class="cf-btn" data-a="syncNow">${ic('refresh', 17)} Synchroniser maintenant</button></div></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Zone sensible</h3></div>
+    <p class="cf-help" style="margin:0">Supprime tout le coffre, ici et sur Supabase. Impossible à annuler.</p>
+    <div class="cf-row"><button class="cf-btn dng" data-a="wipe">${ic('trash', 17)} Supprimer tout le coffre</button></div></div>`;
 }
-
 
 // ============================================================
 // PARTAGE : lien à usage unique + envoi à un autre compte Henzo
@@ -832,36 +1135,36 @@ async function loadShares(){
   if(V) V.sh = sh;
 }
 async function viewShares(b){
-  if(!V.sh){ b.innerHTML = '<div class="cf-center"><p>Chargement…</p></div>'; const v = V; await loadShares(); if(V === v && S.view === 'shares') renderBody(); return; }
+  if(!V.sh){ b.innerHTML = '<div class="cf-card cf-empty"><p>Chargement…</p></div>'; const v = V; await loadShares(); if(V === v && S.view === 'shares') renderBody(); return; }
   const sh = V.sh;
-  if(sh.err){ b.innerHTML = `<div class="cf-card"><div class="cf-err">${esc(sh.err)}</div><div class="cf-row"><button class="cf-btn" data-a="shReload">Réessayer</button></div></div>`; return; }
+  if(sh.err){ b.innerHTML = `<div class="cf-card"><div class="cf-err">${esc(sh.err)}</div><div class="cf-row"><button class="cf-btn" data-a="shReload">${ic('refresh', 17)} Réessayer</button></div></div>`; return; }
   const keys = V.data.keys;
-  const me = keys ? '<span id="cfMyFp">…</span>' : '';
-  const inbox = sh.inbox.length ? sh.inbox.map(x => `<div class="cf-fl"><div class="k"><b>${esc(x.p ? x.p.name : 'Partage reçu')}</b><small>de ${esc(x.r.from_email)} · ${fmtDate(Date.parse(x.r.created_at))}${x.p ? ' · ' + (x.p.fields || []).length + ' champ(s)' : ''}</small>${x.er ? `<small class="cf-err">${esc(x.er)}</small>` : ''}</div>${x.p ? `<button class="cf-btn sm pri" data-a="shAccept:${esc(x.r.id)}">Ajouter à mon coffre</button>` : ''}<button class="cf-btn sm" data-a="shReject:${esc(x.r.id)}">Refuser</button></div>`).join('') : '<p style="color:var(--muted);font-size:13px;margin:0">Aucun partage reçu.</p>';
-  const sent = sh.sent.length ? sh.sent.map(x => `<div class="cf-fl"><div class="k"><b>${esc(x.n)}</b><small>à ${esc(x.r.to_email)} · ${fmtDate(Date.parse(x.r.created_at))} · pas encore ajouté</small></div><button class="cf-btn sm" data-a="shRevoke:${esc(x.r.id)}">Retirer</button></div>`).join('') : '<p style="color:var(--muted);font-size:13px;margin:0">Rien en attente.</p>';
+  const none = t => `<p class="cf-help" style="margin:0">${t}</p>`;
+  const inbox = sh.inbox.length ? sh.inbox.map(x => `<div class="cf-fl"><div class="k"><b>${esc(x.p ? x.p.name : 'Partage reçu')}</b><small style="text-transform:none;letter-spacing:0;font-weight:500">de ${esc(x.r.from_email)} · ${fmtDate(Date.parse(x.r.created_at))}${x.p ? ' · ' + (x.p.fields || []).length + ' information(s)' : ''}</small>${x.er ? `<small class="cf-err" style="text-transform:none;letter-spacing:0">${esc(x.er)}</small>` : ''}</div>${x.p ? `<button class="cf-btn sm pri" data-a="shAccept:${esc(x.r.id)}">${ic('check', 15)} Ajouter</button>` : ''}<button class="cf-btn sm" data-a="shReject:${esc(x.r.id)}">Refuser</button></div>`).join('') : none('Aucun partage reçu pour l\'instant. Quand quelqu\'un t\'enverra un mot de passe, il apparaîtra ici.');
+  const sent = sh.sent.length ? sh.sent.map(x => `<div class="cf-fl"><div class="k"><b>${esc(x.n)}</b><small style="text-transform:none;letter-spacing:0;font-weight:500">à ${esc(x.r.to_email)} · ${fmtDate(Date.parse(x.r.created_at))} · pas encore ajouté</small></div><button class="cf-btn sm" data-a="shRevoke:${esc(x.r.id)}">Retirer</button></div>`).join('') : none('Rien en attente. Un envoi disparaît de cette liste quand la personne l\'ajoute à son coffre.');
   const links = sh.links.length ? sh.links.map(x => {
     const exp = Date.parse(x.r.expires_at), st = x.r.viewed_at ? `ouvert le ${new Date(x.r.viewed_at).toLocaleString('fr-FR')}` : exp < now() ? 'expiré, jamais ouvert' : `actif jusqu'au ${new Date(exp).toLocaleString('fr-FR')}`;
-    return `<div class="cf-fl"><div class="k"><b>${esc(x.n)}</b><small>${esc(st)}</small></div><button class="cf-btn sm" data-a="lnDel:${esc(x.r.id)}">${x.r.viewed_at || exp < now() ? 'Effacer' : 'Révoquer'}</button></div>`;
-  }).join('') : '<p style="color:var(--muted);font-size:13px;margin:0">Aucun lien créé.</p>';
-  b.innerHTML = `<div class="cf-card"><h3>Partage entre comptes Henzo</h3>${keys ? `<p style="font-size:13px;margin:0 0 6px">Activé. Une personne peut t'envoyer un mot de passe en tapant ton e-mail. Code de vérification de ta clé : <b>${me}</b></p><p style="font-size:12px;color:var(--muted);margin:0">Compare ce code avec l'expéditeur (appel, message) pour être sûr que c'est bien toi.</p>` : `<p style="font-size:13px;margin:0 0 8px;color:var(--muted)">Pas encore activé. Ça crée une paire de clés : la clé publique est enregistrée avec ton e-mail pour que d'autres puissent t'envoyer des secrets ; la clé privée reste dans ton coffre chiffré.</p><button class="cf-btn pri" data-a="shActivate">Activer le partage entre comptes</button>`}</div>
-  <div class="cf-card"><h3>Reçus (${sh.inbox.length})</h3>${inbox}</div>
-  <div class="cf-card"><h3>Envoyés à un compte, en attente</h3>${sent}</div>
-  <div class="cf-card"><h3>Liens à usage unique</h3>${links}</div>`;
+    return `<div class="cf-fl"><div class="k"><b>${esc(x.n)}</b><small style="text-transform:none;letter-spacing:0;font-weight:500">${esc(st)}</small></div><button class="cf-btn sm" data-a="lnDel:${esc(x.r.id)}">${x.r.viewed_at || exp < now() ? 'Effacer' : 'Révoquer'}</button></div>`;
+  }).join('') : none('Aucun lien créé. Ouvre un élément puis touche « Partager » pour en créer un.');
+  b.innerHTML = `<div class="cf-note">${ic('share', 20)}<span>Deux façons de partager sans écrire le mot de passe dans un message : un <b>lien qui ne marche qu'une fois</b>, ou un <b>envoi direct</b> dans le coffre d'une autre personne. Pour partager, ouvre un élément puis touche <b>Partager</b>.</span></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Partage entre comptes Henzo</h3>${info('shareacc')}</div>${keys ? `<p style="font-size:.92rem">${ic('check', 16)} <b class="cf-ok">Activé.</b> On peut t'envoyer un mot de passe en tapant ton e-mail.</p><p class="cf-help">Code de vérification de ta clé ${info('fp')} : <b id="cfMyFp">…</b><br>Compare-le avec l'expéditeur (appel, message) pour être sûr que c'est bien toi.</p>` : `<p class="cf-help" style="margin:0 0 12px">Pas encore activé. Ça crée une paire de clés : la clé <b>publique</b> est enregistrée avec ton e-mail pour que d'autres puissent t'envoyer des secrets ; la clé <b>privée</b> reste dans ton coffre chiffré et ne sort jamais.</p><button class="cf-btn pri" data-a="shActivate">${ic('users', 17)} Activer le partage entre comptes</button>`}</div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Reçus (${sh.inbox.length})</h3></div>${inbox}</div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Envoyés à un compte, en attente</h3></div>${sent}</div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Liens à usage unique</h3>${info('sharelink')}</div>${links}</div>`;
   if(keys) fingerprint(keys.pub).then(f => { const e = $('#cfMyFp'); if(e) e.textContent = f; });
 }
 async function shareOpen(it){
   const fields = sharable(it);
   if(!fields.length){ toast('Rien à partager dans cet élément.', 'error'); return; }
   let target = null;
-  const body = `<label class="cf-lbl">Comment partager ?</label>
-  <label class="cf-chk"><input type="radio" name="mode" value="link" checked data-a-change="shmode"> Lien à usage unique (pour n'importe qui, sans compte)</label>
-  <label class="cf-chk"><input type="radio" name="mode" value="account" data-a-change="shmode"> Envoyer à un compte Henzo</label>
-  <label class="cf-lbl">Informations à partager</label>
-  ${fields.map(f => `<label class="cf-chk"><input type="checkbox" name="f_${f.k}" ${f.k === 'totp' ? '' : 'checked'}> ${esc(f.l)}</label>`).join('')}
-  <div data-sh="link"><label class="cf-lbl">Le lien expire après</label><select class="cf-sel" name="ttl">${SHARE_TTL.map((t, i) => `<option value="${t[1]}" ${i === 1 ? 'selected' : ''}>${t[0]}</option>`).join('')}</select>
-  <p style="font-size:12px;color:var(--muted)">Il ne marche qu'une fois : dès qu'il est ouvert, le contenu est effacé du serveur. La clé de déchiffrement est dans le lien lui-même, le serveur ne la voit jamais.</p></div>
-  <div data-sh="account" hidden><label class="cf-lbl">E-mail du compte Henzo</label><input class="cf-inp" name="email" type="email" autocomplete="off" placeholder="nom@exemple.com">
-  <p style="font-size:12px;color:var(--muted)">La personne doit avoir activé le partage dans son coffre. Le contenu est chiffré pour elle seule.</p></div>`;
+  const body = `<div class="cf-fg"><label>Comment partager ?</label>
+  <label class="cf-sw"><input type="radio" name="mode" value="link" checked data-a-change="shmode"><span class="sw rad"></span><span class="pt"><b>Lien à usage unique ${info('sharelink')}</b><small>Pour n'importe qui, sans compte. Le lien meurt dès qu'il est ouvert.</small></span></label>
+  <label class="cf-sw"><input type="radio" name="mode" value="account" data-a-change="shmode"><span class="sw rad"></span><span class="pt"><b>Envoyer à un compte Henzo ${info('shareacc')}</b><small>Arrive directement dans le coffre de la personne.</small></span></label></div>
+  <div class="cf-fg"><label>Informations à partager</label>${fields.map(f => `<label class="cf-chk"><input type="checkbox" name="f_${f.k}" ${f.k === 'totp' ? '' : 'checked'}> ${esc(f.l)}</label>`).join('')}</div>
+  <div data-sh="link" class="cf-fg"><label>Le lien expire après</label><select class="cf-sel" name="ttl">${SHARE_TTL.map((t, i) => `<option value="${t[1]}" ${i === 1 ? 'selected' : ''}>${t[0]}</option>`).join('')}</select>
+  <p class="cf-help">Il ne marche qu'une fois : dès qu'il est ouvert, le contenu est effacé du serveur. La clé de déchiffrement est dans le lien lui-même, le serveur ne la voit jamais.</p></div>
+  <div data-sh="account" class="cf-fg" hidden><label>E-mail du compte Henzo</label><input class="cf-inp" name="email" type="email" autocomplete="off" placeholder="nom@exemple.com">
+  <p class="cf-help">La personne doit avoir activé le partage dans son coffre. Le contenu est chiffré pour elle seule.</p></div>`;
   const r = await modal('Partager « ' + (it.name || '') + ' »', body, 'Partager', async f => {
     const keys = fields.filter(x => f['f_' + x.k] === 'on').map(x => x.k);
     if(!keys.length) return 'Choisis au moins une information.';
@@ -880,19 +1183,20 @@ async function shareOpen(it){
     await sendAccount(it, keys, target);
     V.sh = null;
     const fp = await fingerprint(target.pub);
-    await modal('Envoyé', `<p style="font-size:13px">« ${esc(it.name)} » a été envoyé à <b>${esc(target.email)}</b>. Il apparaîtra dans l'onglet Partages de cette personne.</p><p style="font-size:12px;color:var(--muted)">Pour être sûr que c'est la bonne personne, vérifie avec elle que le code de sa clé est : <b>${esc(fp)}</b></p>`, 'Terminé');
+    await modal('Envoyé', `<p>« ${esc(it.name)} » a été envoyé à <b>${esc(target.email)}</b>. Il apparaîtra dans l'onglet Partages de cette personne.</p><p class="cf-help">Pour être sûr que c'est la bonne personne, vérifie avec elle que le code de sa clé est : <b>${esc(fp)}</b></p>`, 'Terminé', null, { single: true });
     return;
   }
   const link = await createLink(it, keys, +r.ttl);
   V.sh = null;
-  await modal('Lien prêt', `<p style="font-size:13px">Envoie ce lien à la personne (message privé). Il ne marche qu'<b>une seule fois</b> et expire. Dans l'onglet Partages, tu verras s'il a été ouvert.</p>
+  await modal('Lien prêt', `<p>Envoie ce lien à la personne (message privé). Il ne marche qu'<b>une seule fois</b> et expire. Dans l'onglet Partages, tu verras s'il a été ouvert.</p>
     <input class="cf-inp" readonly value="${esc(link)}" onfocus="this.select()">
-    <div class="cf-row"><button type="button" class="cf-btn pri" data-a="copyText" data-t="${esc(link)}">Copier le lien</button>${navigator.share ? `<button type="button" class="cf-btn" data-a="nativeShare" data-t="${esc(link)}">Envoyer…</button>` : ''}</div>`, 'Terminé');
+    <div class="cf-row"><button type="button" class="cf-btn pri" data-a="copyText" data-t="${esc(link)}">${ic('copy', 17)} Copier le lien</button>${navigator.share ? `<button type="button" class="cf-btn" data-a="nativeShare" data-t="${esc(link)}">${ic('share', 17)} Envoyer…</button>` : ''}</div>`, 'Terminé', null, { single: true });
 }
 
 // ---------- Événements ----------
+const scrollTop0 = () => { const w = $('#cfWrap'); if(w) w.scrollTop = 0; };
 function actionNew(type, pass){
-  S.edit = { id: newId(), type: type || 'login', name: '', pass: pass || '', cr: now(), up: now(), pt: now(), hist: [] }; S.view = 'edit'; renderBody();
+  S.edit = { id: newId(), type: type || 'login', name: '', pass: pass || '', cr: now(), up: now(), pt: now(), hist: [] }; S.view = 'edit'; renderBody(); scrollTop0();
 }
 async function onClick(e){
   const el = e.target.closest('[data-a]'); if(!el) return;
@@ -902,17 +1206,21 @@ async function onClick(e){
 async function actions(a, arg, el){
   if(a === 'close') return closePanel();
   if(a === 'lock') return lock();
-  if(!V && !['bioUnlock', 'pinUnlock'].includes(a)) return;
+  if(!V && !['bioUnlock', 'pinUnlock', 'info', 'eyeIn'].includes(a)) return;
   const cur = V && S.id ? getItem(S.id) : null;
   switch(a){
-    case 'v': S.view = arg; S.show = {}; if(arg === 'list'){ S.id = null; } if(arg === 'shares') V.sh = null; renderBody(); break;
+    case 'info': infoBox(arg); break;
+    case 'setType': { const f = el.closest('form'); S.edit = readForm(f, S.edit); S.edit.type = arg; renderBody(); break; }
+    case 'gmode': S.gen.mode = arg; S.genOut = null; renderBody(); break;
+    case 'gstep': { const [k, d] = arg.split(':'); S.gen[k] = Math.max(1, Math.min(20, (S.gen[k] | 0) + (+d))); S.genOut = null; renderBody(); break; }
+    case 'v': S.view = arg; S.show = {}; if(arg === 'list'){ S.id = null; } if(arg === 'shares') V.sh = null; renderBody(); scrollTop0(); break;
     case 'f': S.filter = arg; renderBody(); break;
-    case 'open': S.id = arg; S.view = 'detail'; S.show = {}; renderBody(); break;
+    case 'open': S.id = arg; S.view = 'detail'; S.show = {}; renderBody(); scrollTop0(); break;
     case 'new': actionNew(); break;
-    case 'edit': S.edit = JSON.parse(JSON.stringify(cur)); S.view = 'edit'; renderBody(); break;
+    case 'edit': S.edit = JSON.parse(JSON.stringify(cur)); S.view = 'edit'; renderBody(); scrollTop0(); break;
     case 'cancelEdit': S.view = getItem(S.edit.id) ? 'detail' : 'list'; S.edit = null; renderBody(); break;
     case 'eye': S.show[arg] = !S.show[arg]; renderBody(); break;
-    case 'eyeIn': { const i = el.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? 'Voir' : 'Masquer'; break; }
+    case 'eyeIn': { const i = el.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; el.innerHTML = ic(i.type === 'password' ? 'eye' : 'eyeoff', 18); break; }
     case 'copy': copy(cur[arg], 'Copié'); break;
     case 'copyH': copy(cur.hist[+arg].p, 'Copié'); break;
     case 'copyTotp': { const c = $('[data-totp]'); if(c && c.dataset.code) copy(c.dataset.code, 'Code copié'); break; }
@@ -938,14 +1246,14 @@ async function actions(a, arg, el){
       V.data.items = V.data.items.map(i => i.id === cur.id ? { id: i.id, gone: true, up: now() } : i); await persist(); S.view = 'list'; S.id = null; renderBody(); break;
     case 'genIn': {
       const f = el.closest('form'), r = genPass(S.gen), i = f.querySelector('[name=pass]');
-      i.value = r.pw; i.type = 'text'; $('[data-a=eyeIn]', f).textContent = 'Masquer'; $('#cfEdM').innerHTML = meter(r.bits); break; }
+      i.value = r.pw; i.type = 'text'; el.parentElement.querySelector('[data-a=eyeIn]').innerHTML = ic('eyeoff', 18); $('#cfEdM').innerHTML = meter(r.bits); break; }
     case 'gen': doGen(); break;
     case 'genCopy': copy(S.genOut.pw, 'Mot de passe copié'); break;
     case 'genSave': actionNew('login', S.genOut.pw); toast('Donne un nom au site ou à l\'usage, puis enregistre.'); break;
     case 'preset': S.gen = Object.assign({}, GEN_DEF, PRESETS[+arg].o); S.genOut = null; renderBody(); break;
     case 'cpreset': S.gen = Object.assign({}, GEN_DEF, st().presets[+arg].o); S.genOut = null; renderBody(); break;
     case 'savePreset': {
-      const r = await modal('Enregistrer ces critères', '<label class="cf-lbl">Nom de l\'usage (ex. Banque, Wi-Fi, Réseaux)</label><input class="cf-inp" name="n" required maxlength="30">', 'Enregistrer');
+      const r = await modal('Enregistrer ces critères', '<div class="cf-fg"><label>Nom de l\'usage</label><input class="cf-inp" name="n" required maxlength="30" placeholder="Ex. Banque, Wi-Fi, Réseaux sociaux"><p class="cf-help">Ces critères apparaîtront ensuite dans « Modèles », avec une étoile.</p></div>', 'Enregistrer');
       if(!r) break; st().presets = (st().presets || []).concat([{ n: r.n.trim() || 'Mon usage', o: Object.assign({}, S.gen) }]); await persist(); renderBody(); break; }
     case 'pwned': {
       const p = $('#cfPwnProg'); if(p) p.textContent = 'Vérification…';
@@ -980,7 +1288,7 @@ async function actions(a, arg, el){
       download('henzo-coffre-' + stamp() + '.csv', csv, 'text/csv'); break; }
     case 'syncNow': try { await persist(); toast(S.sync === 'ok' ? 'Synchronisé' : 'Hors ligne'); } catch(err){ toast(err.message, 'error'); } renderBody(); break;
     case 'wipe': {
-      const r = await modal('Supprimer tout le coffre', '<div class="cf-warn">Efface tous tes éléments, ici et sur Supabase. Impossible à annuler.</div><label class="cf-lbl">Tape SUPPRIMER pour confirmer</label><input class="cf-inp" name="c">' + pwdIn('m', 'Mot de passe maître'), 'Tout supprimer',
+      const r = await modal('Supprimer tout le coffre', '<div class="cf-warn">Efface tous tes éléments, ici et sur Supabase. Impossible à annuler.</div><div class="cf-fg"><label>Tape SUPPRIMER pour confirmer</label><input class="cf-inp" name="c"></div>' + pwdIn('m', 'Mot de passe maître'), 'Tout supprimer',
         async f => f.c !== 'SUPPRIMER' ? 'Tape exactement SUPPRIMER.' : !(await verifyMaster(f.m)) ? 'Mot de passe incorrect.' : '');
       if(!r) break;
       const { error } = await sb.from('coffre').delete().eq('user_id', V.uid); if(error) throw error;
