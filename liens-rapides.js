@@ -1,0 +1,302 @@
+// ============================================================
+// LIENS-RAPIDES.JS - « Mes liens » : tous tes liens importants au même endroit
+//
+// - Quand tu copies un lien (sur le téléphone ou le PC), la Super App te propose
+//   de l'enregistrer dès que tu reviens dessus (si ton navigateur l'autorise).
+// - Sur Android (app installée) : « Partager » un lien depuis n'importe quelle
+//   appli > « Henzo Studio » l'enregistre aussi, sans rien copier.
+// - Chaque lien peut être caché / réaffiché, modifié, copié, supprimé, ouvert.
+// - Les liens sont gardés dans user_settings.user_preferences.mes_liens (Supabase),
+//   donc les mêmes sur tous tes appareils. Aucune nouvelle table.
+// ============================================================
+(function(){
+if(typeof sb === 'undefined' || typeof agSheet !== 'function') return;
+
+const KEY = 'mes_liens';
+const LS_LIST = 'lk_cache', LS_LAST = 'lk_last_clip', LS_OFF = 'lk_detect_off';
+const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = m => { try { if(typeof agToast === 'function') agToast(m); } catch(e){} };
+const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} };
+const newId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+
+const LK = { list: [], q: '', showHidden: false, loaded: false };
+
+// ---------- URL ----------
+function extractUrl(text){
+  const t = String(text || '').trim();
+  if(!t || t.length > 2000) return '';
+  const m = t.match(/https?:\/\/[^\s<>"']+/i);
+  if(!m) return '';
+  // Un texte long avec un lien au milieu n'est pas « un lien copié » : on garde les textes courts.
+  if(t.length > 400 && m[0].length < t.length * 0.5) return '';
+  try { return new URL(m[0].replace(/[).,;]+$/, '')).href; } catch(e){ return ''; }
+}
+const norm = u => { try { const x = new URL(u); return (x.host.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '') + x.search).toLowerCase(); } catch(e){ return String(u).toLowerCase(); } };
+const host = u => { try { return new URL(u).host.replace(/^www\./, ''); } catch(e){ return u; } };
+function autoTitle(u){
+  try {
+    const x = new URL(u), seg = decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || '').replace(/[-_]+/g, ' ').replace(/\.\w{2,5}$/, '').trim();
+    return host(u) + (seg && seg.length < 60 ? ' · ' + seg : '');
+  } catch(e){ return u; }
+}
+
+// ---------- Données (Supabase + copie locale) ----------
+async function userId(){
+  try { const { data } = await sb.auth.getSession(); return data && data.session && data.session.user ? data.session.user.id : null; } catch(e){ return null; }
+}
+async function loadCloud(){
+  const id = await userId(); if(!id) return null;
+  const { data, error } = await sb.from('user_settings').select('user_preferences').eq('user_id', id).maybeSingle();
+  if(error) throw error;
+  const v = data && data.user_preferences && data.user_preferences[KEY];
+  return Array.isArray(v) ? v : [];
+}
+async function saveCloud(list){
+  const id = await userId(); if(!id) return false;
+  const { data, error: e1 } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', id).maybeSingle();
+  if(e1) throw e1;
+  const prefs = Object.assign({}, (data && data.user_preferences) || {}, { [KEY]: list });
+  const { error } = data
+    ? await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id)
+    : await sb.from('user_settings').upsert({ user_id: id, user_preferences: prefs }, { onConflict: 'user_id' });
+  if(error) throw error;
+  return true;
+}
+async function refresh(){
+  try { const c = await loadCloud(); if(c){ LK.list = c; lsSet(LS_LIST, JSON.stringify(c)); } }
+  catch(e){ try { LK.list = JSON.parse(lsGet(LS_LIST) || '[]'); } catch(_){ LK.list = []; } }
+  LK.loaded = true;
+  return LK.list;
+}
+// Toujours repartir de la version en ligne la plus récente avant de modifier (deux appareils ne s'écrasent pas).
+async function mutate(fn){
+  await refresh();
+  const list = LK.list.slice();
+  const out = fn(list);
+  LK.list = list;
+  lsSet(LS_LIST, JSON.stringify(list));
+  try { await saveCloud(list); } catch(e){ toast('Lien gardé sur cet appareil, mais pas encore envoyé en ligne (pas de connexion ?).'); }
+  return out;
+}
+async function addLink(url, extra){
+  return mutate(list => {
+    const n = norm(url), ex = list.find(l => norm(l.url) === n);
+    if(ex) return { dup: true, link: ex };
+    const now = Date.now();
+    const link = Object.assign({ id: newId(), url, title: autoTitle(url), note: '', hidden: false, createdAt: now, updatedAt: now }, extra || {});
+    list.unshift(link);
+    return { dup: false, link };
+  });
+}
+
+// ---------- Fenêtre « Mes liens » ----------
+let styled = false;
+function style(){
+  if(styled) return; styled = true;
+  const s = document.createElement('style');
+  s.textContent = `
+  .lk .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .lk .item{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border,#2a2d28);border-radius:14px;margin:8px 0}
+  .lk .item.off{opacity:.55}
+  .lk .ico{flex:0 0 38px;height:38px;border-radius:10px;background:color-mix(in srgb,var(--accent,#c5f82a) 18%,transparent);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase}
+  .lk .txt{flex:1;min-width:0}
+  .lk .txt a{color:inherit;font-weight:700;text-decoration:none;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lk .txt small{display:block;color:var(--muted,#8a8f86);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lk .acts{display:flex;gap:6px;flex:0 0 auto}
+  .lk .acts button{padding:6px 10px;font-size:12px;margin:0}
+  .lk input[type=text],.lk input[type=url],.lk textarea{width:100%;box-sizing:border-box}
+  #lkBanner{position:fixed;left:12px;right:12px;bottom:16px;z-index:100000;max-width:460px;margin:0 auto;background:var(--card,#161814);color:var(--text,#fff);border:1px solid var(--accent,#c5f82a);border-radius:16px;padding:14px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lkBanner b{display:block;margin-bottom:2px}
+  #lkBanner small{display:block;color:var(--muted,#8a8f86);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:10px}`;
+  document.head.appendChild(s);
+}
+function itemHtml(l){
+  return `<div class="item${l.hidden ? ' off' : ''}">
+    <div class="ico">${E(host(l.url).charAt(0))}</div>
+    <div class="txt"><a href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.title || host(l.url))}</a><small>${E(host(l.url))}${l.note ? ' · ' + E(l.note) : ''}</small></div>
+    <div class="acts">
+      <button class="btn-ghost" onclick="lkToggle('${l.id}')">${l.hidden ? 'Afficher' : 'Cacher'}</button>
+      <button class="btn-ghost" onclick="lkCopy('${l.id}')" title="Copier">📋</button>
+      <button class="btn-ghost" onclick="lkEdit('${l.id}')" title="Modifier">✏️</button>
+      <button class="btn-ghost" onclick="lkDel('${l.id}')" title="Supprimer" style="color:var(--red,#e5484d)">🗑</button>
+    </div></div>`;
+}
+function renderList(){
+  const box = document.getElementById('lkList'); if(!box) return;
+  const q = LK.q.trim().toLowerCase();
+  const hiddenCount = LK.list.filter(l => l.hidden).length;
+  const rows = LK.list.filter(l => (LK.showHidden || !l.hidden) && (!q || (l.title + ' ' + l.url + ' ' + l.note).toLowerCase().includes(q)));
+  box.innerHTML = rows.length ? rows.map(itemHtml).join('') : `<p class="ag-hint">${LK.list.length ? 'Aucun lien ne correspond.' : 'Aucun lien pour l\'instant. Copie un lien puis reviens ici, ou colle-le ci-dessus.'}</p>`;
+  const t = document.getElementById('lkHiddenBtn');
+  if(t){ t.style.display = hiddenCount ? '' : 'none'; t.textContent = LK.showHidden ? 'Masquer les liens cachés' : `Voir les liens cachés (${hiddenCount})`; }
+}
+async function detectState(){
+  if(!navigator.clipboard || !navigator.clipboard.readText) return 'unsupported';
+  if(!navigator.permissions) return 'manual';
+  try { const st = await navigator.permissions.query({ name: 'clipboard-read' }); return st.state; } catch(e){ return 'manual'; }
+}
+async function renderDetect(){
+  const box = document.getElementById('lkDetect'); if(!box) return;
+  const st = await detectState(), off = lsGet(LS_OFF) === '1';
+  let msg = '';
+  if(st === 'unsupported') msg = 'Ce navigateur ne permet pas de lire le presse-papiers : utilise « Coller un lien » ci-dessus.';
+  else if(st === 'manual') msg = 'Sur cet appareil (iPhone / Safari), le navigateur demande une confirmation à chaque fois : utilise « Coller un lien ».';
+  else if(st === 'denied') msg = 'La détection est bloquée par ton navigateur. Autorise « Presse-papiers » pour ce site dans ses réglages.';
+  else if(st === 'prompt') msg = `<button class="btn-ghost" onclick="lkEnableDetect()">Activer la détection des liens copiés</button> <span class="ag-hint">Ton navigateur va te demander l'autorisation une seule fois.</span>`;
+  else msg = `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${off ? '' : 'checked'} onchange="lkSetDetect(this.checked)"> Me proposer d'enregistrer les liens que je copie</label>`;
+  box.innerHTML = msg;
+}
+async function open(){
+  style();
+  agSheet('lkSheet', `<div class="lk"><h3>${ICON} Mes liens</h3>
+    <p class="ag-hint" style="margin:0 0 10px">Tous tes liens importants, les mêmes sur ton téléphone et ton PC.</p>
+    <div class="row"><input id="lkNew" type="url" placeholder="Colle un lien ici..." onkeydown="if(event.key==='Enter')lkAddFromInput()" style="flex:1;min-width:180px">
+      <button class="btn-ghost" onclick="lkPasteBtn()">📋 Coller un lien</button><button onclick="lkAddFromInput()">Enregistrer</button></div>
+    <div id="lkDetect" style="margin:10px 0"></div>
+    <input id="lkSearch" type="text" placeholder="Rechercher..." oninput="lkSearch(this.value)" style="margin:6px 0 4px">
+    <div id="lkList"><p class="ag-hint">Chargement...</p></div>
+    <p class="row" style="margin-top:8px"><button id="lkHiddenBtn" class="btn-ghost" style="display:none" onclick="lkToggleHidden()"></button></p></div>`);
+  renderDetect();
+  if(!LK.loaded) renderList(); else renderList();
+  await refresh(); renderList();
+}
+
+// ---------- Actions ----------
+window.lkSearch = v => { LK.q = v; renderList(); };
+window.lkToggleHidden = () => { LK.showHidden = !LK.showHidden; renderList(); };
+window.lkToggle = async id => { await mutate(list => { const l = list.find(x => x.id === id); if(l){ l.hidden = !l.hidden; l.updatedAt = Date.now(); } }); renderList(); };
+window.lkCopy = async id => {
+  const l = LK.list.find(x => x.id === id); if(!l) return;
+  try { await navigator.clipboard.writeText(l.url); lsSet(LS_LAST, l.url); toast('Lien copié'); } catch(e){ toast('Copie impossible : ouvre le lien et copie son adresse.'); }
+};
+window.lkDel = async id => {
+  const l = LK.list.find(x => x.id === id); if(!l) return;
+  const ok = typeof agConfirm === 'function' ? await agConfirm(`Supprimer « ${l.title || host(l.url)} » ?`) : window.confirm('Supprimer ce lien ?');
+  if(!ok) return;
+  await mutate(list => { const i = list.findIndex(x => x.id === id); if(i >= 0) list.splice(i, 1); });
+  renderList();
+};
+window.lkEdit = id => {
+  const l = LK.list.find(x => x.id === id); if(!l) return;
+  agSheet('lkEdit', `<div class="lk"><h3>Modifier le lien</h3>
+    <label>Titre</label><input id="lkEt" type="text" maxlength="120" value="${E(l.title)}">
+    <label>Adresse</label><input id="lkEu" type="url" value="${E(l.url)}">
+    <label>Note (facultatif)</label><textarea id="lkEn" rows="2" maxlength="300">${E(l.note)}</textarea>
+    <p class="row" style="margin-top:12px"><button onclick="lkEditSave('${l.id}')">Enregistrer</button><button class="btn-ghost" onclick="agCloseSheet('lkEdit')">Annuler</button></p></div>`);
+};
+window.lkEditSave = async id => {
+  const t = document.getElementById('lkEt').value.trim(), u = extractUrl(document.getElementById('lkEu').value), n = document.getElementById('lkEn').value.trim();
+  if(!u){ toast('Adresse invalide : elle doit commencer par http:// ou https://'); return; }
+  await mutate(list => { const l = list.find(x => x.id === id); if(l){ l.title = t || autoTitle(u); l.url = u; l.note = n; l.updatedAt = Date.now(); } });
+  agCloseSheet('lkEdit'); renderList();
+};
+async function saveUrl(url){
+  const r = await addLink(url);
+  toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓');
+  renderList();
+  return r;
+}
+window.lkAddFromInput = async () => {
+  const i = document.getElementById('lkNew'), u = extractUrl(i.value);
+  if(!u){ toast('Colle une adresse qui commence par http:// ou https://'); return; }
+  await saveUrl(u); i.value = '';
+};
+window.lkPasteBtn = async () => {
+  const i = document.getElementById('lkNew');
+  try {
+    const t = await navigator.clipboard.readText(), u = extractUrl(t);
+    if(!u){ toast("Aucun lien dans ce que tu as copié."); return; }
+    lsSet(LS_LAST, t); await saveUrl(u); if(i) i.value = '';
+  } catch(e){ if(i){ i.focus(); } toast('Ton navigateur refuse : colle le lien dans la zone (appui long ou Ctrl+V).'); }
+};
+window.lkSetDetect = on => { lsSet(LS_OFF, on ? null : '1'); };
+window.lkEnableDetect = async () => {
+  try { const t = await navigator.clipboard.readText(); lsSet(LS_OFF, null); if(t) lsSet(LS_LAST, t); toast('Détection activée'); }
+  catch(e){ toast("Autorisation refusée. Tu peux l'accorder dans les réglages du site."); }
+  renderDetect();
+};
+
+// ---------- Détection du lien copié ----------
+function banner(url){
+  style();
+  const old = document.getElementById('lkBanner'); if(old) old.remove();
+  const b = document.createElement('div'); b.id = 'lkBanner';
+  b.innerHTML = `<b>${ICON} Lien copié</b><small>${E(url)}</small>
+    <div class="row" style="display:flex;gap:8px"><button id="lkBy">Enregistrer dans Mes liens</button><button id="lkBn" class="btn-ghost">Ignorer</button></div>`;
+  document.body.appendChild(b);
+  const close = () => { clearTimeout(tm); b.remove(); };
+  const tm = setTimeout(close, 20000);
+  b.querySelector('#lkBy').onclick = async () => { close(); await saveUrl(url); };
+  b.querySelector('#lkBn').onclick = close;
+}
+let checking = false;
+async function checkClipboard(){
+  if(checking || document.hidden || lsGet(LS_OFF) === '1') return;
+  if(!navigator.clipboard || !navigator.clipboard.readText || !navigator.permissions) return;
+  checking = true;
+  try {
+    if(!await userId()) return;
+    if(await detectState() !== 'granted') return; // sans autorisation, jamais de demande surprise
+    const t = await navigator.clipboard.readText();
+    if(!t || t === lsGet(LS_LAST)) return;
+    lsSet(LS_LAST, t); // on ne repropose pas le même contenu
+    const u = extractUrl(t); if(!u) return;
+    if(!LK.loaded) await refresh();
+    if(LK.list.some(l => norm(l.url) === norm(u))) return;
+    banner(u);
+  } catch(e){ /* page pas au premier plan, etc. */ }
+  finally { checking = false; }
+}
+window.addEventListener('focus', () => setTimeout(checkClipboard, 300));
+document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(checkClipboard, 300); });
+setTimeout(checkClipboard, 4000);
+
+// ---------- « Partager » depuis une autre appli (Android, app installée) ----------
+(function share(){
+  const p = new URLSearchParams(location.search);
+  if(!p.has('lk')) return;
+  const u = extractUrl(p.get('url') || '') || extractUrl(p.get('text') || '') || extractUrl(p.get('title') || '');
+  history.replaceState(null, '', location.pathname);
+  if(!u) return;
+  const title = (p.get('title') || '').trim();
+  let tries = 0;
+  const t = setInterval(async () => {
+    if(await userId()){
+      clearInterval(t);
+      const r = await addLink(u, title && !/^https?:/i.test(title) ? { title: title.slice(0, 120) } : null);
+      toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓');
+    } else if(++tries > 40) clearInterval(t);
+  }, 1500);
+})();
+
+// ---------- Boutons dans les menus ----------
+function buttons(){
+  const th = document.querySelector('.drawer-nav.ag-theme-btn');
+  if(th && !document.querySelector('.drawer-nav.lk-drawer')){
+    const b = document.createElement('button'); b.className = 'drawer-nav lk-drawer';
+    b.innerHTML = `<span class="nav-icon">${ICON}</span><span>Mes liens</span>`;
+    b.onclick = () => { if(typeof closeDrawer === 'function') closeDrawer(); open(); };
+    th.parentElement.insertBefore(b, th);
+  }
+  const side = document.getElementById('agSide');
+  if(side && !side.querySelector('.lk-side')){
+    const b = document.createElement('button'); b.className = 'ag-side-it lk-side';
+    b.innerHTML = `<span class="si">${ICON.replace('width="16" height="16"', 'width="18" height="18"')}</span><span class="sl">Mes liens</span>`;
+    b.onclick = () => open();
+    const ref = side.querySelector('.hc-side') || side.querySelector('.ag-side-it[data-tab="dash"]');
+    if(ref) ref.insertAdjacentElement('afterend', b); else side.insertBefore(b, side.firstChild);
+  }
+  const um = document.querySelector('.user-menu-items');
+  if(um && !um.querySelector('.lk-um')){
+    const b = document.createElement('button'); b.className = 'lk-um';
+    b.innerHTML = `<span class="icon">${ICON}</span><span>Mes liens</span>`;
+    b.onclick = () => { if(typeof closeUserMenu === 'function') closeUserMenu(); open(); };
+    um.insertBefore(b, um.firstChild);
+  }
+}
+const timer = setInterval(() => { buttons(); if(document.querySelector('.lk-drawer') && document.querySelector('.lk-um') && (!document.getElementById('agSide') || document.querySelector('.lk-side'))) clearInterval(timer); }, 1000);
+
+window.MesLiens = { open, add: saveUrl };
+})();
