@@ -640,6 +640,23 @@ svg.fill{fill:currentColor}
   .cf-set{flex-wrap:wrap}
   .cf-set .cf-sel{width:100%}
 }
+.cf-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin:10px 0}
+.cf-pic{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--border-2);aspect-ratio:1;background:var(--card3)}
+.cf-pic img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.cf-pic .n{position:absolute;left:6px;bottom:6px;font-size:.65rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff}
+.cf-pic .cf-x,.cf-pic .cf-first{position:absolute;top:6px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:.8rem;line-height:1;cursor:pointer;padding:0}
+.cf-pic .cf-x{right:6px}.cf-pic .cf-first{left:6px}
+.cf-av.cf-avimg{background-size:cover;background-position:center;color:transparent;text-shadow:none}
+.cf-avbtn{border:0;background:none;padding:0;cursor:zoom-in;flex:none}
+.cf-lk{display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;align-items:center;margin:8px 0}
+.cf-lk .cf-chk{grid-column:1 / -1}
+.cf-chk{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--text-2);margin:6px 0 0;cursor:pointer}
+.cf-chk input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.cf-chk small{color:var(--muted)}
+.cf-file{position:relative;overflow:hidden}
+.cf-file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.cf-pub{display:inline-block;font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border-2);color:var(--accent-2);margin-left:6px}
+@media (max-width:560px){.cf-lk{grid-template-columns:1fr auto}.cf-lk input+input{grid-column:1 / -1;order:3}}
 `;
 function scopeCss(css, pre){
   let out = '', i = 0;
@@ -659,7 +676,17 @@ function scopeCss(css, pre){
   return out;
 }
 const CSS = scopeCss(CSS_RAW, '#cfWrap');
-function injectCss(){ let s = $('#cfCss'); if(!s){ s = document.createElement('style'); s.id = 'cfCss'; document.head.appendChild(s); } s.textContent = CSS; }
+const VIEW_CSS = `#cfViewer{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.93);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;font:14px Inter,sans-serif}
+#cfViewer img{max-width:96vw;max-height:84vh;object-fit:contain;border-radius:8px}
+#cfViewer .vb{position:absolute;top:10px;right:10px;display:flex;gap:8px}
+#cfViewer button{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:9px 16px;font:600 14px Inter,sans-serif;cursor:pointer}
+#cfViewer .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;padding:0;font-size:22px}
+#cfViewer .nav.l{left:10px}#cfViewer .nav.r{right:10px}
+#cfViewer .cap{margin-top:10px;color:#cfd2c8}`;
+function injectCss(){
+  let s = $('#cfCss'); if(!s){ s = document.createElement('style'); s.id = 'cfCss'; document.head.appendChild(s); } s.textContent = CSS;
+  let v = $('#cfCss2'); if(!v){ v = document.createElement('style'); v.id = 'cfCss2'; document.head.appendChild(v); } v.textContent = VIEW_CSS;
+}
 
 // ---------- Icônes ----------
 const IC = {
@@ -694,7 +721,7 @@ const IC = {
 const ic = (n, s, cls) => `<svg class="cf-svg${cls ? ' ' + cls : ''}" width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const ICON = ic('lock', 16);
 const hue = s => { let h = 0; for(const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-const av = (i, lg) => { const h = hue(i.name || '?'); return `<div class="cf-av${lg ? ' lg' : ''}" style="background:linear-gradient(135deg,hsl(${h} 55% 52%),hsl(${(h + 35) % 360} 55% 38%))">${esc((i.name || '?').trim().charAt(0).toUpperCase() || '?')}</div>`; };
+const av = (i, lg) => { if(i.pics && i.pics[0] && i.pics[0].th) return `<div class="cf-av cf-avimg${lg ? ' lg' : ''}" style="background-image:url('${i.pics[0].th}')"></div>`; const h = hue(i.name || '?'); return `<div class="cf-av${lg ? ' lg' : ''}" style="background:linear-gradient(135deg,hsl(${h} 55% 52%),hsl(${(h + 35) % 360} 55% 38%))">${esc((i.name || '?').trim().charAt(0).toUpperCase() || '?')}</div>`; };
 
 // ---------- Explications (boutons « i ») ----------
 const INFO = {
@@ -705,6 +732,8 @@ const INFO = {
   genamb: ['Caractères ambigus', '<p>Des caractères qui se ressemblent : <b>I</b> (i majuscule), <b>l</b> (L minuscule), <b>1</b>, <b>O</b>, <b>0</b>, <b>o</b>. Les éviter est pratique si tu dois recopier le mot de passe à la main.</p>'],
   genmin: ['Minimums', '<p>Certains sites exigent « au moins 2 chiffres et 1 symbole ». Règle ici le nombre minimum de chiffres et de symboles que le générateur doit toujours mettre.</p>'],
   presets: ['Les modèles', '<p>Des réglages tout prêts pour un usage : <b>Banque</b> (très long), <b>Site strict</b> (sans symbole, pour les sites qui les refusent), <b>Code PIN</b> (6 chiffres), <b>Wi-Fi</b> (facile à taper).</p><p>Avec « Enregistrer ces critères », tu crées <b>tes propres modèles</b> (ils apparaissent avec une étoile).</p>'],
+  attach: ['Aperçus et fichiers joints', '<p>Ajoute des <b>captures d\'écran</b> de la page du site (connexion, écran du compte...) pour la reconnaître d\'un coup d\'œil. La première image devient la <b>miniature</b> de la fiche, et tu peux l\'ouvrir en grand.</p><p>Tu peux aussi joindre de petits fichiers (un PDF, un code de secours...). <b>Tout est chiffré</b> avec le reste du coffre : personne d\'autre que toi ne peut les voir.</p><p>Les images sont réduites pour garder le coffre léger. Pour de gros fichiers, utilise « Fichiers ».</p>'],
+  links: ['Les liens de la fiche', '<p>Tu peux garder <b>plusieurs adresses</b> par fiche : la page de connexion, « mot de passe oublié », l\'espace client...</p><p><b>Ouvrir</b> t\'emmène directement sur la page. Avec <b>« Ouvrir + copier le mot de passe »</b>, le mot de passe est copié avant : tu n\'as plus qu\'à le coller sur le site (il s\'efface ensuite du presse-papiers).</p><p><b>Visibilité :</b> par défaut, les liens restent cachés dans le coffre. Si tu coches « Visible dans Mes liens », <b>seule l\'adresse</b> (et le nom de la fiche) apparaît dans la partie « Mes liens » de la Super App. Le mot de passe et l\'identifiant n\'y vont jamais. Note : « Mes liens » n\'est pas chiffré comme le coffre.</p>'],
   totp: ['Code 2FA (double authentification)', '<p>Beaucoup de sites demandent, en plus du mot de passe, <b>un code à 6 chiffres qui change toutes les 30 secondes</b>. Ton coffre peut le fabriquer, comme Google Authenticator.</p><p><b>Comment faire :</b> quand tu actives la double authentification sur un site, il te montre un QR code et souvent une <b>clé secrète</b> (lettres et chiffres). Copie cette clé ici (ou le lien « otpauth… »). Le coffre affichera ensuite le code.</p>'],
   hist: ['Anciens mots de passe', '<p>Quand tu changes un mot de passe, <b>l\'ancien est gardé ici</b>, au cas où tu en aurais encore besoin (un site qui n\'a pas enregistré le changement, par exemple). Les 20 derniers sont conservés.</p>'],
   trash: ['La corbeille', '<p>Un élément supprimé reste <b>30 jours</b> dans la corbeille : tu peux le restaurer. Après, il est effacé pour de bon.</p>'],
@@ -798,6 +827,12 @@ function openPanel(){
   document.body.appendChild(w);
   w.addEventListener('click', onClick); w.addEventListener('input', onInput); w.addEventListener('change', onChange);
   w.addEventListener('pointerdown', bump); w.addEventListener('keydown', bump);
+  // Une capture collée (Ctrl+V) pendant la modification d'une fiche : elle est jointe.
+  w.addEventListener('paste', e => {
+    if(S.view !== 'edit' || !S.edit) return;
+    const imgs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type));
+    if(imgs.length){ e.preventDefault(); addPics(imgs); }
+  });
   w.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('.cf-modal')) closePanel(); });
   render();
   loadRecord().then(r => { S.stage = r; render(); });
@@ -858,7 +893,7 @@ function matches(i, f, q){
   if(f === 'fav' && !i.fav) return false;
   if(['login', 'card', 'note', 'identity'].includes(f) && i.type !== f) return false;
   if(!q) return true;
-  return [i.name, i.url, i.user, i.email, i.fullname, i.notes].some(v => String(v || '').toLowerCase().includes(q));
+  return [i.name, i.url, i.user, i.email, i.fullname, i.notes].concat((i.links || []).map(l => (l.t || '') + ' ' + (l.u || ''))).some(v => String(v || '').toLowerCase().includes(q));
 }
 function filtered(){
   const q = S.q.trim().toLowerCase();
@@ -891,6 +926,114 @@ function viewList(b){
   <div id="cfList">${listHtml()}</div>`;
 }
 
+
+// ---------- Miniatures, pièces jointes et liens d'une fiche (tout reste chiffré dans le coffre) ----------
+const LIM = { pics: 5, files: 3, pic: 100 * 1024, file: 250 * 1024, item: 600 * 1024, vault: 2 * 1024 * 1024, links: 8 }; // le coffre est aussi gardé sur l'appareil (≈5 Mo max) : on reste léger
+const b64len = d => Math.round(String(d || '').length * 0.75);
+const attachBytes = it => (it.pics || []).reduce((t, p) => t + b64len(p.d) + b64len(p.th), 0) + (it.files || []).reduce((t, f) => t + b64len(f.d), 0);
+const vaultBytes = () => items().reduce((t, i) => t + attachBytes(i), 0);
+const fmtSz = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1).replace('.', ',') + ' Mo';
+async function loadBitmap(file){
+  if(window.createImageBitmap){ try { return await createImageBitmap(file); } catch(e){} }
+  return await new Promise((ok, ko) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); ko(new Error('Image illisible')); }; im.src = u; });
+}
+// Image réduite et compressée (JPEG) pour que le coffre reste léger : la grande image + une petite miniature carrée.
+async function shrinkImage(file){
+  const bmp = await loadBitmap(file);
+  const bw = bmp.width || bmp.naturalWidth, bh = bmp.height || bmp.naturalHeight;
+  let w = Math.min(bw, 1000), d = '';
+  for(let tries = 0; tries < 5; tries++){
+    const h = Math.max(1, Math.round(bh * w / bw)), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(bmp, 0, 0, w, h);
+    for(let q = 0.72; q >= 0.34; q -= 0.1){ d = c.toDataURL('image/jpeg', q); if(b64len(d) <= LIM.pic) break; }
+    if(b64len(d) <= LIM.pic) break;
+    w = Math.round(w * 0.8);
+  }
+  if(b64len(d) > LIM.pic) throw new Error('Image trop lourde, même réduite.');
+  const t = document.createElement('canvas'); t.width = t.height = 112;
+  const tx = t.getContext('2d'), s0 = Math.min(bw, bh); tx.fillStyle = '#fff'; tx.fillRect(0, 0, 112, 112);
+  tx.drawImage(bmp, (bw - s0) / 2, 0, s0, s0, 0, 0, 112, 112); // le haut de la page, là où se voit le site
+  return { id: newId(), n: (file.name || 'capture').replace(/\.[^.]+$/, '').slice(0, 60), d, th: t.toDataURL('image/jpeg', 0.7) };
+}
+const readData = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ko(new Error('Lecture impossible')); r.readAsDataURL(f); });
+function keepForm(){ const f = $('form[data-f=edit]'); if(f && S.edit) S.edit = readForm(f, S.edit); }
+async function addPics(list){
+  if(!S.edit) return; keepForm(); S.edit.pics = S.edit.pics || [];
+  for(const f of list){
+    if(!/^image\//.test(f.type)){ toast('« ' + f.name + ' » n\'est pas une image.', 'error'); continue; }
+    if(S.edit.pics.length >= LIM.pics){ toast('Maximum ' + LIM.pics + ' images par fiche.', 'error'); break; }
+    try {
+      const p = await shrinkImage(f);
+      if(attachBytes(S.edit) + b64len(p.d) + b64len(p.th) > LIM.item){ toast('Cette fiche a déjà beaucoup de pièces jointes (max ' + fmtSz(LIM.item) + ').', 'error'); break; }
+      if(vaultBytes() - attachBytes(getItem(S.edit.id) || {}) + attachBytes(S.edit) + b64len(p.d) > LIM.vault){ toast('Ton coffre contient déjà beaucoup d\'images (max ' + fmtSz(LIM.vault) + ' au total). Retire-en quelques-unes.', 'error'); break; }
+      S.edit.pics.push(p);
+    } catch(e){ toast((e && e.message) || 'Image non prise en charge (essaie JPEG ou PNG).', 'error'); }
+  }
+  renderBody();
+}
+async function addFiles(list){
+  if(!S.edit) return; keepForm(); S.edit.files = S.edit.files || [];
+  for(const f of list){
+    if(S.edit.files.length >= LIM.files){ toast('Maximum ' + LIM.files + ' fichiers par fiche.', 'error'); break; }
+    if(f.size > LIM.file){ toast('« ' + f.name + ' » pèse ' + fmtSz(f.size) + ' : maximum ' + fmtSz(LIM.file) + ' par fichier. Pour un gros fichier, utilise « Fichiers » (chiffré).', 'error'); continue; }
+    if(attachBytes(S.edit) + f.size * 1.34 > LIM.item){ toast('Cette fiche a déjà beaucoup de pièces jointes (max ' + fmtSz(LIM.item) + ').', 'error'); break; }
+    if(vaultBytes() - attachBytes(getItem(S.edit.id) || {}) + attachBytes(S.edit) + f.size > LIM.vault){ toast('Ton coffre contient déjà beaucoup de pièces jointes (max ' + fmtSz(LIM.vault) + ' au total).', 'error'); break; }
+    try { S.edit.files.push({ id: newId(), n: f.name.slice(0, 120), t: f.type || 'application/octet-stream', s: f.size, d: await readData(f) }); } catch(e){ toast('Lecture impossible : ' + f.name, 'error'); }
+  }
+  renderBody();
+}
+function lkSet(t){
+  if(!S.edit) return;
+  const [k, id] = String(t.dataset.lk).split(':'), l = (S.edit.links || []).find(x => x.id === id); if(!l) return;
+  if(k === 'u') l.u = t.value.trim(); else if(k === 't') l.t = t.value; else if(k === 'p') l.pub = !!t.checked;
+}
+function openViewer(list, idx){
+  if(!list.length) return;
+  const old = $('#cfViewer'); if(old) old.remove();
+  let n = idx || 0;
+  const v = document.createElement('div'); v.id = 'cfViewer'; v.setAttribute('data-iac-off', '');
+  const draw = () => {
+    const p = list[n];
+    v.innerHTML = `<div class="vb"><button type="button" data-v="dl">Enregistrer</button><button type="button" data-v="x">Fermer ✕</button></div>${list.length > 1 ? '<button type="button" class="nav l" data-v="p" aria-label="Précédente">‹</button><button type="button" class="nav r" data-v="n" aria-label="Suivante">›</button>' : ''}<img alt="" src="${p.d}"><div class="cap">${esc(p.n || '')}${list.length > 1 ? ' · ' + (n + 1) + '/' + list.length : ''}</div>`;
+  };
+  const close = () => { v.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { if(e.key === 'Escape'){ e.stopPropagation(); close(); } else if(e.key === 'ArrowLeft'){ n = (n + list.length - 1) % list.length; draw(); } else if(e.key === 'ArrowRight'){ n = (n + 1) % list.length; draw(); } };
+  v.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if(!b){ if(e.target === v) close(); return; }
+    if(b.dataset.v === 'x') close();
+    else if(b.dataset.v === 'p'){ n = (n + list.length - 1) % list.length; draw(); }
+    else if(b.dataset.v === 'n'){ n = (n + 1) % list.length; draw(); }
+    else if(b.dataset.v === 'dl') saveData(list[n].d, (list[n].n || 'image') + '.jpg');
+  });
+  document.addEventListener('keydown', key, true);
+  document.body.appendChild(v); draw();
+}
+function saveData(d, name){
+  const [h, b] = String(d).split(','), mime = (/data:([^;]+)/.exec(h) || [])[1] || 'application/octet-stream';
+  const bin = atob(b), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([u8], { type: mime })), a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+// Les adresses qu'on a choisi de rendre visibles dans « Mes liens » (jamais le mot de passe, jamais l'identifiant).
+function pubLinks(it){
+  if(!it || it.del || it.gone) return [];
+  const out = [];
+  if(it.url && it.urlPub && safeUrl(it.url)) out.push({ ref: 'coffre:' + it.id + ':main', url: safeUrl(it.url), title: it.name });
+  (it.links || []).forEach(l => { if(l.pub && safeUrl(l.u)) out.push({ ref: 'coffre:' + it.id + ':' + l.id, url: safeUrl(l.u), title: (l.t || '').trim() || it.name }); });
+  return out;
+}
+async function syncPublic(it){
+  try { if(window.MesLiens && window.MesLiens.syncRefs) await window.MesLiens.syncRefs('coffre:' + it.id + ':', pubLinks(it)); } catch(e){}
+}
+// Ouvrir une adresse de la fiche ; avec le mot de passe copié d'abord si on le demande.
+function openSite(it, which, withPass){
+  const u = which === 'main' ? safeUrl(it.url) : safeUrl(((it.links || []).find(l => l.id === which) || {}).u);
+  if(!u) return toast('Adresse invalide.', 'error');
+  if(withPass && it.pass) copy(it.pass, 'Mot de passe copié : colle-le sur le site');
+  window.open(u, '_blank', 'noopener,noreferrer');
+}
+
 // ---- Détail ----
 function viewDetail(b){
   const i = getItem(S.id); if(!i){ S.view = 'list'; return renderBody(); }
@@ -903,6 +1046,11 @@ function viewDetail(b){
     if(k === 'url' && safeUrl(i[k])) val = `<a href="${esc(safeUrl(i[k]))}" target="_blank" rel="noopener noreferrer">${esc(i[k])}</a>`;
     rows += `<div class="cf-fl"><div class="k"><small>${esc(l)}</small><div class="cf-val${secret ? ' mono' : ''}">${val}</div></div>${secret ? `<button class="cf-ibtn sm" data-a="eye:${k}" title="${shown ? 'Masquer' : 'Afficher'}" aria-label="${shown ? 'Masquer' : 'Afficher'}">${ic(shown ? 'eyeoff' : 'eye', 17)}</button>` : ''}<button class="cf-ibtn sm" data-a="copy:${k}" title="Copier" aria-label="Copier">${ic('copy', 17)}</button></div>`;
   });
+  const pics = i.pics || [], files = i.files || [], links = i.links || [];
+  const siteBtns = i.type === 'login' && safeUrl(i.url) ? `<div class="cf-row" style="margin:12px 0 0"><button class="cf-btn pri" data-a="openSite:main">${ic('link', 18)} Ouvrir le site</button>${i.pass ? `<button class="cf-btn" data-a="openCopy:main">${ic('copy', 18)} Ouvrir + copier le mot de passe</button>` : ''}</div>` : '';
+  const picsCard = pics.length ? `<div class="cf-card"><div class="cf-card-h"><h3>Aperçus (${pics.length})</h3>${info('attach')}</div><div class="cf-pics">${pics.map((p, n) => `<div class="cf-pic"><img alt="${esc(p.n || '')}" src="${p.th}" data-a="picOpen:${n}" loading="lazy">${n ? '' : '<span class="n">Miniature</span>'}</div>`).join('')}</div><p class="cf-help" style="margin:0">Touche une image pour l'agrandir.</p></div>` : '';
+  const filesCard = files.length ? `<div class="cf-card"><div class="cf-card-h"><h3>Fichiers joints (${files.length})</h3>${info('attach')}</div>${files.map(f => `<div class="cf-fl"><div class="k"><div class="cf-val">${esc(f.n)}</div><small>${fmtSz(f.s || b64len(f.d))}</small></div><button class="cf-ibtn sm" data-a="fileOpen:${esc(f.id)}" title="Enregistrer" aria-label="Enregistrer">${ic('download', 17)}</button></div>`).join('')}</div>` : '';
+  const linksCard = links.length ? `<div class="cf-card"><div class="cf-card-h"><h3>Liens (${links.length})</h3>${info('links')}</div>${links.map(l => `<div class="cf-fl"><div class="k"><div class="cf-val">${esc((l.t || '').trim() || (safeUrl(l.u) ? new URL(safeUrl(l.u)).host : 'Lien'))}${l.pub ? '<span class="cf-pub" title="Visible dans Mes liens">Dans Mes liens</span>' : ''}</div><small style="text-transform:none;letter-spacing:0;word-break:break-all">${esc(l.u || '')}</small></div>${safeUrl(l.u) ? `<button class="cf-ibtn sm" data-a="openSite:${esc(l.id)}" title="Ouvrir" aria-label="Ouvrir">${ic('link', 17)}</button>${i.type === 'login' && i.pass ? `<button class="cf-ibtn sm" data-a="openCopy:${esc(l.id)}" title="Ouvrir et copier le mot de passe" aria-label="Ouvrir et copier le mot de passe">${ic('copy', 17)}</button>` : ''}` : ''}</div>`).join('')}</div>` : '';
   const totp = i.totp ? `<div class="cf-card"><div class="cf-card-h"><h3>Code 2FA</h3>${info('totp')}<span class="cf-help" style="margin:0" id="cfTotpLeft"></span></div><div style="display:flex;align-items:center;gap:10px"><div class="cf-code" data-totp="${esc(i.id)}" style="flex:1">······</div><button class="cf-ibtn" data-a="copyTotp" title="Copier le code" aria-label="Copier le code">${ic('copy', 18)}</button></div><div class="cf-bar2"><i id="cfTotpBar" style="width:0"></i></div><p class="cf-help">Ce code change toutes les 30 secondes. Tape-le sur le site quand il te le demande.</p></div>` : '';
   const hist = (i.hist || []).length ? `<div class="cf-card"><div class="cf-card-h"><h3>Anciens mots de passe</h3>${info('hist')}</div>${i.hist.map((h, n) => `<div class="cf-fl"><div class="k"><small>Remplacé le ${fmtDate(h.t)}</small><div class="cf-val mono">${S.show['h' + n] ? esc(h.p) : '••••••••••••'}</div></div><button class="cf-ibtn sm" data-a="eye:h${n}" aria-label="Afficher ou masquer">${ic(S.show['h' + n] ? 'eyeoff' : 'eye', 17)}</button><button class="cf-ibtn sm" data-a="copyH:${n}" aria-label="Copier">${ic('copy', 17)}</button></div>`).join('')}</div>` : '';
   const ageLine = i.type === 'login' && i.pass ? `<p class="cf-help" style="margin:10px 0 0;${isOld(i) ? 'color:#e0a43a;font-weight:600' : ''}">Mot de passe changé pour la dernière fois le ${fmtDate(i.pt || i.cr || i.up)} (il y a ${ageText(i)})${isOld(i) ? ' : pense à le changer.' : '.'} ${info('old')}</p>` : '';
@@ -911,9 +1059,9 @@ function viewDetail(b){
     ? `<button class="cf-act pri" data-a="restore">${ic('refresh', 22)}Restaurer</button><button class="cf-act dng" data-a="purge">${ic('trash', 22)}Supprimer</button>`
     : `<button class="cf-act pri" data-a="edit">${ic('edit', 22)}Modifier</button><button class="cf-act" data-a="share">${ic('share', 22)}Partager</button><button class="cf-act${i.fav ? ' on' : ''}" data-a="fav">${ic('star', 22, i.fav ? 'fill' : '')}Favori</button><button class="cf-act dng" data-a="trash">${ic('trash', 22)}Corbeille</button>`;
   b.innerHTML = `<div class="cf-row" style="margin:0 0 12px"><button class="cf-btn sm" data-a="v:list">${ic('back', 16)} Retour</button></div>
-  <div class="cf-card"><div style="display:flex;align-items:center;gap:14px;margin-bottom:6px">${av(i, true)}<div style="min-width:0"><b style="font-size:1.15rem">${esc(i.name || 'Sans nom')}</b><div class="cf-help" style="margin:0">${TYPES[i.type].l}${i.fav ? ' · favori' : ''}</div></div></div>
-  ${V.pwned[i.id] > 0 ? `<div class="cf-warn">${ic('alert', 16)} Ce mot de passe apparaît dans <b>${V.pwned[i.id].toLocaleString('fr-FR')}</b> fuites connues. Change-le dès que possible.</div>` : ''}${rows}${strength}</div>
-  ${totp}${hist}<div class="cf-acts" style="${i.del ? 'grid-template-columns:repeat(2,1fr)' : ''}">${acts}</div>`;
+  <div class="cf-card"><div style="display:flex;align-items:center;gap:14px;margin-bottom:6px">${pics[0] ? `<button type="button" class="cf-avbtn" data-a="picOpen:0" title="Agrandir">${av(i, true)}</button>` : av(i, true)}<div style="min-width:0"><b style="font-size:1.15rem">${esc(i.name || 'Sans nom')}</b><div class="cf-help" style="margin:0">${TYPES[i.type].l}${i.fav ? ' · favori' : ''}</div></div></div>
+  ${V.pwned[i.id] > 0 ? `<div class="cf-warn">${ic('alert', 16)} Ce mot de passe apparaît dans <b>${V.pwned[i.id].toLocaleString('fr-FR')}</b> fuites connues. Change-le dès que possible.</div>` : ''}${rows}${i.urlPub && safeUrl(i.url) ? '<p class="cf-help" style="margin:8px 0 0"><span class="cf-pub" style="margin:0">Dans Mes liens</span> L\'adresse du site apparaît aussi dans « Mes liens » (pas le mot de passe).</p>' : ''}${siteBtns}${strength}</div>
+  ${picsCard}${filesCard}${linksCard}${totp}${hist}<div class="cf-acts" style="${i.del ? 'grid-template-columns:repeat(2,1fr)' : ''}">${acts}</div>`;
   tick();
 }
 async function tick(){
@@ -952,14 +1100,26 @@ function viewEdit(b){
     const help = h[1] ? `<p class="cf-help">${esc(h[1])}</p>` : '';
     if(kind === 'area') f += `<div class="cf-fg">${head}<textarea class="cf-area" name="${k}">${v}</textarea>${help}</div>`;
     else if(kind === 'secret') f += `<div class="cf-fg">${head}<div class="cf-inwrap"><input class="cf-inp" type="password" name="${k}" value="${v}" autocomplete="off" ${k === 'pass' ? 'data-strength="pass"' : ''}><button type="button" class="cf-ibtn" data-a="eyeIn" aria-label="Afficher ou masquer" title="Afficher ou masquer">${ic('eye', 18)}</button>${k === 'pass' ? `<button type="button" class="cf-ibtn" data-a="genIn" aria-label="Générer un mot de passe" title="Générer un mot de passe solide">${ic('dice', 18)}</button>` : ''}</div>${k === 'pass' ? `<div id="cfEdM">${e.pass ? meter(estimate(e.pass).bits) : ''}</div>` : ''}${help}</div>`;
-    else f += `<div class="cf-fg">${head}<input class="cf-inp" type="text" name="${k}" value="${v}" autocomplete="off" ${k === 'name' ? 'required' : ''}>${help}</div>`;
+    else f += `<div class="cf-fg">${head}<input class="cf-inp" type="text" name="${k}" value="${v}" autocomplete="off" ${k === 'name' ? 'required' : ''}>${help}${k === 'url' ? `<label class="cf-chk"><input type="checkbox" name="urlPub" ${e.urlPub ? 'checked' : ''}><span>Afficher aussi cette adresse dans « Mes liens » <small>(jamais le mot de passe)</small></span></label>` : ''}</div>`;
   });
-  b.innerHTML = `<form data-f="edit">${seg}<div class="cf-card">${f}<div class="cf-err" data-err></div></div>
+  const ep = e.pics || [], ef = e.files || [], el = e.links || [];
+  const attach = `<div class="cf-card"><div class="cf-card-h"><h3>Aperçu et pièces jointes</h3>${info('attach')}</div>
+    <p class="cf-help" style="margin:0">Ajoute une capture de la page pour la reconnaître d'un coup d'œil : la première image sert de miniature, et tu pourras l'ouvrir en grand. Tout est chiffré comme le reste.</p>
+    ${ep.length ? `<div class="cf-pics">${ep.map((p, n) => `<div class="cf-pic"><img alt="" src="${p.th}">${n ? `<button type="button" class="cf-first" data-a="picFirst:${esc(p.id)}" title="Mettre en miniature" aria-label="Mettre en miniature">★</button>` : '<span class="n">Miniature</span>'}<button type="button" class="cf-x" data-a="picDel:${esc(p.id)}" aria-label="Retirer">✕</button></div>`).join('')}</div>` : ''}
+    ${ef.map(x => `<div class="cf-fl"><div class="k"><div class="cf-val">${esc(x.n)}</div><small>${fmtSz(x.s || b64len(x.d))}</small></div><button type="button" class="cf-ibtn sm" data-a="fileDel:${esc(x.id)}" title="Retirer" aria-label="Retirer">${ic('trash', 17)}</button></div>`).join('')}
+    <div class="cf-row" style="margin:10px 0 0"><label class="cf-btn cf-file">${ic('upload', 18)} Ajouter une image<input type="file" accept="image/*" multiple data-cfpic></label><label class="cf-btn cf-file">${ic('plus', 18)} Joindre un fichier<input type="file" multiple data-cffile></label></div>
+    <p class="cf-help" style="margin:8px 0 0">${ep.length}/${LIM.pics} images · ${ef.length}/${LIM.files} fichiers · ${fmtSz(attachBytes(e))} sur ${fmtSz(LIM.item)}. Astuce : tu peux aussi coller une capture (Ctrl+V).</p></div>
+  <div class="cf-card"><div class="cf-card-h"><h3>Liens supplémentaires</h3>${info('links')}</div>
+    <p class="cf-help" style="margin:0">Connexion, mot de passe oublié, espace client... Un appui sur « Ouvrir » t'amène directement sur la page. Ils restent cachés dans le coffre, sauf si tu coches « Visible dans Mes liens ».</p>
+    ${el.map(l => `<div class="cf-lk"><input class="cf-inp" data-lk="t:${esc(l.id)}" placeholder="Titre (ex. Connexion)" value="${esc(l.t || '')}" maxlength="80"><input class="cf-inp" data-lk="u:${esc(l.id)}" type="url" placeholder="https://..." value="${esc(l.u || '')}"><button type="button" class="cf-ibtn sm" data-a="lkDel:${esc(l.id)}" aria-label="Retirer ce lien">${ic('x', 17)}</button><label class="cf-chk"><input type="checkbox" data-lk="p:${esc(l.id)}" ${l.pub ? 'checked' : ''}><span>Visible dans « Mes liens » <small>(l'adresse seulement)</small></span></label></div>`).join('')}
+    ${el.length < LIM.links ? `<div class="cf-row" style="margin:10px 0 0"><button type="button" class="cf-btn" data-a="lkAdd">${ic('plus', 18)} Ajouter un lien</button></div>` : ''}</div>`;
+  b.innerHTML = `<form data-f="edit">${seg}<div class="cf-card">${f}<div class="cf-err" data-err></div></div>${attach}
   <div class="cf-row" style="margin-top:0"><button class="cf-btn pri">${ic('check', 18)} Enregistrer</button><button type="button" class="cf-btn" data-a="cancelEdit">Annuler</button>${e.type === 'login' ? `<button type="button" class="cf-btn" data-a="v:gen">${ic('dice', 18)} Régler le générateur</button>` : ''}</div></form>`;
 }
 function readForm(form, base){
   const o = Object.assign({}, base), fd = new FormData(form);
   TYPES[o.type].f.forEach(([k]) => { if(fd.has(k)) o[k] = String(fd.get(k)).trim(); });
+  if(TYPES[o.type].f.some(f => f[0] === 'url')) o.urlPub = fd.has('urlPub');
   return o;
 }
 
@@ -1231,6 +1391,15 @@ async function actions(a, arg, el){
     case 'new': actionNew(); break;
     case 'edit': S.edit = JSON.parse(JSON.stringify(cur)); S.view = 'edit'; renderBody(); scrollTop0(); break;
     case 'cancelEdit': S.view = getItem(S.edit.id) ? 'detail' : 'list'; S.edit = null; renderBody(); break;
+    case 'picOpen': openViewer(cur.pics || [], +arg); break;
+    case 'fileOpen': { const f = (cur.files || []).find(x => x.id === arg); if(f) saveData(f.d, f.n); break; }
+    case 'openSite': openSite(cur, arg, false); break;
+    case 'openCopy': openSite(cur, arg, true); break;
+    case 'picDel': keepForm(); S.edit.pics = (S.edit.pics || []).filter(p => p.id !== arg); renderBody(); break;
+    case 'picFirst': { keepForm(); const L = S.edit.pics || [], k = L.findIndex(p => p.id === arg); if(k > 0){ L.unshift(L.splice(k, 1)[0]); } renderBody(); break; }
+    case 'fileDel': keepForm(); S.edit.files = (S.edit.files || []).filter(x => x.id !== arg); renderBody(); break;
+    case 'lkAdd': keepForm(); S.edit.links = (S.edit.links || []).concat([{ id: newId(), t: '', u: '', pub: false }]); renderBody(); break;
+    case 'lkDel': keepForm(); S.edit.links = (S.edit.links || []).filter(l => l.id !== arg); renderBody(); break;
     case 'eye': S.show[arg] = !S.show[arg]; renderBody(); break;
     case 'eyeIn': { const i = el.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; el.innerHTML = ic(i.type === 'password' ? 'eye' : 'eyeoff', 18); break; }
     case 'copy': copy(cur[arg], 'Copié'); break;
@@ -1252,10 +1421,10 @@ async function actions(a, arg, el){
     case 'copyText': copy(el.dataset.t, 'Lien copié'); break;
     case 'nativeShare': try { await navigator.share({ title: 'Partage sécurisé', url: el.dataset.t }); } catch(e){} break;
     case 'fav': cur.fav = !cur.fav; cur.up = now(); await persist(); renderBody(); break;
-    case 'trash': cur.del = now(); cur.up = now(); await persist(); S.view = 'list'; S.id = null; renderBody(); toast('Déplacé dans la corbeille (30 jours).'); break;
-    case 'restore': delete cur.del; cur.up = now(); await persist(); S.view = 'list'; S.filter = 'all'; renderBody(); break;
+    case 'trash': cur.del = now(); cur.up = now(); await persist(); syncPublic(cur); S.view = 'list'; S.id = null; renderBody(); toast('Déplacé dans la corbeille (30 jours).'); break;
+    case 'restore': delete cur.del; cur.up = now(); await persist(); syncPublic(cur); S.view = 'list'; S.filter = 'all'; renderBody(); break;
     case 'purge': if(!await confirmBox('Supprimer définitivement ? Impossible de revenir en arrière.')) break;
-      V.data.items = V.data.items.map(i => i.id === cur.id ? { id: i.id, gone: true, up: now() } : i); await persist(); S.view = 'list'; S.id = null; renderBody(); break;
+      V.data.items = V.data.items.map(i => i.id === cur.id ? { id: i.id, gone: true, up: now() } : i); await persist(); syncPublic({ id: cur.id, gone: true }); S.view = 'list'; S.id = null; renderBody(); break;
     case 'genIn': {
       const f = el.closest('form'), r = genPass(S.gen), i = f.querySelector('[name=pass]');
       i.value = r.pw; i.type = 'text'; el.parentElement.querySelector('[data-a=eyeIn]').innerHTML = ic('eyeoff', 18); $('#cfEdM').innerHTML = meter(r.bits); break; }
@@ -1332,18 +1501,22 @@ async function onFormSubmit(e){
       let it = readForm(f, S.edit);
       if(!it.name) return say('Donne un nom.');
       if(it.totp){ try { await totpCode(it.totp); } catch(x){ return say('Clé 2FA invalide.'); } }
+      it.links = (it.links || []).filter(l => (l.u || '').trim() || (l.t || '').trim());
+      for(const l of it.links){ if(!safeUrl(l.u)) return say('Un des liens est incomplet : l\'adresse doit commencer par http:// ou https://'); }
+      if(!it.pics || !it.pics.length) delete it.pics; if(!it.files || !it.files.length) delete it.files; if(!it.links.length) delete it.links;
       const old = getItem(it.id);
       if(old && old.type === 'login' && old.pass && it.pass !== old.pass){ it.hist = [{ p: old.pass, t: old.pt || old.up }].concat(old.hist || []).slice(0, 20); it.pt = now(); }
       if(!old && it.pass) it.pt = now();
       it.up = now();
       if(old) V.data.items = V.data.items.map(i => i.id === it.id ? it : i); else V.data.items.push(it);
-      await persist(); S.id = it.id; S.view = 'detail'; S.edit = null; S.show = {}; renderBody(); toast('Enregistré');
+      await persist(); syncPublic(it); S.id = it.id; S.view = 'detail'; S.edit = null; S.show = {}; renderBody(); toast('Enregistré');
     }
   } catch(x){ say(x.message || 'Erreur'); }
   finally { if(btn) btn.disabled = false; }
 }
 function onInput(e){
   const t = e.target;
+  if(t.dataset && t.dataset.lk){ lkSet(t); return; }
   if(t.id === 'cfQ'){ S.q = t.value; const l = $('#cfList'); if(l) l.innerHTML = listHtml(); return; }
   if(t.dataset.strength === '1'){ const m = $('#cfSetM'); if(m) m.innerHTML = t.value ? meter(estimate(t.value).bits) : ''; return; }
   if(t.dataset.strength === 'pass'){ const m = $('#cfEdM'); if(m) m.innerHTML = t.value ? meter(estimate(t.value).bits) : ''; return; }
@@ -1351,6 +1524,9 @@ function onInput(e){
 }
 function onChange(e){
   const t = e.target;
+  if(t.dataset && t.dataset.lk){ lkSet(t); return; }
+  if(t.dataset && t.dataset.cfpic !== undefined){ const l = [...(t.files || [])]; t.value = ''; addPics(l); return; }
+  if(t.dataset && t.dataset.cffile !== undefined){ const l = [...(t.files || [])]; t.value = ''; addFiles(l); return; }
   if(t.dataset.g){
     const k = t.dataset.g;
     S.gen[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' || t.type === 'range' ? +t.value : t.value;

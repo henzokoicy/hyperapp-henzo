@@ -132,13 +132,14 @@ const ib = (name, title, cls, js) => `<button class="ibtn ${cls || ''}" type="bu
 const SOCIAL_RE = /(instagram|facebook|fb\.com|tiktok|twitter|(^|\.)x\.com|linkedin|pinterest|snapchat|threads\.net|whatsapp|wa\.me|t\.me|telegram|behance|dribbble)/i;
 const MEDIA_RE = /(youtube|youtu\.be|vimeo|spotify|soundcloud|deezer|dailymotion|twitch)/i;
 const kindOf = u => { const h = host(u); return SOCIAL_RE.test(h) ? 'social' : MEDIA_RE.test(h) ? 'media' : 'other'; };
-const CATS = [['all', 'Tous'], ['social', 'Réseaux sociaux'], ['media', 'Vidéos et musique'], ['note', 'Notes'], ['insp', 'Inspirations'], ['other', 'Autres sites'], ['hidden', 'Cachés']];
+const CATS = [['all', 'Tous'], ['social', 'Réseaux sociaux'], ['media', 'Vidéos et musique'], ['note', 'Notes'], ['insp', 'Inspirations'], ['coffre', 'Du coffre-fort'], ['other', 'Autres sites'], ['hidden', 'Cachés']];
 const CAT_DESC = {
   all: 'Tous tes liens importants, les mêmes sur ton téléphone et ton PC. Touche une carte pour ouvrir le lien.',
   social: 'Instagram, Facebook, TikTok, LinkedIn...',
   media: 'YouTube, Vimeo, Spotify...',
   note: 'Les liens venus de ton bloc-notes.',
   insp: 'Les liens venus de tes inspirations.',
+  coffre: 'Les adresses que tu as choisi de rendre visibles depuis ton coffre-fort (jamais les mots de passe).',
   other: 'Les autres sites.',
   hidden: 'Les liens que tu as cachés : ils ne s\'affichent pas dans les autres catégories.',
   import: 'Des liens écrits dans tes notes et tes inspirations, pas encore dans Mes liens.',
@@ -149,6 +150,7 @@ function inCat(l, k){
   if(k === 'all') return true;
   if(k === 'note') return l.source === 'note';
   if(k === 'insp') return l.source === 'inspiration';
+  if(k === 'coffre') return l.source === 'coffre';
   return kindOf(l.url) === k;
 }
 const catLabel = k => k === 'import' ? 'À importer' : (CATS.find(c => c[0] === k) || CATS[0])[1];
@@ -193,8 +195,8 @@ function style(){
 })();
 
 function cardHtml(l){
-  const k = kindOf(l.url), ic = l.source === 'note' ? '📝' : l.source === 'inspiration' ? '💫' : k === 'social' ? '📱' : k === 'media' ? '▶' : '🌐';
-  const meta = [fmtDay(l.createdAt), l.source === 'note' ? '📝 Note' : l.source === 'inspiration' ? '💫 Inspiration' : '', l.note].filter(Boolean).map(E).join(' · ');
+  const k = kindOf(l.url), ic = l.source === 'note' ? '📝' : l.source === 'inspiration' ? '💫' : l.source === 'coffre' ? '🔑' : k === 'social' ? '📱' : k === 'media' ? '▶' : '🌐';
+  const meta = [fmtDay(l.createdAt), l.source === 'note' ? '📝 Note' : l.source === 'inspiration' ? '💫 Inspiration' : l.source === 'coffre' ? '🔑 Coffre-fort' : '', l.note].filter(Boolean).map(E).join(' · ');
   return `<div class="f${l.hidden ? ' off' : ''}" data-lid="${l.id}">
     <div class="th lk-th ${k === 'media' ? 'k-video' : ''}" onclick="lkOpenLink('${l.id}')" title="Ouvrir le lien">${ic}<small>${E(host(l.url))}</small></div>
     <div class="in" onclick="lkOpenLink('${l.id}')"><div class="n">${E(l.title || host(l.url))}</div><div class="d">${meta}</div></div>
@@ -616,7 +618,27 @@ function buttons(){
 }
 const timer = setInterval(() => { buttons(); if(document.querySelector('.lk-drawer') && document.querySelector('.lk-um') && (!document.getElementById('agSide') || document.querySelector('.lk-side'))) clearInterval(timer); }, 1000);
 
-window.MesLiens = { open, add: saveUrl };
+// Utilisé par le coffre-fort : les adresses qu'on choisit d'y rendre visibles (jamais un mot de passe).
+async function syncRefs(prefix, wanted){
+  if(!LK.loaded){ try { LK.list = JSON.parse(lsGet(LS_LIST) || '[]'); } catch(e){ LK.list = []; } await refresh(); }
+  await mutate(list => {
+    const want = new Map(wanted.map(w => [w.ref, w]));
+    for(let i = list.length - 1; i >= 0; i--){
+      const l = list[i];
+      if(l.source === 'coffre' && String(l.refId || '').startsWith(prefix) && !want.has(l.refId)){ gone.add(l.id); list.splice(i, 1); }
+    }
+    const have = new Set(list.map(l => norm(l.url)));
+    for(const w of wanted){
+      const ex = list.find(l => l.source === 'coffre' && l.refId === w.ref);
+      const now = Date.now();
+      if(ex){ if(ex.url !== w.url || ex.title !== (w.title || ex.title)){ ex.url = w.url; ex.title = w.title || ex.title; ex.updatedAt = now; } continue; }
+      if(have.has(norm(w.url))) continue; // déjà dans Mes liens (ajouté à la main) : on ne le double pas
+      list.unshift({ id: newId(), url: w.url, title: w.title || autoTitle(w.url), note: '', hidden: false, source: 'coffre', refId: w.ref, createdAt: now, updatedAt: now });
+    }
+  });
+  try { renderList(); } catch(e){}
+}
+window.MesLiens = { open, add: saveUrl, syncRefs };
 // Quand les liens sont connus, on met à jour les boutons des notes déjà affichées.
 setTimeout(async () => { try { if(await userId()){ await refresh(); decorateNotes(); decorateInsp(); } } catch(e){} }, 5000);
 })();
