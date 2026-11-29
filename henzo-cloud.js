@@ -215,15 +215,45 @@ window.hcDoUnlink = async function(){
   hcOpen();
 };
 
+// Copie de la dernière liste (noms de fichiers tels que le serveur les donne, donc jamais en clair pour le coffre) :
+// elle s'affiche tout de suite à l'ouverture, pendant que la version à jour arrive.
+const HC_CACHE = 'hc_cache_v1';
+function hcCacheSave(user, filesRaw, usage){ try { localStorage.setItem(HC_CACHE, JSON.stringify({ uid: user && user.id, user, files: filesRaw.slice(0, 600), usage })); } catch(e){} }
+async function hcCacheLoad(){
+  try {
+    const c = JSON.parse(localStorage.getItem(HC_CACHE) || 'null'); if(!c || !c.user || !c.usage) return null;
+    const s = await hcSupabase(); if(!s) return null;
+    return c;
+  } catch(e){ return null; }
+}
+// Le serveur gratuit s'endort quand on ne l'utilise pas (le premier appel peut prendre jusqu'à une minute) :
+// on le réveille en douce dès l'ouverture de la Super App, pour qu'il soit prêt quand tu touches « Fichiers ».
+let hcWarmAt = 0;
+function hcWarm(){
+  const base = hcUrl(); if(!base || Date.now() - hcWarmAt < 4 * 60000) return;
+  hcWarmAt = Date.now();
+  try { fetch(base + '/healthz', { mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch(e){}
+}
+setTimeout(hcWarm, 2500);
+window.addEventListener('focus', () => setTimeout(hcWarm, 500));
+document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(hcWarm, 500); });
+
 async function hcOpen(){
   if(!hcUrl()){ hcAskUrl(); return; }
+  hcWarm();
   if(HC_ST.user && HC_ST.usage) hcManager(HC_ST.user, HC_ST.files, HC_ST.usage); // tout de suite, puis mise à jour
-  else hcSheet(`<div class="ag-empty">Connexion à Henzo Cloud... (jusqu'à une minute si le serveur dormait)</div>`);
+  else {
+    const c = await hcCacheLoad();
+    if(c){ HC_ST.user = c.user; HC_ST.usage = c.usage; HC_ST.files = c.files || []; hcManager(c.user, c.files || [], c.usage); }
+    else hcSheet(`<div class="ag-empty">Connexion à Henzo Cloud... (jusqu'à une minute si le serveur dormait)</div>`);
+  }
   try {
-    const me = await hcApi('GET', '/me'); // d'abord la connexion, puis le reste en même temps
-    const [files, usage] = await Promise.all([hcApi('GET', '/files'), hcApi('GET', '/usage')]);
-    await hcReveal(files.files || []);
-    hcManager(me.user, files.files || [], usage);
+    // Les trois demandes partent en même temps (avant : l'une après l'autre).
+    const [me, files, usage] = await Promise.all([hcApi('GET', '/me'), hcApi('GET', '/files'), hcApi('GET', '/usage')]);
+    const raw = files.files || [];
+    hcCacheSave(me.user, raw, usage);
+    await hcReveal(raw);
+    hcManager(me.user, raw, usage);
   } catch(e){
     if(e.needsLink || e.status === 404){ hcAskLink(); return; }
     if(e.status === -1){ hcAskUrl(); return; }
@@ -986,6 +1016,7 @@ window.hcBatchDownload = async function(){
 window.hcRefresh = async function(){
   try {
     const [files, usage] = await Promise.all([hcApi('GET', '/files'), hcApi('GET', '/usage')]);
+    if(HC_ST.user) hcCacheSave(HC_ST.user, files.files || [], usage);
     await hcReveal(files.files || []);
     HC_ST.files = files.files || []; HC_ST.usage = usage;
     hcLoadColors();

@@ -79,14 +79,32 @@ async function refresh(){
   return LK.list;
 }
 // Toujours repartir de la version en ligne la plus récente avant de modifier (deux appareils ne s'écrasent pas).
+// La liste change tout de suite à l'écran (et sur l'appareil) ; l'envoi en ligne se fait derrière, sans te faire attendre.
+// Les enregistrements partent l'un après l'autre pour ne pas s'écraser.
+let saveChain = Promise.resolve();
 async function mutate(fn){
-  await refresh();
   const list = LK.list.slice();
   const out = fn(list);
   LK.list = list;
   lsSet(LS_LIST, JSON.stringify(list));
-  try { await saveCloud(list); } catch(e){ toast('Lien gardé sur cet appareil, mais pas encore envoyé en ligne (pas de connexion ?).'); }
+  saveChain = saveChain.then(async () => {
+    try {
+      // On refusionne avec la version en ligne la plus récente (un autre appareil a pu ajouter un lien).
+      const cloud = await loadCloud();
+      const merged = cloud ? mergeLists(cloud, LK.list) : LK.list;
+      LK.list = merged; lsSet(LS_LIST, JSON.stringify(merged));
+      await saveCloud(merged);
+    } catch(e){ toast('Lien gardé sur cet appareil, mais pas encore envoyé en ligne (pas de connexion ?).'); }
+  });
   return out;
+}
+// Fusion : un lien présent d'un seul côté est gardé (sauf supprimé ici : voir « gone »), le plus récemment modifié l'emporte.
+const gone = new Set();
+function mergeLists(cloud, local){
+  const byId = new Map();
+  for(const l of cloud) if(!gone.has(l.id)) byId.set(l.id, l);
+  for(const l of local){ const c = byId.get(l.id); if(!c || (l.updatedAt || 0) >= (c.updatedAt || 0)) byId.set(l.id, l); }
+  return [...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 async function addLink(url, extra){
   return mutate(list => {
@@ -106,13 +124,15 @@ function style(){
   const s = document.createElement('style');
   s.textContent = `
   .lk .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .lk .item{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border,#2a2d28);border-radius:14px;margin:8px 0}
+  .lk .item{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px;border:1px solid var(--border,#2a2d28);border-radius:14px;margin:8px 0}
   .lk .item.off{opacity:.55}
   .lk .ico{flex:0 0 38px;height:38px;border-radius:10px;background:color-mix(in srgb,var(--accent,#c5f82a) 18%,transparent);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase}
   .lk .txt{flex:1;min-width:0}
   .lk .txt a{color:inherit;font-weight:700;text-decoration:none;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lk .txt small{display:block;color:var(--muted,#8a8f86);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .lk .acts{display:flex;gap:6px;flex:0 0 auto}
+  .lk .acts{display:flex;gap:6px;flex:1 1 100%;flex-wrap:wrap}
+  .lk .acts .lk-open{background:var(--accent,#c5f82a);color:#0d0f0c;font-weight:700;border-color:transparent;text-decoration:none;display:inline-flex;align-items:center;padding:6px 14px;border-radius:12px;font-size:13px}
+  .lk .acts .lk-open:hover{filter:brightness(1.08)}
   .lk .acts button{padding:6px 10px;font-size:12px;margin:0}
   .lk input[type=text],.lk input[type=url],.lk textarea{width:100%;box-sizing:border-box}
   #lkBanner{position:fixed;left:12px;right:12px;bottom:16px;z-index:100000;max-width:460px;margin:0 auto;background:var(--card,#161814);color:var(--text,#fff);border:1px solid var(--accent,#c5f82a);border-radius:16px;padding:14px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
@@ -125,6 +145,7 @@ function itemHtml(l){
     <div class="ico">${E(host(l.url).charAt(0))}</div>
     <div class="txt"><a href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.title || host(l.url))}</a><small>${l.source === 'note' ? '📝 ' : ''}${E(host(l.url))}${l.note ? ' · ' + E(l.note) : ''}</small></div>
     <div class="acts">
+      <a class="btn-ghost lk-open" href="${E(l.url)}" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>
       <button class="btn-ghost" onclick="lkToggle('${l.id}')">${l.hidden ? 'Afficher' : 'Cacher'}</button>
       <button class="btn-ghost" onclick="lkCopy('${l.id}')" title="Copier">📋</button>
       <button class="btn-ghost" onclick="lkEdit('${l.id}')" title="Modifier">✏️</button>
@@ -169,8 +190,18 @@ async function open(){
     <div id="lkList"><p class="ag-hint">Chargement...</p></div>
     <p class="row" style="margin-top:8px"><button id="lkHiddenBtn" class="btn-ghost" style="display:none" onclick="lkToggleHidden()"></button></p></div>`);
   renderDetect();
-  if(!LK.loaded) renderList(); else renderList();
-  await refresh(); renderList();
+  if(!LK.loaded){ try { LK.list = JSON.parse(lsGet(LS_LIST) || '[]'); } catch(e){ LK.list = []; } }
+  renderList(); // tout de suite, avec la copie gardée sur l'appareil
+  refreshQuiet();
+}
+// Mise à jour en ligne en arrière-plan (sans écraser une modification en cours d'envoi).
+async function refreshQuiet(){
+  try {
+    await saveChain;
+    const c = await loadCloud(); if(!c) return;
+    LK.list = c.filter(l => !gone.has(l.id)); LK.loaded = true; // la version en ligne fait foi lsSet(LS_LIST, JSON.stringify(LK.list));
+    renderList(); try { decorateNotes(); } catch(e){}
+  } catch(e){ LK.loaded = true; }
 }
 
 // ---------- Actions ----------
@@ -185,6 +216,7 @@ window.lkDel = async id => {
   const l = LK.list.find(x => x.id === id); if(!l) return;
   const ok = typeof agConfirm === 'function' ? await agConfirm(`Supprimer « ${l.title || host(l.url)} » ?`) : window.confirm('Supprimer ce lien ?');
   if(!ok) return;
+  gone.add(id);
   await mutate(list => { const i = list.findIndex(x => x.id === id); if(i >= 0) list.splice(i, 1); });
   renderList();
 };
