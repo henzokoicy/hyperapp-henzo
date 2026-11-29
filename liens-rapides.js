@@ -143,7 +143,7 @@ function style(){
 function itemHtml(l){
   return `<div class="item${l.hidden ? ' off' : ''}">
     <div class="ico">${E(host(l.url).charAt(0))}</div>
-    <div class="txt"><a href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.title || host(l.url))}</a><small>${l.source === 'note' ? '📝 ' : ''}${E(host(l.url))}${l.note ? ' · ' + E(l.note) : ''}</small></div>
+    <div class="txt"><a href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.title || host(l.url))}</a><small>${l.source === 'note' ? '📝 ' : l.source === 'inspiration' ? '💫 ' : ''}${E(host(l.url))}${l.note ? ' · ' + E(l.note) : ''}</small></div>
     <div class="acts">
       <a class="btn-ghost lk-open" href="${E(l.url)}" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>
       <button class="btn-ghost" onclick="lkToggle('${l.id}')">${l.hidden ? 'Afficher' : 'Cacher'}</button>
@@ -200,7 +200,7 @@ async function refreshQuiet(){
     await saveChain;
     const c = await loadCloud(); if(!c) return;
     LK.list = c.filter(l => !gone.has(l.id)); LK.loaded = true; // la version en ligne fait foi lsSet(LS_LIST, JSON.stringify(LK.list));
-    renderList(); try { decorateNotes(); } catch(e){}
+    renderList(); try { decorateNotes(); decorateInsp(); } catch(e){}
   } catch(e){ LK.loaded = true; }
 }
 
@@ -237,7 +237,7 @@ window.lkEditSave = async id => {
 async function saveUrl(url){
   const r = await addLink(url);
   toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓');
-  renderList(); try { decorateNotes(); } catch(e){}
+  renderList(); try { decorateNotes(); decorateInsp(); } catch(e){}
   return r;
 }
 window.lkAddFromInput = async () => {
@@ -261,19 +261,19 @@ window.lkEnableDetect = async () => {
 };
 
 // ---------- Détection du lien copié ----------
-function banner(url, many){
+function banner(url, many, kind, meta){
   style();
   const old = document.getElementById('lkBanner'); if(old) old.remove();
   const b = document.createElement('div'); b.id = 'lkBanner';
   b.innerHTML = many
     ? `<b>${ICON} ${many.length} liens dans ta note</b><small>${E(many.map(host).join(', '))}</small>
     <div class="row" style="display:flex;gap:8px"><button id="lkBy">Tout enregistrer dans Mes liens</button><button id="lkBn" class="btn-ghost">Ignorer</button></div>`
-    : `<b>${ICON} ${arguments[2] === 'note' ? 'Lien dans ta note' : 'Lien copié'}</b><small>${E(url)}</small>
+    : `<b>${ICON} ${kind === 'note' ? 'Lien dans ta note' : kind === 'insp' ? 'Lien de ton inspiration' : 'Lien copié'}</b><small>${E(meta && meta.title ? meta.title + ' · ' : '')}${E(url)}</small>
     <div class="row" style="display:flex;gap:8px"><button id="lkBy">Enregistrer dans Mes liens</button><button id="lkBn" class="btn-ghost">Ignorer</button></div>`;
   document.body.appendChild(b);
   const close = () => { clearTimeout(tm); b.remove(); };
   const tm = setTimeout(close, 20000);
-  b.querySelector('#lkBy').onclick = async () => { close(); if(many){ const n = await saveFromNotes(many.map(u => ({ url: u }))); toast(`${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓`); renderList(); decorateNotes(); } else await saveUrl(url); };
+  b.querySelector('#lkBy').onclick = async () => { close(); if(many){ const n = await saveFromNotes(many.map(u => ({ url: u }))); toast(`${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓`); renderList(); decorateNotes(); } else { const r = await addLink(url, meta); toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓'); renderList(); try { decorateNotes(); } catch(e){} } };
   b.querySelector('#lkBn').onclick = close;
 }
 let checking = false;
@@ -308,17 +308,30 @@ function pendingFromNotes(){
     if(n.archived) continue;
     for(const u of allUrls((n.title || '') + ' ' + (n.content || ''))){
       const k = norm(u); if(have.has(k) || seen.has(k)) continue;
-      seen.add(k); out.push({ url: u, noteId: n.id, from: noteTitle(n) });
+      seen.add(k); out.push({ url: u, noteId: n.id, from: noteTitle(n), source: 'note' });
     }
   }
   return out;
 }
+// Inspirations : le lien de leur page (Instagram, site...) peut aussi aller dans Mes liens, avec le nom de l'inspiration.
+const inspList = () => { try { return typeof inspirations !== 'undefined' && Array.isArray(inspirations) ? inspirations : []; } catch(e){ return []; } };
+function inspUrl(i){ return i && i.link ? extractUrl(i.link) : ''; }
+function pendingFromInsp(){
+  const have = new Set(LK.list.map(l => norm(l.url))), out = [], seen = new Set();
+  for(const i of inspList()){
+    const u = inspUrl(i); if(!u) continue;
+    const k = norm(u); if(have.has(k) || seen.has(k)) continue;
+    seen.add(k); out.push({ url: u, title: i.name || autoTitle(u), note: [i.category, i.platform].filter(Boolean).join(' · '), refId: i.id, from: i.name || 'Inspiration', source: 'inspiration' });
+  }
+  return out;
+}
+const pendingAll = () => pendingFromNotes().concat(pendingFromInsp());
 function renderNotesSection(){
   const box = document.getElementById('lkNotes'); if(!box) return;
-  const p = pendingFromNotes();
+  const p = pendingAll();
   box.innerHTML = p.length ? `<div class="item" style="flex-direction:column;align-items:stretch">
-    <div class="row" style="justify-content:space-between"><b>📝 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
-    ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(autoTitle(x.url))}</a><small>dans « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
+    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes et inspirations</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
+    ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(x.title || autoTitle(x.url))}</a><small>${x.source === 'inspiration' ? '💫 inspiration' : '📝 note'} « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
     ${p.length > 8 ? `<small class="ag-hint">Et ${p.length - 8} autre(s)... touche « Tout enregistrer ».</small>` : ''}</div>` : '';
 }
 async function saveFromNotes(items){
@@ -328,14 +341,14 @@ async function saveFromNotes(items){
     for(const x of items){
       if(have.has(norm(x.url))) continue;
       const now = Date.now();
-      list.unshift({ id: newId(), url: x.url, title: autoTitle(x.url), note: '', hidden: false, source: 'note', noteId: x.noteId || null, createdAt: now, updatedAt: now });
+      list.unshift({ id: newId(), url: x.url, title: x.title || autoTitle(x.url), note: x.note || '', hidden: false, source: x.source || 'note', refId: x.refId || x.noteId || null, createdAt: now, updatedAt: now });
       have.add(norm(x.url)); added++;
     }
   });
   return added;
 }
-window.lkNotesAll = async () => { const n = await saveFromNotes(pendingFromNotes()); toast(n ? `${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓` : 'Rien de nouveau'); renderList(); decorateNotes(); };
-window.lkNotesOne = async i => { const x = pendingFromNotes()[i]; if(!x) return; await saveFromNotes([x]); toast('Lien enregistré ✓'); renderList(); decorateNotes(); };
+window.lkNotesAll = async () => { const n = await saveFromNotes(pendingAll()); toast(n ? `${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓` : 'Rien de nouveau'); renderList(); decorateNotes(); };
+window.lkNotesOne = async i => { const x = pendingAll()[i]; if(!x) return; await saveFromNotes([x]); toast('Lien enregistré ✓'); renderList(); decorateNotes(); };
 // Bouton « Mes liens » sur chaque note qui contient un lien, et liens cliquables dans le texte.
 window.lkNoteBtn = async id => {
   const n = noteList().find(x => x.id === id); if(!n) return;
@@ -377,12 +390,54 @@ function decorateNotes(){
     b.onclick = () => window.lkNoteBtn(n.id);
   });
 }
+function decorateInsp(){
+  const have = new Set(LK.list.map(l => norm(l.url)));
+  document.querySelectorAll('#inspirationsList .insp-card').forEach(card => {
+    const edit = card.querySelector('button[onclick^="openInspirationModal"]'); if(!edit) return;
+    const m = /openInspirationModal\((\d+)\)/.exec(edit.getAttribute('onclick') || ''); if(!m) return;
+    const i = inspList().find(x => String(x.id) === m[1]), u = inspUrl(i); if(!u) return;
+    const acts = card.querySelector('.insp-actions'); if(!acts) return;
+    let b = acts.querySelector('.lk-insp-btn');
+    if(!b){ b = document.createElement('button'); b.className = 'lk-insp-btn insp-btn-edit'; acts.insertBefore(b, acts.firstChild); }
+    const done = have.has(norm(u));
+    b.textContent = done ? '🔗 Dans Mes liens ✓' : '🔗 Mes liens';
+    b.title = done ? 'Le lien de cette inspiration est dans Mes liens' : 'Enregistrer le lien de cette inspiration dans Mes liens';
+    b.onclick = async () => {
+      if(!LK.loaded) await refresh();
+      const r = await addLink(u, { title: i.name || autoTitle(u), note: [i.category, i.platform].filter(Boolean).join(' · '), source: 'inspiration', refId: i.id });
+      toast(r.dup ? 'Déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓'); renderList(); decorateInsp();
+    };
+  });
+}
 // On se branche sur l'affichage des notes et leur enregistrement, sans toucher à leur code.
 (function hookNotes(){
   const r = window.renderNotes;
   if(typeof r === 'function' && !r.__lk){
     window.renderNotes = function(){ const out = r.apply(this, arguments); try { decorateNotes(); } catch(e){} return out; };
     window.renderNotes.__lk = true;
+  }
+  const ri = window.renderInspirations;
+  if(typeof ri === 'function' && !ri.__lk){
+    window.renderInspirations = function(){ const out = ri.apply(this, arguments); try { decorateInsp(); } catch(e){} return out; };
+    window.renderInspirations.__lk = true;
+  }
+  const si = window.saveInspiration;
+  if(typeof si === 'function' && !si.__lk){
+    window.saveInspiration = async function(){
+      const val = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
+      const link = val('inspLink'), name = val('inspName'), cat = val('inspCategory'), plat = val('inspPlatform');
+      const out = await si.apply(this, arguments);
+      // Après l'enregistrement : on propose le lien de l'inspiration s'il n'est pas déjà dans Mes liens.
+      try {
+        const u = link ? extractUrl(/^https?:\/\//i.test(link) ? link : 'https://' + link) : '';
+        if(u && name && lsGet(LS_OFF) !== '1' && await userId()){
+          if(!LK.loaded) await refresh();
+          if(!LK.list.some(l => norm(l.url) === norm(u))) banner(u, null, 'insp', { title: name, note: [cat, plat].filter(Boolean).join(' · '), source: 'inspiration' });
+        }
+      } catch(e){}
+      return out;
+    };
+    window.saveInspiration.__lk = true;
   }
   const sv = window.saveNote;
   if(typeof sv === 'function' && !sv.__lk){
@@ -450,5 +505,5 @@ const timer = setInterval(() => { buttons(); if(document.querySelector('.lk-draw
 
 window.MesLiens = { open, add: saveUrl };
 // Quand les liens sont connus, on met à jour les boutons des notes déjà affichées.
-setTimeout(async () => { try { if(await userId()){ await refresh(); decorateNotes(); } } catch(e){} }, 5000);
+setTimeout(async () => { try { if(await userId()){ await refresh(); decorateNotes(); decorateInsp(); } } catch(e){} }, 5000);
 })();
