@@ -674,8 +674,9 @@ function hcSendView(){
       <div class="dropzone">Glisse tes fichiers ou dossiers ici (partout sur la page), ou choisis-les ci-dessous.</div>
       <input type="file" multiple onchange="hcPicked(this)">
       <p class="hcx-actions"><button class="chip" type="button" onclick="this.nextElementSibling.click()">Choisir un dossier</button><input type="file" webkitdirectory multiple hidden onchange="hcPickedFolder(this)"></p>
-      <p class="hint">Les gros fichiers sont envoyés par morceaux. Si la connexion coupe, touche « Réessayer » : l'envoi reprend où il s'était arrêté.</p>
+      <p class="hint">Les gros fichiers sont envoyés par morceaux. Si la connexion coupe, touche « Réessayer » : l'envoi reprend où il s'était arrêté. Tu peux annuler ou supprimer un envoi à tout moment.</p>
       <div id="hcUps"></div>
+      <div id="hcPending"></div>
     </section>
     <section class="card"><p><strong>Envoyer du texte</strong></p>
       <p class="hint" style="margin:0 0 10px">Écris ou colle un texte (un lien, un code, une adresse...) : il est rangé comme un fichier .txt, et tu pourras le copier depuis n'importe quel appareil.</p>
@@ -684,7 +685,7 @@ function hcSendView(){
       <p class="hcx-actions"><button class="chip" type="button" onclick="hcNotePaste()">Coller</button> <button id="hcNoteSend" type="button" onclick="hcSendNote()" disabled>Envoyer le texte</button></p>
       <p id="hcNoteMsg" class="hint"></p>
     </section>`, 'send');
-  hcRenderUps(); hcNoteRestore(); hcApplyScroll();
+  hcRenderUps(); hcLoadPending(); hcNoteRestore(); hcApplyScroll();
 }
 
 async function hcLoadColors(){
@@ -1488,7 +1489,7 @@ window.hcEmptyTrash = async function(){
 };
 
 // ---------- Envoi par morceaux, avec reprise ----------
-const HC_PARALLEL = 3, HC_RETRIES = 5;
+const HC_PARALLEL = 6, HC_RETRIES = 5, HC_STALL_MS = 45000; // 6 morceaux à la fois ; 45 s sans un octet : on coupe et on réessaie
 const hcSleep = ms => new Promise(r => setTimeout(r, ms));
 
 function hcRenderUps(){
@@ -1497,9 +1498,9 @@ function hcRenderUps(){
     <div>${HC_E(u.name)} <span class="hint" style="margin:0">(${HC_SIZE(u.size)})</span></div>
     ${u.state === 'ok' ? '' : `<div class="bar"><i style="width:${u.pct}%"></i></div>`}
     <div class="msg">${HC_E(u.msg)}</div>
-    ${u.state === 'fail' ? `<div class="row">
-      ${u.file ? `<button class="chip" onclick="hcRetry(${u.id})">${HC_IC('refresh', 14)} Réessayer</button>` : ''}
-      <button class="chip" onclick="hcForget(${u.id})">Retirer</button></div>` : ''}</li>`).join('')}</ul>` : '';
+    ${u.state === 'ok' ? '' : `<div class="row">
+      ${u.state === 'fail' && u.file ? `<button class="chip" onclick="hcRetry(${u.id})">${HC_IC('refresh', 14)} Réessayer</button>` : ''}
+      <button class="chip" onclick="hcCancel(${u.id})">${u.state === 'run' ? "Annuler l'envoi" : u.state === 'fail' ? 'Supprimer cet envoi' : 'Retirer de la file'}</button></div>`}</li>`).join('')}</ul>` : '';
 }
 
 // Réessayer un envoi raté : il reprend où il s'était arrêté (les morceaux déjà envoyés sont gardés).
@@ -1509,7 +1510,41 @@ window.hcRetry = function(id){
   const t = document.getElementById('hcTarget'); if(t) u.target = t.value;
   hcRenderUps(); hcQueue();
 };
-window.hcForget = function(id){ HC_ST.ups = HC_ST.ups.filter(x => x.id !== id); hcRenderUps(); };
+// Annuler / supprimer un envoi : coupe les morceaux en cours et efface sur le serveur ce qui était déjà envoyé.
+window.hcCancel = async function(id){
+  const u = HC_ST.ups.find(x => x.id === id); if(!u) return;
+  const wasRunning = u.state === 'run';
+  u.cancelled = true; u.onDone && u.onDone(false);
+  if(u.xhrs) u.xhrs.forEach(x => x.abort());
+  HC_ST.ups = HC_ST.ups.filter(x => x.id !== id); hcRenderUps();
+  if(u.fileId) await hcApi('POST', `/uploads/${u.fileId}/abort`, {}).catch(() => {});
+  if(wasRunning || u.fileId) hcLoadPending();
+};
+window.hcForget = window.hcCancel;
+// Envois pas terminés enregistrés sur le serveur (page fermée en plein envoi) : on peut les supprimer.
+async function hcLoadPending(){
+  const box = document.getElementById('hcPending'); if(!box) return;
+  try {
+    const { uploads } = await hcApi('GET', '/uploads/pending');
+    const active = new Set(HC_ST.ups.map(x => x.fileId).filter(Boolean));
+    const list = uploads.filter(x => !active.has(x.id));
+    box.innerHTML = list.length ? `<p><strong>Envois non terminés</strong></p><ul>${list.map(x => `<li class="up fail">
+      <div>${HC_E(x.encrypted ? 'Fichier chiffré' : x.name)} <span class="hint" style="margin:0">(${HC_SIZE(x.size)})</span></div>
+      <div class="msg">Envoi interrompu, commencé le ${HC_E(HC_DATE(x.createdAt))}. Pour le reprendre, choisis de nouveau le même fichier ; sinon supprime-le.</div>
+      <div class="row"><button class="chip" onclick="hcDropPending('${HC_E(x.id)}')">Supprimer</button></div></li>`).join('')}</ul>` : '';
+  } catch(e){ box.innerHTML = ''; }
+}
+window.hcDropPending = async function(id){
+  try { await hcApi('POST', `/uploads/${id}/abort`, {}); } catch(e){ alert(e.message); }
+  hcLoadPending();
+};
+// Quand la connexion revient, les envois échoués reprennent tout seuls (une fois), là où ils s'étaient arrêtés.
+window.addEventListener('online', () => {
+  let any = false;
+  for(const u of HC_ST.ups) if(u.state === 'fail' && u.file && !u.cancelled && !u.autoTried){ u.autoTried = true; u.state = ''; u.msg = 'En attente...'; any = true; }
+  if(any){ hcRenderUps(); hcQueue(); }
+});
+const hcDur = sec => sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min` : sec >= 60 ? `${Math.floor(sec / 60)} min ${Math.floor(sec % 60)} s` : `${Math.max(1, Math.ceil(sec))} s`;
 let hcUpId = 0;
 
 function hcAddFiles(list, onDone, opts){
@@ -1623,13 +1658,19 @@ async function hcQueue(){
   }
 }
 
-function hcPut(url, blob, onProgress){
+function hcPut(url, blob, onProgress, xhrs){
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
+    let stalled = false, timer;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; x.abort(); }, HC_STALL_MS); };
+    const end = () => { clearTimeout(timer); xhrs && xhrs.delete(x); };
+    xhrs && xhrs.add(x);
+    x.onabort = () => { end(); reject(new Error(stalled ? 'Envoi bloqué (plus de réponse)' : 'Annulé')); };
     x.open('PUT', url);
-    x.upload.onprogress = e => onProgress(e.loaded);
-    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error('Refus du stockage (' + x.status + ')')));
-    x.onerror = () => reject(new Error('Connexion perdue'));
+    x.upload.onprogress = e => { arm(); onProgress(e.loaded); };
+    x.onload = () => { end(); x.status >= 200 && x.status < 300 ? resolve() : reject(new Error('Refus du stockage (' + x.status + ')')); };
+    x.onerror = () => { end(); reject(new Error('Connexion perdue')); };
+    arm();
     x.send(blob);
   });
 }
@@ -1640,6 +1681,7 @@ async function hcUploadOne(u){
   // Même "empreinte" que le site Henzo Cloud : un envoi coupé reprend, même commencé sur le site.
   const baseFp = `${file.name}|${file.size}|${file.lastModified}`;
   let fingerprint = baseFp, uploadName = null, encMeta = null, encKey = null;
+  u.xhrs = u.xhrs || new Set(); u.cancelled = false;
   try {
     set(0, 'Préparation...');
     if(u.encrypted){
@@ -1659,6 +1701,7 @@ async function hcUploadOne(u){
       fingerprint = 'enc:' + await sha(baseFp + '|' + VM.toHex(src.params.prefix)); // sans le nom du fichier
       file = src; // à partir d'ici, « file » est la version chiffrée
     }
+    if(u.cancelled) return;
     const body = { name: uploadName || file.name, size: file.size, type: file.type, fingerprint, target: u.target, device: hcDevice(), ...(u.important ? { important: true } : {}), ...(u.encrypted ? { encrypted: true, encMeta } : {}) };
     let init = await hcApi('POST', '/uploads/init', body);
     // Un fichier important du même nom existe déjà : on demande avant de le remplacer.
@@ -1675,6 +1718,8 @@ async function hcUploadOne(u){
     }
     if(init.skipped){ u.state = 'ok'; u.file = null; if(u.onDone) u.onDone(true); set(100, 'Déjà sauvegardé (fichier identique)'); hcRefresh(); return; }
     const { fileId, partSize, totalParts } = init;
+    u.fileId = fileId;
+    if(u.cancelled){ await hcApi('POST', `/uploads/${fileId}/abort`, {}).catch(() => {}); return; }
     const done = new Set(init.doneParts);
     const sizeOf = n => Math.min(partSize, file.size - (n - 1) * partSize);
     const live = new Map();
@@ -1682,23 +1727,39 @@ async function hcUploadOne(u){
     const refresh = () => {
       const cur = [...live.values()].reduce((s, v) => s + v, 0);
       const pct = file.size ? Math.min(100, ((finished + cur) / file.size) * 100) : 100;
-      set(pct, (init.resumed ? 'Reprise... ' : '') + Math.floor(pct) + ' %');
+      const sent = finished + cur, now = Date.now();
+      samples.push([now, sent]);
+      while(samples.length > 2 && now - samples[0][0] > 8000) samples.shift();
+      const dt = (now - samples[0][0]) / 1000, speed = dt > 0.5 ? (sent - samples[0][1]) / dt : 0;
+      const where = init.location === 'pc' ? 'vers ton PC' : init.waitingForPc ? 'en ligne (ira sur ton PC ensuite)' : 'en ligne';
+      set(pct, (init.resumed ? 'Reprise... ' : '') + Math.floor(pct) + ' % · ' + where + (speed > 0 ? ` · ${HC_SIZE(speed)}/s · reste ${hcDur((file.size - sent) / speed)}` : ''));
     };
+    const samples = [];
     refresh();
     const todo = [];
     for(let n = 1; n <= totalParts; n++) if(!done.has(n)) todo.push(n);
+    // Adresses signées demandées par lots (un aller-retour pour plusieurs morceaux).
+    const signed = new Map();
+    const signBatch = async first => {
+      const nums = [first, ...todo.slice(0, HC_PARALLEL * 2)].filter((v, i, a) => !signed.has(v) && a.indexOf(v) === i);
+      const { urls } = await hcApi('POST', `/uploads/${fileId}/parts`, { partNumbers: nums });
+      for(const k of nums) signed.set(k, urls[k]);
+    };
     const worker = async () => {
-      while(todo.length){
+      while(todo.length && !u.cancelled){
         const n = todo.shift();
         const blob = await file.slice((n - 1) * partSize, (n - 1) * partSize + sizeOf(n));
         for(let attempt = 1; ; attempt++){
           try {
-            const { urls } = await hcApi('POST', `/uploads/${fileId}/parts`, { partNumbers: [n] });
-            await hcPut(urls[n], blob, loaded => { live.set(n, loaded); refresh(); });
+            if(attempt > 1) signed.delete(n); // l'adresse a pu expirer
+            if(!signed.has(n)) await signBatch(n);
+            const url = signed.get(n); signed.delete(n);
+            if(u.cancelled) throw new Error('Annulé');
+            await hcPut(url, blob, loaded => { live.set(n, loaded); refresh(); }, u.xhrs);
             break;
           } catch(err){
             live.delete(n);
-            if(attempt >= HC_RETRIES) throw err;
+            if(u.cancelled || attempt >= HC_RETRIES) throw err;
             set(null, `Problème de connexion, nouvel essai (${attempt}/${HC_RETRIES - 1})...`);
             await hcSleep(1000 * 2 ** attempt);
           }
@@ -1707,6 +1768,7 @@ async function hcUploadOne(u){
       }
     };
     await Promise.all(Array.from({ length: Math.min(HC_PARALLEL, todo.length) }, worker));
+    if(u.cancelled) return;
     set(100, 'Finalisation...');
     await hcApi('POST', `/uploads/${fileId}/complete`, {});
     // Miniature fabriquée sur cet appareil, à partir du fichier (photo, vidéo, PDF, pochette).
@@ -1719,6 +1781,7 @@ async function hcUploadOne(u){
     set(100, u.encrypted ? 'Terminé : chiffré dans ton navigateur puis envoyé 🔒' : init.waitingForPc ? 'Terminé. Ton PC est éteint : le fichier attend en ligne et ira dessus tout seul quand il sera rallumé.' : 'Terminé');
     hcRefresh();
   } catch(e){
+    if(u.cancelled) return; // annulé par l'utilisateur : déjà retiré de la liste
     u.state = 'fail'; if(u.onDone) u.onDone(false); // on garde le fichier pour le bouton Réessayer
     set(null, `${e.message} Touche « Réessayer » : l'envoi reprendra où il s'était arrêté.`);
   }
