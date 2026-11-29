@@ -251,14 +251,14 @@ window.addEventListener('online', () => { if(V && lsGet('cf_dirty_' + V.uid)) pe
 // ---------- Ouvrir / verrouiller ----------
 async function newVault(master){
   const salt = rnd(16), kek = await kdf(master, salt, KDF_ITER), vk = await vkNew();
-  const data = { v: 1, items: [], settings: { autolock: 2, clip: 30, presets: [], gen: Object.assign({}, GEN_DEF) } };
+  const data = { v: 1, items: [], settings: { autolock: 2, clip: 30, old: 12, snooze: 0, presets: [], gen: Object.assign({}, GEN_DEF) } };
   const rec = { kdf_salt: b64(salt), kdf_iter: KDF_ITER, wrapped_vk: await aesEnc(kek, await vkRaw(vk)), blob: await encJson(vk, data), version: 0 };
   V = { uid: ctx.uid, vk, data, rec, cv: 0, onCloud: false, pwned: {} };
   await persist();
 }
 async function unlockWith(vk, rec){
   const data = await decJson(vk, rec.blob);
-  data.items = data.items || []; data.settings = Object.assign({ autolock: 2, clip: 30, presets: [], gen: Object.assign({}, GEN_DEF) }, data.settings || {});
+  data.items = data.items || []; data.settings = Object.assign({ autolock: 2, clip: 30, old: 12, snooze: 0, presets: [], gen: Object.assign({}, GEN_DEF) }, data.settings || {});
   V = { uid: ctx.uid, vk, data, rec, cv: rec.version || 0, onCloud: ctx.onCloud, pwned: {} };
   // Modifs faites hors ligne : on fusionne avec la version du cloud
   const local = lsJson('cf_rec_' + V.uid);
@@ -365,14 +365,21 @@ async function copy(text, what){
 }
 
 // ---------- Audit ----------
+// Rappel des vieux mots de passe : au bout de combien de mois un mot de passe est jugé « ancien » (0 = jamais)
+const OLD_CHOICES = [[6, '6 mois'], [12, '1 an'], [24, '2 ans'], [0, 'Jamais']];
+const oldMonths = () => { const m = V && V.data.settings.old; return m === 0 ? 0 : (+m > 0 ? +m : 12); };
+const oldLabel = () => (OLD_CHOICES.find(c => c[0] === oldMonths()) || [0, oldMonths() + ' mois'])[1];
+const pwAge = i => now() - (i.pt || i.cr || i.up);
+const isOld = i => oldMonths() > 0 && i.type === 'login' && !!i.pass && pwAge(i) > oldMonths() * 30.4375 * DAY;
+const ageText = i => { const m = Math.floor(pwAge(i) / (30.4375 * DAY)); return m < 1 ? 'moins d\'un mois' : m < 24 ? m + ' mois' : Math.floor(m / 12) + ' ans'; };
 function audit(){
   const L = live().filter(i => i.type === 'login' && i.pass);
   const byPass = {}; L.forEach(i => { (byPass[i.pass] = byPass[i.pass] || []).push(i); });
   const reused = L.filter(i => byPass[i.pass].length > 1);
   const weak = L.filter(i => estimate(i.pass).bits < 45);
-  const old = L.filter(i => now() - (i.pt || i.cr || i.up) > 365 * DAY);
+  const old = L.filter(isOld);
   const pwned = L.filter(i => V.pwned[i.id] > 0);
-  let pen = 0; L.forEach(i => { pen += Math.max(V.pwned[i.id] > 0 ? 1 : 0, byPass[i.pass].length > 1 ? 0.8 : 0, estimate(i.pass).bits < 45 ? 0.7 : 0, now() - (i.pt || i.cr || i.up) > 365 * DAY ? 0.3 : 0); });
+  let pen = 0; L.forEach(i => { pen += Math.max(V.pwned[i.id] > 0 ? 1 : 0, byPass[i.pass].length > 1 ? 0.8 : 0, estimate(i.pass).bits < 45 ? 0.7 : 0, isOld(i) ? 0.3 : 0); });
   const score = L.length ? Math.max(0, Math.round(100 * (1 - pen / L.length))) : 100;
   return { L, reused, weak, old, pwned, score, byPass };
 }
@@ -708,7 +715,7 @@ const INFO = {
   audit: ['La note de santé', '<p>Une note sur 100 qui résume la solidité de tes mots de passe. Elle baisse si certains sont <b>faibles</b>, <b>réutilisés</b>, <b>anciens</b> ou <b>piratés</b>. Corrige ceux de la liste pour la faire monter.</p>'],
   weak: ['Mots de passe faibles', '<p>Ils sont courts ou trop simples : un pirate peut les deviner vite. Remplace-les par un mot de passe généré.</p>'],
   reused: ['Mots de passe réutilisés', '<p>Le <b>même</b> mot de passe sur plusieurs sites : si l\'un des sites est piraté, tous tes comptes liés sont en danger. Utilise un mot de passe différent par site.</p>'],
-  old: ['Mots de passe anciens', '<p>Pas changés depuis plus d\'un an. Ce n\'est pas grave pour un site sans importance, mais change vite ceux de ta banque ou de ton e-mail de temps en temps.</p>'],
+  old: ['Rappel des vieux mots de passe', '<p>Un mot de passe qui n\'a pas changé depuis longtemps est plus risqué : si un site a été piraté sans que tu le saches, le voleur peut encore s\'en servir.</p><p>Quand un mot de passe dépasse le délai que tu choisis (dans <b>Réglages</b>), le coffre te le <b>rappelle en haut de ta liste</b> et le marque « ancien ». Pour le remettre à zéro, change-le sur le site puis mets le nouveau ici : la date se met à jour toute seule.</p><p>Tu peux faire taire le rappel pendant 7 jours avec « Plus tard », ou le couper complètement en choisissant « Jamais ».</p>'],
   pwned: ['Mots de passe piratés', '<p>Le bouton « Vérifier les fuites » compare tes mots de passe à une grande liste de mots de passe volés (service <b>Have I Been Pwned</b>).</p><p><b>Ton mot de passe n\'est jamais envoyé.</b> Seuls les 5 premiers caractères d\'une empreinte à sens unique partent, ce qui ne permet pas de le retrouver.</p><p>S\'il apparaît dans une fuite, change-le tout de suite.</p>'],
   sharelink: ['Le lien à usage unique', '<p>Tu obtiens <b>un lien</b> à envoyer (message, e-mail). La personne l\'ouvre, voit le mot de passe, et <b>le lien meurt aussitôt</b> : impossible de le rouvrir. Il expire aussi tout seul après le délai choisi.</p><p>Le contenu est chiffré avant de partir, et la clé est dans le lien lui-même : le serveur ne peut rien lire. La personne n\'a pas besoin de compte.</p>'],
   shareacc: ['Envoyer à un compte Henzo', '<p>Pour partager avec quelqu\'un qui a aussi la Super App. Tu tapes son e-mail, et le mot de passe arrive <b>directement dans son coffre</b> (onglet Partages), chiffré pour lui seul.</p><p>Il faut que cette personne ait <b>activé le partage</b> dans son coffre. C\'est une <b>copie</b> : si tu changes ensuite le mot de passe, elle garde l\'ancien.</p>'],
@@ -870,14 +877,16 @@ function listHtml(){
   }
   const a = audit();
   return `<div class="cf-card cf-list">${L.map(i => {
-    const flag = i.type === 'login' && i.pass ? (V.pwned[i.id] > 0 ? ['piraté', 'Ce mot de passe a fuité sur internet', ''] : a.byPass[i.pass] && a.byPass[i.pass].length > 1 ? ['réutilisé', 'Le même mot de passe est utilisé ailleurs', 'amb'] : estimate(i.pass).bits < 45 ? ['faible', 'Mot de passe trop facile à deviner', 'amb'] : null) : null;
+    const flag = i.type === 'login' && i.pass ? (V.pwned[i.id] > 0 ? ['piraté', 'Ce mot de passe a fuité sur internet', ''] : a.byPass[i.pass] && a.byPass[i.pass].length > 1 ? ['réutilisé', 'Le même mot de passe est utilisé ailleurs', 'amb'] : estimate(i.pass).bits < 45 ? ['faible', 'Mot de passe trop facile à deviner', 'amb'] : isOld(i) ? ['ancien', 'Pas changé depuis ' + ageText(i), 'amb'] : null) : null;
     return `<button class="cf-it" data-a="open:${esc(i.id)}">${av(i)}<div class="t"><b>${esc(i.name || 'Sans nom')}</b><small>${esc(i.user || i.email || i.url || TYPES[i.type].l)}</small></div>${i.fav ? `<span class="cf-fav" title="Favori">${ic('star', 17, 'fill')}</span>` : ''}${flag ? `<span class="cf-tag ${flag[2]}" title="${esc(flag[1])}">${flag[0]}</span>` : ''}<span class="chev">${ic('chev', 18)}</span></button>`;
   }).join('')}</div>`;
 }
 function viewList(b){
   const q = S.q.trim().toLowerCase();
   const cnt = f => items().filter(i => matches(i, f, '')).length;
-  b.innerHTML = `<div class="cf-bar"><label class="cf-search">${ic('search', 18)}<input id="cfQ" type="search" placeholder="Rechercher un nom, un site…" value="${esc(S.q)}" autocomplete="off"></label><button class="cf-btn pri" data-a="new" aria-label="Ajouter">${ic('plus', 18)}<span>Ajouter</span></button></div>
+  const olds = audit().old, showRemind = olds.length && S.filter === 'all' && !q && now() > (st().snooze || 0);
+  const remind = showRemind ? `<div class="cf-note" style="align-items:center;flex-wrap:wrap"><span style="color:#e0a43a">${ic('alert', 22)}</span><span style="flex:1 1 180px"><b>${olds.length} mot${olds.length > 1 ? 's' : ''} de passe à changer.</b> ${olds.length > 1 ? 'Ils n\'ont' : 'Il n\'a'} pas changé depuis plus de ${esc(oldLabel())}. ${info('old')}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button class="cf-btn sm pri" data-a="v:audit">Voir</button><button class="cf-btn sm" data-a="snooze">Plus tard</button></span></div>` : '';
+  b.innerHTML = remind + `<div class="cf-bar"><label class="cf-search">${ic('search', 18)}<input id="cfQ" type="search" placeholder="Rechercher un nom, un site…" value="${esc(S.q)}" autocomplete="off"></label><button class="cf-btn pri" data-a="new" aria-label="Ajouter">${ic('plus', 18)}<span>Ajouter</span></button></div>
   <div class="cf-chips">${FILTERS.map(f => `<button class="cf-chip ${S.filter === f[0] ? 'on' : ''}" data-a="f:${f[0]}">${f[1]}${f[0] !== 'all' ? `<small>${cnt(f[0])}</small>` : ''}</button>`).join('')}</div>
   <div id="cfList">${listHtml()}</div>`;
 }
@@ -896,7 +905,8 @@ function viewDetail(b){
   });
   const totp = i.totp ? `<div class="cf-card"><div class="cf-card-h"><h3>Code 2FA</h3>${info('totp')}<span class="cf-help" style="margin:0" id="cfTotpLeft"></span></div><div style="display:flex;align-items:center;gap:10px"><div class="cf-code" data-totp="${esc(i.id)}" style="flex:1">······</div><button class="cf-ibtn" data-a="copyTotp" title="Copier le code" aria-label="Copier le code">${ic('copy', 18)}</button></div><div class="cf-bar2"><i id="cfTotpBar" style="width:0"></i></div><p class="cf-help">Ce code change toutes les 30 secondes. Tape-le sur le site quand il te le demande.</p></div>` : '';
   const hist = (i.hist || []).length ? `<div class="cf-card"><div class="cf-card-h"><h3>Anciens mots de passe</h3>${info('hist')}</div>${i.hist.map((h, n) => `<div class="cf-fl"><div class="k"><small>Remplacé le ${fmtDate(h.t)}</small><div class="cf-val mono">${S.show['h' + n] ? esc(h.p) : '••••••••••••'}</div></div><button class="cf-ibtn sm" data-a="eye:h${n}" aria-label="Afficher ou masquer">${ic(S.show['h' + n] ? 'eyeoff' : 'eye', 17)}</button><button class="cf-ibtn sm" data-a="copyH:${n}" aria-label="Copier">${ic('copy', 17)}</button></div>`).join('')}</div>` : '';
-  const strength = i.type === 'login' && i.pass ? `<div style="margin-top:6px"><div class="cf-card-h" style="margin:0"><span class="cf-help" style="margin:0;flex:1">Force du mot de passe</span>${info('strength')}</div>${meter(estimate(i.pass).bits)}</div>` : '';
+  const ageLine = i.type === 'login' && i.pass ? `<p class="cf-help" style="margin:10px 0 0;${isOld(i) ? 'color:#e0a43a;font-weight:600' : ''}">Mot de passe changé pour la dernière fois le ${fmtDate(i.pt || i.cr || i.up)} (il y a ${ageText(i)})${isOld(i) ? ' : pense à le changer.' : '.'} ${info('old')}</p>` : '';
+  const strength = i.type === 'login' && i.pass ? `<div style="margin-top:6px"><div class="cf-card-h" style="margin:0"><span class="cf-help" style="margin:0;flex:1">Force du mot de passe</span>${info('strength')}</div>${meter(estimate(i.pass).bits)}</div>${ageLine}` : '';
   const acts = i.del
     ? `<button class="cf-act pri" data-a="restore">${ic('refresh', 22)}Restaurer</button><button class="cf-act dng" data-a="purge">${ic('trash', 22)}Supprimer</button>`
     : `<button class="cf-act pri" data-a="edit">${ic('edit', 22)}Modifier</button><button class="cf-act" data-a="share">${ic('share', 22)}Partager</button><button class="cf-act${i.fav ? ' on' : ''}" data-a="fav">${ic('star', 22, i.fav ? 'fill' : '')}Favori</button><button class="cf-act dng" data-a="trash">${ic('trash', 22)}Corbeille</button>`;
@@ -1005,7 +1015,7 @@ function viewAudit(b){
     <p class="cf-help" style="margin:0 0 12px">On compare tes mots de passe à une grande liste de mots de passe volés. <b>Aucun de tes mots de passe n'est envoyé.</b></p>
     <button class="cf-btn pri wide" data-a="pwned" ${n ? '' : 'disabled'}>${ic('shield', 18)} Lancer la vérification</button>
     <div id="cfPwnProg" class="cf-help">${V.pwnedDone ? 'Dernière vérification : ' + new Date(V.pwnedDone).toLocaleTimeString('fr-FR') : ''}</div></div>
-  ${grp('Piratés', a.pwned, i => V.pwned[i.id].toLocaleString('fr-FR') + ' fuites', 'pwned')}${grp('Faibles', a.weak, i => estimate(i.pass).label, 'weak')}${grp('Réutilisés', a.reused, () => 'réutilisé', 'reused')}${grp('Anciens (plus d\'un an)', a.old, i => Math.floor((now() - (i.pt || i.cr || i.up)) / DAY / 30) + ' mois', 'old')}
+  ${grp('Piratés', a.pwned, i => V.pwned[i.id].toLocaleString('fr-FR') + ' fuites', 'pwned')}${grp('Faibles', a.weak, i => estimate(i.pass).label, 'weak')}${grp('Réutilisés', a.reused, () => 'réutilisé', 'reused')}${grp('Anciens (plus de ' + oldLabel() + ')', a.old, i => ageText(i), 'old')}
   ${n && !a.pwned.length && !a.weak.length && !a.reused.length && !a.old.length ? `<div class="cf-note"><span class="cf-ok">${ic('check', 20)}</span><span>Tout est en ordre. Aucun mot de passe faible, réutilisé, ancien ou piraté repéré. Bravo !</span></div>` : ''}`;
 }
 
@@ -1016,6 +1026,7 @@ function viewSettings(b){
   b.innerHTML = `<div class="cf-card"><div class="cf-card-h"><h3>Verrouillage</h3></div>
     <div class="cf-set"><div class="k"><b>Verrouillage automatique ${info('autolock')}</b><small>Le coffre se referme tout seul après ce délai sans activité.</small></div>${sel('autolock', [[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes']])}</div>
     <div class="cf-set"><div class="k"><b>Effacer le presse-papiers ${info('clip')}</b><small>Un mot de passe copié est effacé de la mémoire après ce délai.</small></div>${sel('clip', [[15, '15 secondes'], [30, '30 secondes'], [60, '1 minute'], [0, 'Jamais']])}</div>
+    <div class="cf-set"><div class="k"><b>Rappel des vieux mots de passe ${info('old')}</b><small>Le coffre te prévient quand un mot de passe n'a pas changé depuis ce délai.</small></div>${sel('old', OLD_CHOICES)}</div>
     <div class="cf-set"><div class="k"><b>Code PIN ${info('quick')}</b><small>${q.pin ? 'Activé sur cet appareil. Effacé après 5 erreurs.' : 'Ouvre le coffre avec 6 chiffres au lieu du mot de passe maître.'}</small></div><button class="cf-btn sm" data-a="${q.pin ? 'pinOff' : 'pinOn'}">${q.pin ? 'Désactiver' : 'Activer'}</button></div>
     ${bioOK() ? `<div class="cf-set"><div class="k"><b>Empreinte / Face ID ${info('quick')}</b><small>${q.bio ? 'Activé sur cet appareil.' : 'Ouvre le coffre avec ton empreinte ou ton visage.'}</small></div><button class="cf-btn sm" data-a="${q.bio ? 'bioOff' : 'bioOn'}">${q.bio ? 'Désactiver' : 'Activer'}</button></div>` : ''}
     <div class="cf-set"><div class="k"><b>Mot de passe maître ${info('master')}</b><small>Change la clé de ton coffre. Tes données restent intactes.</small></div><button class="cf-btn sm" data-a="chgMaster">Changer</button></div></div>
@@ -1210,6 +1221,7 @@ async function actions(a, arg, el){
   const cur = V && S.id ? getItem(S.id) : null;
   switch(a){
     case 'info': infoBox(arg); break;
+    case 'snooze': st().snooze = now() + 7 * DAY; await persist(); renderBody(); toast('Rappel reporté de 7 jours'); break;
     case 'setType': { const f = el.closest('form'); S.edit = readForm(f, S.edit); S.edit.type = arg; renderBody(); break; }
     case 'gmode': S.gen.mode = arg; S.genOut = null; renderBody(); break;
     case 'gstep': { const [k, d] = arg.split(':'); S.gen[k] = Math.max(1, Math.min(20, (S.gen[k] | 0) + (+d))); S.genOut = null; renderBody(); break; }
