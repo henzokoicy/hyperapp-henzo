@@ -679,13 +679,16 @@ function hcSendView(){
       <div id="hcPending"></div>
     </section>
     <section class="card"><p><strong>Envoyer du texte</strong></p>
-      <p class="hint" style="margin:0 0 10px">Écris ou colle un texte (un lien, un code, une adresse...) : il est rangé comme un fichier .txt, et tu pourras le copier depuis n'importe quel appareil.</p>
+      <p class="hint" style="margin:0 0 10px">Écris ou colle un texte (un lien, un code, une adresse...) : il est rangé comme un fichier .txt, et tu pourras le copier depuis n'importe quel appareil. Tu peux y joindre des fichiers (photos, captures d'écran, etc.).</p>
       <input id="hcNoteTitle" maxlength="80" placeholder="Titre (facultatif)" oninput="hcNoteSave()">
-      <textarea id="hcNoteText" rows="5" placeholder="Écris ou colle ton texte ici..." oninput="hcNoteSync();hcNoteSave()"></textarea>
-      <p class="hcx-actions"><button class="chip" type="button" onclick="hcNotePaste()">Coller</button> <button id="hcNoteSend" type="button" onclick="hcSendNote()" disabled>Envoyer le texte</button></p>
+      <textarea id="hcNoteText" rows="5" placeholder="Écris ou colle ton texte ici..." oninput="hcNoteSync();hcNoteSave()" onpaste="hcNotePasteEvt(event)"></textarea>
+      <div id="hcNoteFiles"></div>
+      <input id="hcNoteAttach" type="file" multiple hidden onchange="hcNoteAttach(this)">
+      <p class="hcx-actions"><button class="chip" type="button" onclick="hcNotePaste()">Coller</button> <button class="chip" type="button" onclick="document.getElementById('hcNoteAttach').click()">📎 Joindre des fichiers</button> <button id="hcNoteSend" type="button" onclick="hcSendNote()" disabled>Envoyer</button></p>
+      <p class="hint" style="margin:6px 0 0">Tu peux joindre photos, captures d'écran, vidéos, documents... avec ou sans texte. Une capture copiée se colle directement dans la zone de texte.</p>
       <p id="hcNoteMsg" class="hint"></p>
     </section>`, 'send');
-  hcRenderUps(); hcLoadPending(); hcNoteRestore(); hcApplyScroll();
+  hcRenderUps(); hcLoadPending(); hcNoteRestore(); hcRenderNoteFiles(); hcApplyScroll();
 }
 
 async function hcLoadColors(){
@@ -1576,26 +1579,70 @@ function hcNoteRestore(){
 }
 window.hcNoteSync = function(){
   const t = document.getElementById('hcNoteText'), b = document.getElementById('hcNoteSend');
-  if(t && b) b.disabled = !t.value.trim();
+  if(t && b) b.disabled = !t.value.trim() && !(HC_ST.noteFiles && HC_ST.noteFiles.length);
+};
+// Fichiers joints au message (photos, captures d'écran, etc.), gardés en mémoire jusqu'à l'envoi.
+HC_ST.noteFiles = [];
+function hcRenderNoteFiles(){
+  const box = document.getElementById('hcNoteFiles'); if(!box) return;
+  box.innerHTML = HC_ST.noteFiles.length ? `<ul class="hc-attach">${HC_ST.noteFiles.map((f, i) => `<li class="up">
+    ${f.type.startsWith('image/') ? `<img alt="" src="${URL.createObjectURL(f)}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">` : '📎 '}${HC_E(f.name)} <span class="hint" style="margin:0">(${HC_SIZE(f.size)})</span>
+    <button class="chip" type="button" onclick="hcNoteUnattach(${i})">Retirer</button></li>`).join('')}</ul>` : '';
+  hcNoteSync();
+}
+function hcNoteAddFiles(list){
+  for(let f of list){
+    // Une capture collée s'appelle « image.png » : on lui donne un vrai nom.
+    if(/^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) f = new File([f], `Capture du ${hcStamp()}.${f.name.split('.').pop().toLowerCase()}`, { type: f.type, lastModified: Date.now() });
+    HC_ST.noteFiles.push(f);
+  }
+  hcRenderNoteFiles();
+}
+window.hcNoteAttach = function(input){ const l = [...input.files]; input.value = ''; hcNoteAddFiles(l); };
+window.hcNoteUnattach = function(i){ HC_ST.noteFiles.splice(i, 1); hcRenderNoteFiles(); };
+// Ctrl+V (ou appui long > Coller) d'une image ou d'un fichier dans la zone de texte : il est joint.
+window.hcNotePasteEvt = function(e){
+  const files = [...((e.clipboardData && e.clipboardData.files) || [])];
+  if(files.length){ e.preventDefault(); hcNoteAddFiles(files); }
 };
 window.hcNotePaste = async function(){
   const t = document.getElementById('hcNoteText'); if(!t) return;
   try {
+    // Image copiée (capture d'écran...) : on la joint ; sinon on colle le texte.
+    if(navigator.clipboard.read){
+      try {
+        const items = await navigator.clipboard.read(); const imgs = [];
+        for(const it of items){ const ty = it.types.find(x => x.startsWith('image/')); if(ty){ const b = await it.getType(ty); imgs.push(new File([b], 'image.' + (ty.split('/')[1] || 'png'), { type: ty })); } }
+        if(imgs.length){ hcNoteAddFiles(imgs); return; }
+      } catch(e){ /* on essaie le texte */ }
+    }
     const x = await navigator.clipboard.readText();
     if(x){ t.value += (t.value && !t.value.endsWith('\n') ? '\n' : '') + x; hcNoteSync(); }
   } catch(e){ const m = document.getElementById('hcNoteMsg'); if(m) m.textContent = 'Ton navigateur refuse de lire le presse-papiers : colle avec appui long (ou Ctrl+V) dans la zone.'; }
 };
 window.hcSendNote = function(){
   const t = document.getElementById('hcNoteText'), ti = document.getElementById('hcNoteTitle'), m = document.getElementById('hcNoteMsg');
-  if(!t || !t.value.trim()) return;
-  const title = (ti.value || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
-  const file = new File([t.value], `${title || 'Texte du ' + hcStamp()}.txt`, { type: 'text/plain', lastModified: Date.now() });
+  if(!t) return;
+  const text = t.value.trim(), attached = HC_ST.noteFiles.slice();
+  if(!text && !attached.length) return;
+  const list = [];
+  if(text){
+    const title = (ti.value || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+    list.push(new File([t.value], `${title || 'Texte du ' + hcStamp()}.txt`, { type: 'text/plain', lastModified: Date.now() }));
+  }
+  list.push(...attached);
   m.textContent = 'Envoi...';
-  hcAddFiles([file], ok => {
+  let left = list.length, okAll = true;
+  hcAddFiles(list, ok => {
+    if(!ok) okAll = false;
+    if(--left > 0) return; // on attend la fin de tous les fichiers
     const t2 = document.getElementById('hcNoteText'), m2 = document.getElementById('hcNoteMsg');
-    if(!t2) return; // fenêtre fermée entre-temps
-    if(ok){ t2.value = ''; document.getElementById('hcNoteTitle').value = ''; hcNoteSave(); m2.textContent = 'Texte enregistré dans la liste. Touche-le pour le copier.'; hcNoteSync(); }
-    else m2.textContent = "L'envoi a échoué (voir plus haut). Ton texte est gardé : réessaie.";
+    if(okAll){
+      HC_ST.noteFiles = HC_ST.noteFiles.filter(f => !attached.includes(f));
+      if(!t2) return; // fenêtre fermée entre-temps
+      t2.value = ''; document.getElementById('hcNoteTitle').value = ''; hcNoteSave(); hcRenderNoteFiles();
+      m2.textContent = attached.length ? 'Envoyé. Retrouve le texte et les fichiers dans la liste.' : 'Texte enregistré dans la liste. Touche-le pour le copier.';
+    } else if(m2) m2.textContent = "L'envoi a échoué (voir plus haut). Ton texte et tes fichiers sont gardés : réessaie.";
   });
 };
 
