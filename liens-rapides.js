@@ -21,7 +21,7 @@ const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 const newId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 
-const LK = { list: [], q: '', showHidden: false, loaded: false };
+const LK = { list: [], q: '', cat: 'all', loaded: false };
 
 // ---------- URL ----------
 function extractUrl(text){
@@ -117,50 +117,142 @@ async function addLink(url, extra){
   });
 }
 
-// ---------- Fenêtre « Mes liens » ----------
-let styled = false;
+// ---------- Fenêtre « Mes liens » (même disposition que « Fichiers » : menu à gauche, cartes, recherche) ----------
+const BURGER = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+const IBP = {
+  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.7A17 17 0 0 0 2 12s3.5 6 10 6a9.7 9.7 0 0 0 4-.9"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+};
+const ib = (name, title, cls, js) => `<button class="ibtn ${cls || ''}" type="button" title="${E(title)}" onclick="${js}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IBP[name]}</svg></button>`;
+
+const SOCIAL_RE = /(instagram|facebook|fb\.com|tiktok|twitter|(^|\.)x\.com|linkedin|pinterest|snapchat|threads\.net|whatsapp|wa\.me|t\.me|telegram|behance|dribbble)/i;
+const MEDIA_RE = /(youtube|youtu\.be|vimeo|spotify|soundcloud|deezer|dailymotion|twitch)/i;
+const kindOf = u => { const h = host(u); return SOCIAL_RE.test(h) ? 'social' : MEDIA_RE.test(h) ? 'media' : 'other'; };
+const CATS = [['all', 'Tous'], ['social', 'Réseaux sociaux'], ['media', 'Vidéos et musique'], ['note', 'Notes'], ['insp', 'Inspirations'], ['other', 'Autres sites'], ['hidden', 'Cachés']];
+const CAT_DESC = {
+  all: 'Tous tes liens importants, les mêmes sur ton téléphone et ton PC. Touche une carte pour ouvrir le lien.',
+  social: 'Instagram, Facebook, TikTok, LinkedIn...',
+  media: 'YouTube, Vimeo, Spotify...',
+  note: 'Les liens venus de ton bloc-notes.',
+  insp: 'Les liens venus de tes inspirations.',
+  other: 'Les autres sites.',
+  hidden: 'Les liens que tu as cachés : ils ne s\'affichent pas dans les autres catégories.',
+  import: 'Des liens écrits dans tes notes et tes inspirations, pas encore dans Mes liens.',
+};
+function inCat(l, k){
+  if(k === 'hidden') return !!l.hidden;
+  if(l.hidden) return false;
+  if(k === 'all') return true;
+  if(k === 'note') return l.source === 'note';
+  if(k === 'insp') return l.source === 'inspiration';
+  return kindOf(l.url) === k;
+}
+const catLabel = k => k === 'import' ? 'À importer' : (CATS.find(c => c[0] === k) || CATS[0])[1];
+function bucket(t){
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(new Date(t || Date.now()))) / 86400000);
+  if(diff <= 0) return ["Aujourd'hui", 0]; if(diff === 1) return ['Hier', 1]; if(diff <= 7) return ['7 derniers jours', 2]; if(diff <= 30) return ['30 derniers jours', 3];
+  return ['Plus ancien', 4];
+}
+const fmtDay = t => { try { return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); } catch(e){ return ''; } };
+
+let cssDone = false;
 function style(){
-  if(styled) return; styled = true;
-  const s = document.createElement('style');
+  if(cssDone) return true;
+  if(!window.HCUI || !HCUI.style) return false;
+  HCUI.style(); // le même habillage que « Fichiers »
+  const css = ['hcStyle', 'hcStyleX'].map(id => { const e = document.getElementById(id); return e ? e.textContent : ''; }).join('\n').replace(/#hcSheet/g, '#lkSheet').replace(/#hcCats/g, '#lkCats');
+  const s = document.createElement('style'); s.id = 'lkStyle';
   s.textContent = `
-  .lk .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .lk .item{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px;border:1px solid var(--border,#2a2d28);border-radius:14px;margin:8px 0}
-  .lk .item.off{opacity:.55}
-  .lk .ico{flex:0 0 38px;height:38px;border-radius:10px;background:color-mix(in srgb,var(--accent,#c5f82a) 18%,transparent);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase}
-  .lk .txt{flex:1;min-width:0}
-  .lk .txt a{color:inherit;font-weight:700;text-decoration:none;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .lk .txt small{display:block;color:var(--muted,#8a8f86);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .lk .acts{display:flex;gap:6px;flex:1 1 100%;flex-wrap:wrap}
-  .lk .acts .lk-open{background:var(--accent,#c5f82a);color:#0d0f0c;font-weight:700;border-color:transparent;text-decoration:none;display:inline-flex;align-items:center;padding:6px 14px;border-radius:12px;font-size:13px}
-  .lk .acts .lk-open:hover{filter:brightness(1.08)}
-  .lk .acts button{padding:6px 10px;font-size:12px;margin:0}
-  .lk input[type=text],.lk input[type=url],.lk textarea{width:100%;box-sizing:border-box}
+  #lkSheet .hcx .lk-add{display:flex;gap:8px;align-items:center;margin-top:12px}
+  #lkSheet .hcx .lk-add input{margin:0;flex:1;min-width:0}
+  #lkSheet .hcx .lk-add button{flex:0 0 auto;white-space:nowrap}
+  #lkSheet .hcx .lk-th{font-size:1.9rem;cursor:pointer;text-transform:none}
+  #lkSheet .hcx .lk-th small{max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none;font-size:.62rem}
+  #lkSheet .hcx .f.off{opacity:.6}
+  #lkSheet .hcx .fm-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+  #lkSheet .hcx .fm-grid .a{flex-wrap:nowrap;gap:4px}
+  #lkSheet .hcx .fm-grid .ibtn{width:30px;height:30px;padding:6px}
+  #lkSheet .hcx .lk-add input{width:auto}
+  @media (max-width:820px){#lkSheet .hcx .fm-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}#lkSheet .hcx .fm-grid .ibtn{width:26px;height:26px;padding:5px;border-radius:8px}#lkSheet .hcx .fm-grid .a{gap:2px}#lkSheet .hcx .lk-add{flex-wrap:wrap}#lkSheet .hcx .lk-add input{flex:1 1 100%}}
+  #lkSheet .hcx .f .a .chip{padding:6px 12px;font-size:.8rem}
   #lkBanner{position:fixed;left:12px;right:12px;bottom:16px;z-index:100000;max-width:460px;margin:0 auto;background:var(--card,#161814);color:var(--text,#fff);border:1px solid var(--accent,#c5f82a);border-radius:16px;padding:14px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lkBanner b{display:block;margin-bottom:2px}
-  #lkBanner small{display:block;color:var(--muted,#8a8f86);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:10px}`;
-  document.head.appendChild(s);
+  #lkBanner small{display:block;color:var(--muted,#8a8f86);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:10px}` + '\n' + css;
+  document.head.appendChild(s); cssDone = true; return true;
 }
-function itemHtml(l){
-  return `<div class="item${l.hidden ? ' off' : ''}">
-    <div class="ico">${E(host(l.url).charAt(0))}</div>
-    <div class="txt"><a href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.title || host(l.url))}</a><small>${l.source === 'note' ? '📝 ' : l.source === 'inspiration' ? '💫 ' : ''}${E(host(l.url))}${l.note ? ' · ' + E(l.note) : ''}</small></div>
-    <div class="acts">
-      <a class="btn-ghost lk-open" href="${E(l.url)}" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>
-      <button class="btn-ghost" onclick="lkToggle('${l.id}')">${l.hidden ? 'Afficher' : 'Cacher'}</button>
-      <button class="btn-ghost" onclick="lkCopy('${l.id}')" title="Copier">📋</button>
-      <button class="btn-ghost" onclick="lkEdit('${l.id}')" title="Modifier">✏️</button>
-      <button class="btn-ghost" onclick="lkDel('${l.id}')" title="Supprimer" style="color:var(--red,#e5484d)">🗑</button>
+// Le bandeau « Lien copié » a besoin de son style même si la fenêtre n'a jamais été ouverte.
+(function bannerStyle(){
+  const s = document.createElement('style');
+  s.textContent = `#lkBanner{position:fixed;left:12px;right:12px;bottom:16px;z-index:100000;max-width:460px;margin:0 auto;background:var(--card,#161814);color:var(--text,#fff);border:1px solid var(--accent,#c5f82a);border-radius:16px;padding:14px;box-shadow:0 10px 40px rgba(0,0,0,.5)}#lkBanner b{display:block;margin-bottom:2px}#lkBanner small{display:block;color:var(--muted,#8a8f86);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:10px}`;
+  document.head.appendChild(s);
+})();
+
+function cardHtml(l){
+  const k = kindOf(l.url), ic = l.source === 'note' ? '📝' : l.source === 'inspiration' ? '💫' : k === 'social' ? '📱' : k === 'media' ? '▶' : '🌐';
+  const meta = [fmtDay(l.createdAt), l.source === 'note' ? '📝 Note' : l.source === 'inspiration' ? '💫 Inspiration' : '', l.note].filter(Boolean).map(E).join(' · ');
+  return `<div class="f${l.hidden ? ' off' : ''}" data-lid="${l.id}">
+    <div class="th lk-th ${k === 'media' ? 'k-video' : ''}" onclick="lkOpenLink('${l.id}')" title="Ouvrir le lien">${ic}<small>${E(host(l.url))}</small></div>
+    <div class="in" onclick="lkOpenLink('${l.id}')"><div class="n">${E(l.title || host(l.url))}</div><div class="d">${meta}</div></div>
+    <div class="a">
+      ${ib('open', 'Ouvrir le lien', '', `lkOpenLink('${l.id}')`)}
+      ${ib('copy', 'Copier le lien', '', `lkCopy('${l.id}')`)}
+      ${ib(l.hidden ? 'eye' : 'eyeoff', l.hidden ? 'Afficher ce lien' : 'Cacher ce lien', '', `lkToggle('${l.id}')`)}
+      ${ib('edit', 'Modifier', '', `lkEdit('${l.id}')`)}
+      ${ib('trash', 'Supprimer', 'del', `lkDel('${l.id}')`)}
     </div></div>`;
+}
+function pendCardHtml(x, i){
+  return `<div class="f">
+    <div class="th lk-th" onclick="window.open('${E(x.url)}','_blank','noopener,noreferrer')" title="Ouvrir le lien">${x.source === 'inspiration' ? '💫' : '📝'}<small>${E(host(x.url))}</small></div>
+    <div class="in"><div class="n">${E(x.title || autoTitle(x.url))}</div><div class="d">${x.source === 'inspiration' ? '💫 Inspiration' : '📝 Note'} « ${E(x.from)} »</div></div>
+    <div class="a"><button class="chip" type="button" onclick="lkNotesOne(${i})">+ Enregistrer</button></div></div>`;
+}
+function renderNav(){
+  const box = document.getElementById('lkCats'); if(!box) return;
+  box.innerHTML = CATS.map(([k, l]) => {
+    const n = LK.list.filter(x => inCat(x, k)).length;
+    if(!n && !['all', 'hidden'].includes(k) && LK.cat !== k) return '';
+    return `<button class="fm-item${LK.cat === k ? ' on' : ''}" type="button" onclick="lkCat('${k}')"><span>${E(l)}</span><small>${n}</small></button>`;
+  }).join('');
+  const np = pendingAll().length, imp = document.getElementById('lkImp');
+  if(imp){ imp.innerHTML = np || LK.cat === 'import' ? `<button class="fm-item${LK.cat === 'import' ? ' on' : ''}" type="button" onclick="lkCat('import')"><span>💡 À importer</span><small>${np}</small></button>` : ''; }
+  const nw = document.getElementById('lkNavNow'); if(nw) nw.textContent = catLabel(LK.cat);
 }
 function renderList(){
   const box = document.getElementById('lkList'); if(!box) return;
-  const q = LK.q.trim().toLowerCase();
-  const hiddenCount = LK.list.filter(l => l.hidden).length;
-  const rows = LK.list.filter(l => (LK.showHidden || !l.hidden) && (!q || (l.title + ' ' + l.url + ' ' + l.note).toLowerCase().includes(q)));
-  box.innerHTML = rows.length ? rows.map(itemHtml).join('') : `<p class="ag-hint">${LK.list.length ? 'Aucun lien ne correspond.' : 'Aucun lien pour l\'instant. Copie un lien puis reviens ici, ou colle-le ci-dessus.'}</p>`;
-  renderNotesSection();
-  const t = document.getElementById('lkHiddenBtn');
-  if(t){ t.style.display = hiddenCount ? '' : 'none'; t.textContent = LK.showHidden ? 'Masquer les liens cachés' : `Voir les liens cachés (${hiddenCount})`; }
+  renderNav();
+  const q = LK.q.trim().toLowerCase(), imp = LK.cat === 'import';
+  const set = (id, fn) => { const e = document.getElementById(id); if(e) fn(e); };
+  set('lkTitle', e => { e.textContent = q ? 'Recherche' : catLabel(LK.cat); });
+  set('lkDesc', e => { e.textContent = q ? '' : CAT_DESC[LK.cat] || ''; });
+  set('lkImportAll', e => e.classList.toggle('hidden', !imp || !pendingAll().length));
+  if(imp){
+    const p = pendingAll().filter(x => !q || (x.title + ' ' + x.url + ' ' + x.from).toLowerCase().includes(q));
+    set('lkCount', e => { e.textContent = `${p.length} lien${p.length > 1 ? 's' : ''}`; });
+    const all = pendingAll();
+    box.innerHTML = p.length ? `<div class="fm-grid">${p.map(x => pendCardHtml(x, all.indexOf(x))).join('')}</div>` : '<p class="hint">Rien à importer : tous les liens de tes notes et inspirations sont déjà dans Mes liens.</p>';
+    return;
+  }
+  const rows = LK.list.filter(l => (q ? !l.hidden || LK.cat === 'hidden' : inCat(l, LK.cat)) && (!q || (l.title + ' ' + l.url + ' ' + l.note).toLowerCase().includes(q)))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  set('lkCount', e => { e.textContent = `${rows.length} lien${rows.length > 1 ? 's' : ''}`; });
+  if(!rows.length){ box.innerHTML = `<p class="hint">${q ? 'Aucun lien ne correspond.' : LK.list.length ? 'Aucun lien ici.' : 'Aucun lien pour le moment. Colle un lien ci-dessus, ou copie-en un puis reviens dans la Super App.'}</p>`; return; }
+  let html = '', last = -1, open = false;
+  for(const l of rows){
+    if(!q){
+      const [lab, rank] = bucket(l.createdAt);
+      if(rank !== last){ last = rank; if(open){ html += '</div>'; open = false; } html += `<h3 class="fm-h">${E(lab)}</h3>`; }
+    }
+    if(!open){ html += '<div class="fm-grid">'; open = true; }
+    html += cardHtml(l);
+  }
+  if(open) html += '</div>';
+  box.innerHTML = html;
 }
 async function detectState(){
   if(!navigator.clipboard || !navigator.clipboard.readText) return 'unsupported';
@@ -168,30 +260,46 @@ async function detectState(){
   try { const st = await navigator.permissions.query({ name: 'clipboard-read' }); return st.state; } catch(e){ return 'manual'; }
 }
 async function renderDetect(){
-  const box = document.getElementById('lkDetect'); if(!box) return;
+  const b = document.getElementById('lkDetect'); if(!b) return;
   const st = await detectState(), off = lsGet(LS_OFF) === '1';
-  let msg = '';
-  if(st === 'unsupported') msg = 'Ce navigateur ne permet pas de lire le presse-papiers : utilise « Coller un lien » ci-dessus.';
-  else if(st === 'manual') msg = 'Sur cet appareil (iPhone / Safari), le navigateur demande une confirmation à chaque fois : utilise « Coller un lien ».';
-  else if(st === 'denied') msg = 'La détection est bloquée par ton navigateur. Autorise « Presse-papiers » pour ce site dans ses réglages.';
-  else if(st === 'prompt') msg = `<button class="btn-ghost" onclick="lkEnableDetect()">Activer la détection des liens copiés</button> <span class="ag-hint">Ton navigateur va te demander l'autorisation une seule fois.</span>`;
-  else msg = `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${off ? '' : 'checked'} onchange="lkSetDetect(this.checked)"> Me proposer d'enregistrer les liens que je copie</label>`;
-  box.innerHTML = msg;
+  let label, js = '', tip = '';
+  if(st === 'unsupported' || st === 'manual'){ label = '📋 Détection auto indisponible ici'; tip = 'Ce navigateur demande une confirmation à chaque lecture du presse-papiers : utilise « Coller ».'; }
+  else if(st === 'denied'){ label = '🚫 Détection bloquée'; tip = 'Autorise « Presse-papiers » pour ce site dans les réglages du navigateur.'; }
+  else if(st === 'prompt'){ label = '🔔 Activer la détection des liens copiés'; js = 'lkEnableDetect()'; tip = "Ton navigateur te demandera l'autorisation une seule fois."; }
+  else { label = off ? '🔕 Détection des liens copiés : coupée' : '🔔 Détection des liens copiés : activée'; js = `lkSetDetect(${off})`; tip = 'Quand tu copies un lien, la Super App te propose de l\'enregistrer.'; }
+  b.innerHTML = `<span>${E(label)}</span>`; b.title = tip;
+  if(js) b.setAttribute('onclick', js); else b.removeAttribute('onclick');
 }
 async function open(){
-  style();
-  agSheet('lkSheet', `<div class="lk"><h3>${ICON} Mes liens</h3>
-    <p class="ag-hint" style="margin:0 0 10px">Tous tes liens importants, les mêmes sur ton téléphone et ton PC.</p>
-    <div class="row"><input id="lkNew" type="url" placeholder="Colle un lien ici..." onkeydown="if(event.key==='Enter')lkAddFromInput()" style="flex:1;min-width:180px">
-      <button class="btn-ghost" onclick="lkPasteBtn()">📋 Coller un lien</button><button onclick="lkAddFromInput()">Enregistrer</button></div>
-    <div id="lkDetect" style="margin:10px 0"></div>
-    <input id="lkSearch" type="text" placeholder="Rechercher..." oninput="lkSearch(this.value)" style="margin:6px 0 4px">
-    <div id="lkNotes"></div>
-    <div id="lkList"><p class="ag-hint">Chargement...</p></div>
-    <p class="row" style="margin-top:8px"><button id="lkHiddenBtn" class="btn-ghost" style="display:none" onclick="lkToggleHidden()"></button></p></div>`);
-  renderDetect();
+  if(!style()){ toast('Chargement en cours... réessaie dans un instant.'); return; }
+  if(!LK.cat) LK.cat = 'all';
   if(!LK.loaded){ try { LK.list = JSON.parse(lsGet(LS_LIST) || '[]'); } catch(e){ LK.list = []; } }
-  renderList(); // tout de suite, avec la copie gardée sur l'appareil
+  agSheet('lkSheet', `<div class="hcx"><aside class="nav" id="lkNav" aria-label="Menu">
+      <div class="nav-top">
+        <button class="menu-btn" type="button" aria-label="Ouvrir le menu" onclick="lkNavToggle()">${BURGER}<span class="now"><b>Mes liens</b><small id="lkNavNow">Tous</small></span><span class="chev">▾</span></button>
+        <button class="chip" type="button" onclick="lkAddFocus()">+ Ajouter</button>
+        <button class="ibtn" type="button" aria-label="Fermer" onclick="agCloseSheet('lkSheet')">✕</button>
+      </div>
+      <div class="nav-brand"><h1>Mes liens</h1><span class="hint who">Les mêmes sur tous tes appareils</span></div>
+      <div class="nav-body">
+        <button class="fm-item" type="button" onclick="lkAddFocus()"><span>+ Ajouter un lien</span></button>
+        <div class="fm-grp">Mes liens</div><div id="lkCats"></div><div id="lkImp"></div>
+        <div class="fm-grp">Réglages</div>
+        <button class="fm-item" id="lkDetect" type="button"><span>...</span></button>
+        <button class="fm-item" type="button" onclick="agCloseSheet('lkSheet')"><span>✕ Fermer</span></button>
+      </div></aside>
+    <main class="stage"><section class="card fm"><div class="fm-main">
+      <div class="fm-bar"><strong id="lkTitle">Tous</strong><span id="lkCount" class="hint"></span>
+        <button id="lkImportAll" class="chip hidden" type="button" onclick="lkNotesAll()">Tout enregistrer</button>
+        <button class="chip" type="button" onclick="lkAddFocus()">+ Ajouter</button></div>
+      <p class="fm-desc" id="lkDesc"></p>
+      <div class="lk-add"><input id="lkNew" type="url" placeholder="Colle un lien ici..." onkeydown="if(event.key==='Enter')lkAddFromInput()"><button class="chip" type="button" onclick="lkPasteBtn()">📋 Coller</button><button type="button" onclick="lkAddFromInput()">Enregistrer</button></div>
+      <input class="hc-search" id="lkSearch" type="search" placeholder="Rechercher un lien..." value="${E(LK.q)}" oninput="lkSearch(this.value)">
+      <div id="lkList"></div>
+    </div></section>
+    <p class="hint" style="text-align:center"><button class="chip" type="button" onclick="lkRefreshBtn()">↻ Rafraîchir</button></p></main></div>`);
+  const sh = document.getElementById('lkSheet'); if(sh){ sh.classList.add('hc-full'); sh.setAttribute('data-iac-off', ''); }
+  renderDetect(); renderList();
   refreshQuiet();
 }
 // Mise à jour en ligne en arrière-plan (sans écraser une modification en cours d'envoi).
@@ -199,14 +307,19 @@ async function refreshQuiet(){
   try {
     await saveChain;
     const c = await loadCloud(); if(!c) return;
-    LK.list = c.filter(l => !gone.has(l.id)); LK.loaded = true; // la version en ligne fait foi lsSet(LS_LIST, JSON.stringify(LK.list));
+    LK.list = c.filter(l => !gone.has(l.id)); LK.loaded = true; // la version en ligne fait foi
+    lsSet(LS_LIST, JSON.stringify(LK.list));
     renderList(); try { decorateNotes(); decorateInsp(); } catch(e){}
   } catch(e){ LK.loaded = true; }
 }
 
 // ---------- Actions ----------
+window.lkNavToggle = () => { const n = document.getElementById('lkNav'); if(n) n.classList.toggle('open'); };
+window.lkCat = k => { LK.cat = k; LK.q = ''; const s = document.getElementById('lkSearch'); if(s) s.value = ''; const n = document.getElementById('lkNav'); if(n) n.classList.remove('open'); renderList(); };
 window.lkSearch = v => { LK.q = v; renderList(); };
-window.lkToggleHidden = () => { LK.showHidden = !LK.showHidden; renderList(); };
+window.lkAddFocus = () => { const n = document.getElementById('lkNav'); if(n) n.classList.remove('open'); const i = document.getElementById('lkNew'); if(i){ i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus(); } };
+window.lkRefreshBtn = async () => { await refreshQuiet(); toast('Liste à jour'); };
+window.lkOpenLink = id => { const l = LK.list.find(x => x.id === id); if(l) window.open(l.url, '_blank', 'noopener,noreferrer'); };
 window.lkToggle = async id => { await mutate(list => { const l = list.find(x => x.id === id); if(l){ l.hidden = !l.hidden; l.updatedAt = Date.now(); } }); renderList(); };
 window.lkCopy = async id => {
   const l = LK.list.find(x => x.id === id); if(!l) return;
@@ -226,7 +339,8 @@ window.lkEdit = id => {
     <label>Titre</label><input id="lkEt" type="text" maxlength="120" value="${E(l.title)}">
     <label>Adresse</label><input id="lkEu" type="url" value="${E(l.url)}">
     <label>Note (facultatif)</label><textarea id="lkEn" rows="2" maxlength="300">${E(l.note)}</textarea>
-    <p class="row" style="margin-top:12px"><button onclick="lkEditSave('${l.id}')">Enregistrer</button><button class="btn-ghost" onclick="agCloseSheet('lkEdit')">Annuler</button></p></div>`);
+    <p style="margin-top:12px;display:flex;gap:8px"><button onclick="lkEditSave('${l.id}')">Enregistrer</button><button class="btn-ghost" onclick="agCloseSheet('lkEdit')">Annuler</button></p></div>`);
+  const sh = document.getElementById('lkEdit'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
 };
 window.lkEditSave = async id => {
   const t = document.getElementById('lkEt').value.trim(), u = extractUrl(document.getElementById('lkEu').value), n = document.getElementById('lkEn').value.trim();
@@ -253,7 +367,7 @@ window.lkPasteBtn = async () => {
     lsSet(LS_LAST, t); await saveUrl(u); if(i) i.value = '';
   } catch(e){ if(i){ i.focus(); } toast('Ton navigateur refuse : colle le lien dans la zone (appui long ou Ctrl+V).'); }
 };
-window.lkSetDetect = on => { lsSet(LS_OFF, on ? null : '1'); };
+window.lkSetDetect = on => { lsSet(LS_OFF, on ? null : '1'); renderDetect(); };
 window.lkEnableDetect = async () => {
   try { const t = await navigator.clipboard.readText(); lsSet(LS_OFF, null); if(t) lsSet(LS_LAST, t); toast('Détection activée'); }
   catch(e){ toast("Autorisation refusée. Tu peux l'accorder dans les réglages du site."); }
@@ -262,7 +376,6 @@ window.lkEnableDetect = async () => {
 
 // ---------- Détection du lien copié ----------
 function banner(url, many, kind, meta){
-  style();
   const old = document.getElementById('lkBanner'); if(old) old.remove();
   const b = document.createElement('div'); b.id = 'lkBanner';
   b.innerHTML = many

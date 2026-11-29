@@ -2067,5 +2067,6 @@ function hcButtons(){
 const timer = setInterval(() => { hcButtons(); if(document.querySelector('.hc-drawer') && document.querySelector('.hc-um') && (!document.getElementById('agSide') || document.querySelector('.hc-side'))) clearInterval(timer); }, 1000);
 
 window.hcOpenFiles = hcOpen;
+window.HCUI = { style: hcStyle }; // « Mes liens » reprend le même habillage
 window.HC = { api: hcApi, url: hcUrl, connect: hcConnect, open: hcOpen };
 })();
