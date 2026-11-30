@@ -132,17 +132,18 @@ const ib = (name, title, cls, js) => `<button class="ibtn ${cls || ''}" type="bu
 const SOCIAL_RE = /(instagram|facebook|fb\.com|tiktok|twitter|(^|\.)x\.com|linkedin|pinterest|snapchat|threads\.net|whatsapp|wa\.me|t\.me|telegram|behance|dribbble)/i;
 const MEDIA_RE = /(youtube|youtu\.be|vimeo|spotify|soundcloud|deezer|dailymotion|twitch)/i;
 const kindOf = u => { const h = host(u); return SOCIAL_RE.test(h) ? 'social' : MEDIA_RE.test(h) ? 'media' : 'other'; };
-const CATS = [['all', 'Tous'], ['social', 'Réseaux sociaux'], ['media', 'Vidéos et musique'], ['note', 'Notes'], ['insp', 'Inspirations'], ['coffre', 'Du coffre-fort'], ['other', 'Autres sites'], ['hidden', 'Cachés']];
+const CATS = [['all', 'Tous'], ['social', 'Réseaux sociaux'], ['media', 'Vidéos et musique'], ['note', 'Notes'], ['insp', 'Inspirations'], ['coffre', 'Du coffre-fort'], ['tarifs', 'Tarifs'], ['other', 'Autres sites'], ['hidden', 'Cachés']];
 const CAT_DESC = {
   all: 'Tous tes liens importants, les mêmes sur ton téléphone et ton PC. Touche une carte pour ouvrir le lien.',
   social: 'Instagram, Facebook, TikTok, LinkedIn...',
   media: 'YouTube, Vimeo, Spotify...',
   note: 'Les liens venus de ton bloc-notes.',
   insp: 'Les liens venus de tes inspirations.',
+  tarifs: 'Les liens de ta page de tarifs, de tes collections, de la réservation en ligne et de ton portfolio.',
   coffre: 'Les adresses que tu as choisi de rendre visibles depuis ton coffre-fort (jamais les mots de passe).',
   other: 'Les autres sites.',
   hidden: 'Les liens que tu as cachés : ils ne s\'affichent pas dans les autres catégories.',
-  import: 'Des liens écrits dans tes notes et tes inspirations, pas encore dans Mes liens.',
+  import: 'Des liens trouvés dans tes notes, tes inspirations et tes tarifs, pas encore dans Mes liens.',
 };
 function inCat(l, k){
   if(k === 'hidden') return !!l.hidden;
@@ -151,6 +152,7 @@ function inCat(l, k){
   if(k === 'note') return l.source === 'note';
   if(k === 'insp') return l.source === 'inspiration';
   if(k === 'coffre') return l.source === 'coffre';
+  if(k === 'tarifs') return l.source === 'tarifs';
   return kindOf(l.url) === k;
 }
 const catLabel = k => k === 'import' ? 'À importer' : (CATS.find(c => c[0] === k) || CATS[0])[1];
@@ -195,8 +197,8 @@ function style(){
 })();
 
 function cardHtml(l){
-  const k = kindOf(l.url), ic = l.source === 'note' ? '📝' : l.source === 'inspiration' ? '💫' : l.source === 'coffre' ? '🔑' : k === 'social' ? '📱' : k === 'media' ? '▶' : '🌐';
-  const meta = [fmtDay(l.createdAt), l.source === 'note' ? '📝 Note' : l.source === 'inspiration' ? '💫 Inspiration' : l.source === 'coffre' ? '🔑 Coffre-fort' : '', l.note].filter(Boolean).map(E).join(' · ');
+  const k = kindOf(l.url), ic = (SRC[l.source] || [])[0] || (k === 'social' ? '📱' : k === 'media' ? '▶' : '🌐');
+  const meta = [fmtDay(l.createdAt), SRC[l.source] ? SRC[l.source][0] + ' ' + SRC[l.source][1] : '', l.note].filter(Boolean).map(E).join(' · ');
   return `<div class="f${l.hidden ? ' off' : ''}" data-lid="${l.id}">
     <div class="th lk-th ${k === 'media' ? 'k-video' : ''}" onclick="lkOpenLink('${l.id}')" title="Ouvrir le lien">${ic}<small>${E(host(l.url))}</small></div>
     <div class="in" onclick="lkOpenLink('${l.id}')"><div class="n">${E(l.title || host(l.url))}</div><div class="d">${meta}</div></div>
@@ -208,10 +210,11 @@ function cardHtml(l){
       ${ib('trash', 'Supprimer', 'del', `lkDel('${l.id}')`)}
     </div></div>`;
 }
+const SRC = { note: ['📝', 'Note'], inspiration: ['💫', 'Inspiration'], coffre: ['🔑', 'Coffre-fort'], tarifs: ['💶', 'Tarifs'] };
 function pendCardHtml(x, i){
   return `<div class="f">
-    <div class="th lk-th" onclick="window.open('${E(x.url)}','_blank','noopener,noreferrer')" title="Ouvrir le lien">${x.source === 'inspiration' ? '💫' : '📝'}<small>${E(host(x.url))}</small></div>
-    <div class="in"><div class="n">${E(x.title || autoTitle(x.url))}</div><div class="d">${x.source === 'inspiration' ? '💫 Inspiration' : '📝 Note'} « ${E(x.from)} »</div></div>
+    <div class="th lk-th" onclick="window.open('${E(x.url)}','_blank','noopener,noreferrer')" title="Ouvrir le lien">${(SRC[x.source] || SRC.note)[0]}<small>${E(host(x.url))}</small></div>
+    <div class="in"><div class="n">${E(x.title || autoTitle(x.url))}</div><div class="d">${(SRC[x.source] || SRC.note).join(' ')} « ${E(x.from)} »</div></div>
     <div class="a"><button class="chip" type="button" onclick="lkNotesOne(${i})">+ Enregistrer</button></div></div>`;
 }
 function renderNav(){
@@ -237,7 +240,7 @@ function renderList(){
     const p = pendingAll().filter(x => !q || (x.title + ' ' + x.url + ' ' + x.from).toLowerCase().includes(q));
     set('lkCount', e => { e.textContent = `${p.length} lien${p.length > 1 ? 's' : ''}`; });
     const all = pendingAll();
-    box.innerHTML = p.length ? `<div class="fm-grid">${p.map(x => pendCardHtml(x, all.indexOf(x))).join('')}</div>` : '<p class="hint">Rien à importer : tous les liens de tes notes et inspirations sont déjà dans Mes liens.</p>';
+    box.innerHTML = p.length ? `<div class="fm-grid">${p.map(x => pendCardHtml(x, all.indexOf(x))).join('')}</div>` : '<p class="hint">Rien à importer : tous les liens de tes notes, inspirations et tarifs sont déjà dans Mes liens.</p>';
     return;
   }
   const rows = LK.list.filter(l => (q ? !l.hidden || LK.cat === 'hidden' : inCat(l, LK.cat)) && (!q || (l.title + ' ' + l.url + ' ' + l.note).toLowerCase().includes(q)))
@@ -440,12 +443,30 @@ function pendingFromInsp(){
   }
   return out;
 }
-const pendingAll = () => pendingFromNotes().concat(pendingFromInsp());
+// Tarifs : les liens publics que tu donnes à tes clients (page de tarifs, collections, réservation, portfolio).
+function tarifLinks(){
+  const out = [];
+  try {
+    if(typeof PX === 'undefined' || !PX || !PX.page || !PX.page.slug || typeof pxLink !== 'function') return out;
+    const add = (key, url, title, from) => { const u = extractUrl(url); if(u) out.push({ url: u, title, from, refId: 'tarifs:' + key, source: 'tarifs' }); };
+    add('page', pxLink(), 'Mes tarifs (catalogue complet)', 'Page de tarifs');
+    if(typeof otResaLink === 'function') add('resa', otResaLink(''), 'Réserver en ligne', 'Réservation');
+    (Array.isArray(PX.cols) ? PX.cols : []).forEach(c => { if(c && c.public !== false && c.actif !== false && typeof pxColLink === 'function') add('col:' + (c.id || c.slug), pxColLink(c), 'Tarifs : ' + (c.nom || c.slug), 'Collection'); });
+    let v = PX.page.vente; if(typeof v === 'string'){ try { v = JSON.parse(v); } catch(e){ v = null; } }
+    if(v && v.portfolio){ const pu = extractUrl(/^https?:\/\//i.test(v.portfolio) ? v.portfolio : 'https://' + String(v.portfolio).replace(/^@/, 'instagram.com/')); add('portfolio', pu, 'Mon portfolio', 'Portfolio'); }
+  } catch(e){}
+  return out;
+}
+function pendingFromTarifs(){
+  const have = new Set(LK.list.map(l => norm(l.url))), seen = new Set();
+  return tarifLinks().filter(x => { const k = norm(x.url); if(have.has(k) || seen.has(k)) return false; seen.add(k); return true; });
+}
+const pendingAll = () => pendingFromNotes().concat(pendingFromInsp(), pendingFromTarifs());
 function renderNotesSection(){
   const box = document.getElementById('lkNotes'); if(!box) return;
   const p = pendingAll();
   box.innerHTML = p.length ? `<div class="item" style="flex-direction:column;align-items:stretch">
-    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes et inspirations</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
+    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes, inspirations et tarifs</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
     ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(x.title || autoTitle(x.url))}</a><small>${x.source === 'inspiration' ? '💫 inspiration' : '📝 note'} « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
     ${p.length > 8 ? `<small class="ag-hint">Et ${p.length - 8} autre(s)... touche « Tout enregistrer ».</small>` : ''}</div>` : '';
 }
@@ -524,6 +545,36 @@ function decorateInsp(){
     };
   });
 }
+// Tarifs > Partager : un bouton pour mettre tous les liens publics (tarifs, collections, réservation, portfolio) dans Mes liens.
+window.lkTarifsAdd = async () => {
+  if(!LK.loaded) await refresh();
+  const n = await saveFromNotes(pendingFromTarifs());
+  toast(n ? `${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} dans Mes liens ✓` : 'Déjà dans Mes liens');
+  try { renderList(); } catch(e){}
+  decorateTarifs();
+};
+function decorateTarifs(root){
+  const anchor = (root || document).querySelector('button[onclick*="crmCopyGrille"]'); if(!anchor) return;
+  let b = document.getElementById('lkTarBtn');
+  if(!b){
+    b = document.createElement('button'); b.id = 'lkTarBtn'; b.type = 'button'; b.className = 'btn-secondary'; b.style.cssText = 'margin:0 0 6px;width:100%';
+    b.onclick = () => window.lkTarifsAdd(); anchor.insertAdjacentElement('afterend', b);
+  }
+  const n = pendingFromTarifs().length;
+  b.textContent = n ? `🔗 Ajouter ${n > 1 ? 'ces ' + n + ' liens' : 'ce lien'} à Mes liens` : '🔗 Dans Mes liens ✓';
+  b.title = 'Page de tarifs, collections, réservation en ligne et portfolio';
+  if(!LK.loaded) refresh().then(() => decorateTarifs(root)).catch(() => {});
+}
+(function hookTarifs(){
+  let tries = 0;
+  const t = setInterval(() => {
+    const f = window.pxRenderPartage;
+    if(typeof f === 'function' && !f.__lk){
+      window.pxRenderPartage = function(el){ const out = f.apply(this, arguments); try { decorateTarifs(el); } catch(e){} return out; };
+      window.pxRenderPartage.__lk = true; clearInterval(t);
+    } else if(++tries > 90) clearInterval(t); // le fichier des tarifs se charge un peu après les autres
+  }, 1000);
+})();
 // On se branche sur l'affichage des notes et leur enregistrement, sans toucher à leur code.
 (function hookNotes(){
   const r = window.renderNotes;
