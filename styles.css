@@ -222,6 +222,10 @@ h1{
   padding:8px 8px 6px;margin-bottom:2px;
 }
 
+.drawer-grp>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;user-select:none;border-radius:8px;-webkit-tap-highlight-color:transparent;}
+.drawer-grp>summary::-webkit-details-marker{display:none}
+.drawer-grp>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;opacity:.7;margin-right:6px}
+.drawer-grp[open]>summary::after{transform:rotate(45deg)}
 .drawer-quick{
   width:100%;display:flex;align-items:center;gap:12px;
   padding:11px 12px;border:none;background:transparent;

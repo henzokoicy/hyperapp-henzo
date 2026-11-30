@@ -1524,9 +1524,29 @@ function agFixDrawer(){
   const sec = navBtn && navBtn.closest('.drawer-section');
   if(sec && !sec.dataset.agDone){
     sec.dataset.agDone = '1';
-    const groups = [['Accueil', ['dash']], ['Argent', AG_GROUPS.argent.tabs], ['Studio', AG_GROUPS.studio.tabs], ['Idées', AG_GROUPS.idees.tabs], ['Coach', ['ia']]];
-    sec.innerHTML = groups.map(([g, tabs]) => `<div class="drawer-section-title">${g}</div>` + tabs.map(t =>
-      `<button class="drawer-nav" data-tab="${t}" onclick="drawerNavigate('${t}')"><span class="nav-icon">${agIcon(AG_TAB_ICONS[t], 16)}</span><span>${AG_TAB_LABELS[t]}</span></button>`).join('')).join('');
+    // Même organisation que la barre de gauche du PC, construite ici en une seule fois :
+    // onglets, outils (Fichiers, Mes liens...) et réglages, rangés en groupes repliables.
+    // Les outils ajoutés plus tôt par d'autres fichiers sont retirés : ils sont remplacés par ceux-ci.
+    document.querySelectorAll('.side-drawer .drawer-nav.ag-theme-btn, .side-drawer .drawer-nav.hc-drawer, .side-drawer .drawer-nav.lk-drawer, .side-drawer .drawer-nav.cf-drawer, .side-drawer .drawer-nav.lc-drawer, .side-drawer .drawer-nav.ca-drawer, .side-drawer .drawer-nav.ns-drawer, .side-drawer .drawer-nav.hz-vision-btn, .side-drawer .drawer-nav.ot-nt-btn, .side-drawer .drawer-nav.ot-data-btn').forEach(x => x.remove());
+    const saved = (() => { try { return JSON.parse(localStorage.getItem('ag_drawer_open') || 'null'); } catch(e){ return null; } })();
+    const tab = t => `<button class="drawer-nav" data-tab="${t}" onclick="drawerNavigate('${t}')"><span class="nav-icon">${agIcon(AG_TAB_ICONS[t], 16)}</span><span>${AG_TAB_LABELS[t]}</span></button>`;
+    const tool = (cls, ic, label, k) => `<button class="drawer-nav ${cls}" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agSideDo('${k}')"><span class="nav-icon">${agIcon(ic, 16)}</span><span>${label}</span></button>`;
+    const grp = (id, label, body, dflt) => `<details class="drawer-grp" data-g="${id}"${(saved ? saved[id] : dflt) ? ' open' : ''}><summary class="drawer-section-title">${label}</summary>${body}</details>`;
+    sec.innerHTML = tab('dash')
+      + grp('outils', 'Fichiers et liens', tool('hc-drawer', 'cloud', 'Fichiers', 'files') + tool('lk-drawer', 'link', 'Mes liens', 'liens') + tool('lc-drawer', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-drawer', 'key', 'Coffre-fort', 'coffre'), true)
+      + grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(tab).join(''), false)
+      + grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(tab).join(''), false)
+      + grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(tab).join(''), false)
+      + tab('ia')
+      + grp('reglages', 'Réglages et aide',
+          tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('ns-drawer', 'palette', 'Personnaliser', 'perso')
+          + `<button class="drawer-nav ag-theme-btn" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agOpenThemes()"><span class="nav-icon">${agIcon('palette', 16)}</span><span>Thème</span></button>`
+          + tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('ca-drawer', 'info', 'Centre d\'aide', 'aide'), false);
+    sec.addEventListener('toggle', () => {
+      const st = {}; sec.querySelectorAll('details.drawer-grp').forEach(d => { st[d.dataset.g] = d.open; });
+      try { localStorage.setItem('ag_drawer_open', JSON.stringify(st)); } catch(e){}
+    }, true);
+    try { if(typeof syncDrawerActive === 'function') syncDrawerActive(); } catch(e){}
   }
   const qmap = { addRevenue: 'arrowIn', addTx: 'arrowOut', addClient: 'users', addShoot: 'camera', addGoal: 'target', addNote: 'note', analyze: 'sparkles',
     profile: 'user', preferences: 'settings', about: 'info', logout: 'logout' };

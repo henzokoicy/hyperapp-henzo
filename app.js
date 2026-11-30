@@ -403,8 +403,10 @@ function syncDrawerActive(){
   const active = localStorage.getItem('active_tab') || 'dash';
   document.querySelectorAll('.drawer-nav').forEach(btn => {
     const t = btn.getAttribute('data-tab');
-    if(t === active) btn.classList.add('active');
-    else btn.classList.remove('active');
+    if(t === active){
+      btn.classList.add('active');
+      const g = btn.closest('details.drawer-grp'); if(g && !g.open) g.open = true; // le groupe de la page affichée reste ouvert
+    } else btn.classList.remove('active');
   });
 }
 
