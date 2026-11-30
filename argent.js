@@ -1430,6 +1430,18 @@ function agSideDo(k){
   try { ok = !!(run && run()); } catch(e){ ok = false; }
   if(!ok){ try { agToast('Chargement en cours... réessaie dans un instant'); } catch(e){} }
 }
+// Petit menu du compte (photo / lettre en haut) : il ne garde que le profil, les préférences, l'à-propos et la déconnexion.
+// Tous les outils sont dans la barre de gauche (PC) et le menu du téléphone ; plusieurs fichiers essayaient encore
+// de les ajouter ici : on les retire dès qu'ils apparaissent.
+const AG_UM_OUT = '.ag-theme-btn, .ag-install-btn, .hc-um, .lk-um, .cf-um, .lc-um, .ns-um, .ot-nt-btn, .ot-data-btn, .hz-vision-btn';
+function agTidyUserMenu(){
+  const um = document.querySelector('.user-menu-items'); if(!um) return;
+  um.querySelectorAll(AG_UM_OUT).forEach(b => b.remove());
+  if(!um.dataset.agTidy){
+    um.dataset.agTidy = '1';
+    new MutationObserver(() => { um.querySelectorAll(AG_UM_OUT).forEach(b => b.remove()); }).observe(um, { childList: true });
+  }
+}
 function agBuildSide(){
   if(document.getElementById('agSide')) return;
   const side = document.createElement('aside');
@@ -1622,6 +1634,7 @@ agSetupInstall();
   document.body.classList.add('ag-ui');
   agBuildSide();
   agHeaderIcons();
+  agTidyUserMenu();
   agStartStrip();
   agFoldAll();
   agFixDrawer();
