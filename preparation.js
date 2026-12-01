@@ -276,6 +276,8 @@ function prItemsDuKit(k){
 }
 // Un objet avec des éléments dedans (ex. un flash et sa batterie) : il est « pris » seulement quand tout est pris
 const prSousDe = (p, it) => p.items.filter(x => x.sur_id && x.sur_id === it.chef && !x.chef && !x.inutile);
+// Après un « pas besoin » ou une remise : l'objet du dessus se met à jour (seuls les éléments encore utiles comptent)
+function prSyncDe(p, it){ if(it.sur_id && !it.chef){ const ch = prSyncChef(p, it.sur_id); if(ch) prRowMaj(p, ch); } }
 function prSyncChef(p, sid){
   const ch = p.items.find(x => x.chef === sid); if(!ch) return null;
   const L = prSousDe(p, ch); ch.pris = L.length ? L.every(x => x.pris) : ch.pris; return ch;
@@ -446,9 +448,9 @@ window.prPasBesoin = async function(id, iid){
   const ok = await prAsk(`Attention : tu vas mettre « ${it.nom} » de côté pour cette checklist.\n\nIl ne sera plus compté dans ce qu'il reste à prendre, mais il reste dans la liste (grisé) et tu pourras le remettre quand tu veux.${kit ? `\n\nLe kit « ${kit.nom} » n'est pas modifié.` : ''}`);
   if(!ok) return false;
   it.inutile = true; it.pris = false; PR.open = null;
-  prRowMaj(p, it); prMajHero(p, false); prMajGroupes(p); prSauverItems(p); agToast('Mis de côté : pas besoin cette fois'); return true;
+  prRowMaj(p, it); prSyncDe(p, it); prMajHero(p, false); prMajGroupes(p); prSauverItems(p); agToast('Mis de côté : pas besoin cette fois'); return true;
 };
-window.prRemettre = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return; it.inutile = false; PR.open = null; prRowMaj(p, it); prMajHero(p, false); prMajGroupes(p); prSauverItems(p); agToast('Remis dans la liste'); };
+window.prRemettre = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return; it.inutile = false; PR.open = null; prRowMaj(p, it); prSyncDe(p, it); prMajHero(p, false); prMajGroupes(p); prSauverItems(p); agToast('Remis dans la liste'); };
 // Retirer un élément. Un élément qui vient d'un kit ne s'enlève qu'après un avertissement (le kit lui-même ne change pas).
 window.prRetirer = async function(id, iid){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
@@ -457,7 +459,7 @@ window.prRetirer = async function(id, iid){
     const ok = await prAsk(`Attention : « ${it.nom} » fait partie du kit « ${nomKit} ».\n\nLe retirer ici l'enlève seulement de cette checklist : le kit reste intact dans tes kits.\n\nSi tu n'en as juste pas besoin cette fois, utilise plutôt « Pas besoin cette fois » (il reste dans la liste, grisé).\n\nLe retirer quand même ?`);
     if(!ok) return;
   }
-  p.items = p.items.filter(x => x.id !== iid); PR.open = null; prApres(p);
+  p.items = p.items.filter(x => x.id !== iid); PR.open = null; if(it.sur_id && !it.chef) prSyncChef(p, it.sur_id); prApres(p);
 };
 // Retirer tout un kit de la checklist (le kit reste dans « Mes kits »).
 window.prRetirerKit = async function(id, kid){
