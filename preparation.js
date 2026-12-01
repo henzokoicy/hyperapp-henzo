@@ -1095,13 +1095,40 @@ async function prPlanRetour(p){
 }
 
 
-// ----- Photos des choses (miniatures légères : ~6 Ko chacune) -----
+// ----- Photos des choses (miniatures légères) -----
+// ----- Voir une photo en grand : pincer pour zoomer, double-toucher, glisser -----
+window.prZoom = function(o){
+  const old = document.getElementById('prZoom'); if(old) old.remove();
+  PR.zm = o.actions || [];
+  const d = document.createElement('div'); d.id = 'prZoom'; d.className = 'zm'; d.setAttribute('data-no-draft', '');
+  d.innerHTML = `<div class="zm-top"><div class="zm-t"><b>${E(o.titre || '')}</b>${o.sous ? `<span>${E(o.sous)}</span>` : ''}</div><button type="button" class="zm-x" aria-label="Fermer" onclick="prZoomFermer()">${agIcon('x', 20)}</button></div>
+    <div class="zm-stage" id="zmStage"><img id="zmImg" src="${E(o.src)}" alt="${E(o.titre || 'Photo')}" draggable="false"></div>
+    <div class="zm-bar"><span class="zm-hint">Pince avec 2 doigts ou touche 2 fois pour zoomer</span><div class="zm-acts">${PR.zm.map((a, i) => `<button type="button" class="${a.danger ? 'dng' : ''}" onclick="prZoomAct(${i})">${E(a.label)}</button>`).join('')}</div></div>`;
+  document.body.appendChild(d);
+  const st = d.querySelector('#zmStage'), im = d.querySelector('#zmImg');
+  let s = 1, x = 0, y = 0; const P = new Map(); let d0 = 0, s0 = 1, last = 0, lx = 0, ly = 0;
+  const apply = () => { if(s <= 1.01){ s = 1; x = 0; y = 0; } im.style.transform = `translate(${x}px,${y}px) scale(${s})`; };
+  const dist = () => { const a = [...P.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };
+  st.addEventListener('pointerdown', e => { st.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); lx = e.clientX; ly = e.clientY;
+    if(P.size === 2){ d0 = dist(); s0 = s; }
+    else if(P.size === 1){ const t = Date.now(); if(t - last < 300){ s = s > 1.2 ? 1 : 2.6; apply(); } last = t; } });
+  st.addEventListener('pointermove', e => { if(!P.has(e.pointerId)) return; const prev = P.get(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if(P.size === 2 && d0){ s = Math.max(1, Math.min(6, s0 * dist() / d0)); apply(); }
+    else if(P.size === 1 && s > 1){ x += e.clientX - prev.x; y += e.clientY - prev.y; apply(); } });
+  const fin = e => { P.delete(e.pointerId); if(P.size < 2) d0 = 0; };
+  st.addEventListener('pointerup', fin); st.addEventListener('pointercancel', fin);
+  st.addEventListener('wheel', e => { e.preventDefault(); s = Math.max(1, Math.min(6, s * (e.deltaY < 0 ? 1.15 : 0.87))); apply(); }, { passive: false });
+  d.addEventListener('keydown', e => { if(e.key === 'Escape') prZoomFermer(); }); d.tabIndex = -1; d.focus();
+};
+window.prZoomFermer = function(){ const z = document.getElementById('prZoom'); if(z) z.remove(); };
+window.prZoomAct = function(i){ const a = (PR.zm || [])[i]; prZoomFermer(); if(a && a.fn) a.fn(); };
+
 function prPhotoMini(file, taille, cb){
   if(!file) return;
   const rd = new FileReader();
   rd.onload = () => { const im = new Image(); im.onload = () => {
     const k = Math.min(1, taille / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
-    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.55));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.68));
   }; im.onerror = () => agToast('Image illisible', 'info'); im.src = rd.result; };
   rd.readAsDataURL(file);
 }
@@ -1118,7 +1145,7 @@ window.prPhotoSheet = function(o){
     </div>
     <input id="prPhCam" class="ph-file" type="file" accept="image/*" capture="environment">
     <input id="prPhGal" class="ph-file" type="file" accept="image/*">`);
-  ['prPhCam', 'prPhGal'].forEach(id => { const inp = document.getElementById(id); if(inp) inp.addEventListener('change', () => prPhotoMini(inp.files && inp.files[0], o.taille || 240, d => { agCloseSheet('prPhC'); if(PR.ph && PR.ph.onPick) PR.ph.onPick(d); })); });
+  ['prPhCam', 'prPhGal'].forEach(id => { const inp = document.getElementById(id); if(inp) inp.addEventListener('change', () => prPhotoMini(inp.files && inp.files[0], o.taille || 640, d => { agCloseSheet('prPhC'); if(PR.ph && PR.ph.onPick) PR.ph.onPick(d); })); });
 };
 window.prPhRetirer = function(){ const o = PR.ph; agCloseSheet('prPhC'); if(o && o.onRemove) o.onRemove(); };
 window.prImg = function(id, iid){
@@ -1129,18 +1156,25 @@ window.prImg = function(id, iid){
 };
 window.prImgVoir = function(id, iid, ev){
   if(ev) ev.stopPropagation();
-  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(it && it.photo) agSheet('prPh', `<h3>${E(it.nom)}</h3>${it.detail ? `<div class="ag-hint" style="margin-top:0">${E(it.detail)}</div>` : ''}<img class="ck-ph big" src="${E(it.photo)}" alt="Photo de ${E(it.nom)}">`);
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it || !it.photo) return;
+  prZoom({ src: it.photo, titre: it.nom, sous: [it.detail, it.pose ? 'Posé : ' + it.pose.lieu : ''].filter(Boolean).join(' · '), actions: [{ label: 'Changer la photo', fn: () => prImg(id, iid) }] });
 };
 // Photo d'une chose dans un kit (m = -1 : l'objet, sinon un élément dedans)
 const prKitCible = (k, m) => m < 0 ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
-window.prKitImg = function(k, m){
+window.prKitImgChoisir = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
   prPhotoSheet({ titre: 'Photo : ' + (t.nom || 'cette chose'), aide: 'Elle suivra le kit quand tu l\'ajoutes à une checklist.', courant: t.photo || null,
     onPick: d => { const c = prKitCible(k, m); if(c){ c.photo = d; prKitItems(); } }, onRemove: () => prKitImgOter(k, m) });
 };
+// Touche la vignette : si une photo existe, on la voit en grand (avec « Changer » et « Retirer »)
+window.prKitImg = function(k, m){
+  const t = prKitCible(k, m); if(!t) return;
+  if(!t.photo){ prKitImgChoisir(k, m); return; }
+  prZoom({ src: t.photo, titre: t.nom || 'Photo', sous: t.detail || '', actions: [{ label: 'Changer la photo', fn: () => prKitImgChoisir(k, m) }, { label: 'Retirer', danger: true, fn: () => prKitImgOter(k, m) }] });
+};
 window.prKitImgOter = function(k, m){ const t = prKitCible(k, m); if(t){ delete t.photo; prKitItems(); } };
 const prKitPh = (k, m, t) => t.photo
-  ? `<span class="pr-phw"><button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Changer la photo" title="Changer la photo"><img src="${E(t.photo)}" alt=""></button><button type="button" class="pr-phx" onclick="prKitImgOter(${k},${m})" aria-label="Retirer la photo">${agIcon('x', 11)}</button></span>`
+  ? `<span class="pr-phw"><button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Voir la photo en grand" title="Voir la photo en grand"><img src="${E(t.photo)}" alt=""></button><button type="button" class="pr-phx" onclick="prKitImgOter(${k},${m})" aria-label="Retirer la photo">${agIcon('x', 11)}</button></span>`
   : `<button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Ajouter une photo" title="Ajouter une photo">${agIcon('camera', 16)}</button>`;
 
 // ----- « Je l'ai posé à… » -----
@@ -1159,7 +1193,7 @@ window.prPose = function(id, iid){
     ${it.pose ? `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="prPoseOter()">Effacer l'endroit</button>` : ''}`);
 };
 window.prPosePhotoSheet = function(){
-  prPhotoSheet({ titre: 'Photo de l\'installation', aide: 'Pour retrouver l\'endroit exact au moment de récupérer.', courant: PR.pp.photo || null, taille: 360,
+  prPhotoSheet({ titre: 'Photo de l\'installation', aide: 'Pour retrouver l\'endroit exact au moment de récupérer.', courant: PR.pp.photo || null,
     onPick: d => { PR.pp.photo = d; const b = document.getElementById('prPosePh'); if(b) b.innerHTML = `<img src="${d}" alt="Photo de l'endroit">`; },
     onRemove: () => { PR.pp.photo = null; const b = document.getElementById('prPosePh'); if(b) b.innerHTML = agIcon('camera', 22); } });
 };
@@ -1211,7 +1245,7 @@ const prRetRow = (p, it) => {
     ${it.pose && it.pose.photo ? `<img class="ck-th" src="${E(it.pose.photo)}" alt="" onclick="prPhotoVoir(${p.id},'${it.id}')">` : ''}
     <button type="button" class="ck-more ck-mq" onclick="prRetManque(${p.id},'${it.id}')" aria-label="Marquer comme manquant" title="Manque">Manque</button></div>`;
 };
-window.prPhotoVoir = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(it && it.pose && it.pose.photo) agSheet('prPh', `<h3>${E(it.nom)}</h3><div class="ag-hint" style="margin-top:0">${E(it.pose.lieu)}</div><img class="ck-ph big" src="${E(it.pose.photo)}" alt="Photo de l'endroit">`); };
+window.prPhotoVoir = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(it && it.pose && it.pose.photo) prZoom({ src: it.pose.photo, titre: it.nom, sous: 'Endroit : ' + it.pose.lieu }); };
 function prRetourHtml(p){
   const S = prRetStats(p), pct = S.total ? Math.round(S.ok / S.total * 100) : 0, fait = !!prSv(p).retour_at, niv = prNiveau(pct), rec = prARecup(p);
   const L = prElig(p), grp = new Map();
@@ -1314,6 +1348,12 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ph-btns{display:flex;flex-direction:column;gap:10px}.ph-btns .ck-big{display:flex;align-items:center;justify-content:center;gap:8px;margin:0}.ph-rm{background:none;border:0;color:var(--muted);padding:10px;font-size:13px;text-decoration:underline;cursor:pointer}
 .ph-file{display:none}
 .ph-row{display:flex;align-items:center;gap:12px;margin:6px 0}.ph-row .ck-big{flex:1;margin:0}.ph-mini{flex:none;width:64px;height:64px;border-radius:14px;border:1px dashed var(--border);background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--muted);overflow:hidden}.ph-mini img{width:100%;height:100%;object-fit:cover}
+.zm{position:fixed;inset:0;z-index:100000;background:#000;display:flex;flex-direction:column;outline:0}
+.zm-top{display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 10px}.zm-t{flex:1;min-width:0;display:flex;flex-direction:column}.zm-t b{color:#fff;font-size:17px}.zm-t span{color:#bbb;font-size:13px;margin-top:2px}
+.zm-x{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;margin:0}
+.zm-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}.zm-stage img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;user-select:none;-webkit-user-drag:none;border-radius:6px}
+.zm-bar{padding:10px 16px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;gap:10px;align-items:center}.zm-hint{color:#999;font-size:12px}
+.zm-acts{display:flex;gap:10px;width:100%}.zm-acts button{flex:1;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin:0;padding:0}.zm-acts button.dng{color:#ff7b7b;border-color:rgba(229,72,77,.5)}
 .kb{margin:0 0 14px}
 .kc{background:var(--card2);border:1px solid var(--border);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .kc2{background:var(--card);border-radius:16px;padding:12px;margin:0 0 10px}
