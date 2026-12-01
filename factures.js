@@ -831,6 +831,6 @@ window.pfWhats = async function(id){
 };
 window.pfPartager = window.pfWhats;
 
-window.PF = PF; window.pfEnLettres = enLettres; window.pfPdfDoc = pdfDoc;
+window.PF = PF; window.pfCharger = loadList; window.pfEnLettres = enLettres; window.pfPdfDoc = pdfDoc;
 if(window.CA_ITEMS) CA_ITEMS.push({ id: 'factures', s: 'Argent', t: 'Factures : pro forma, acompte, facture finale, reçu, avoir', q: 'Un seul endroit pour tous tes documents, avec un guide à chaque étape : « Où en es-tu avec ton client ? » choisit le bon document. La chaîne se fait en un clic, le paiement met la facture à jour et crée le reçu.', ou: 'Menu > Factures', m: 'facture pro forma proforma acompte reçu avoir paiement client NCC RCCM', go: ['pfOuvrir', []] });
 })();
