@@ -847,7 +847,7 @@ PR.kf = null;
 window.prKitForm = function(id, o){
   o = o || {};
   const k = id ? PR.kits.find(x => x.id === id) : null;
-  PR.kfOpen = new WeakSet();
+  PR.kfOpen = new WeakSet(); PR.kq = ''; PR.kv = null; PR.kvs = null;
   PR.kf = { id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x })) } : {}) })) : [], addTo: o.addTo || null };
   const temp = k ? !!k.temporaire : !!o.temp, exp = k ? k.expire_le || '' : o.expire || '';
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
@@ -887,14 +887,13 @@ function prLieuLabel(k, m, t){
 window.prKitLieu = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
   PR.kl = { k, m };
-  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], PR.kf.items.concat(...PR.kf.items.map(i => prArr(i.sous))).map(i => i.lieu)).filter(Boolean))];
+  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], PR.kf.items.concat(...PR.kf.items.map(i => prArr(i.sous))).map(i => i.lieu), Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos)).filter(Boolean))];
   agSheet('prKLieuS', `<h3>Où est rangé « ${E(t.nom || 'cette chose')} » ?</h3>
     <div class="ag-hint" style="margin-top:0">Par défaut, une chose est rangée au même endroit que son kit. Si elle est ailleurs (un autre sac, une poche), choisis-le ici.</div>
     <div class="ph-btns">
       <button type="button" class="ck-big ${t.lieu ? '' : 'ok'}" onclick="prKitLieuGo('')">Même endroit que le kit</button>
-      ${connus.map(l => `<div class="lx-r"><button type="button" class="ck-big lx-main ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${prLieuImg(l, 30) || agIcon('bag', 16)} ${E(l)}</button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(l))},prLieuRef)" aria-label="Photo de ${E(l)}" title="${PR.lieuxPhotos[l] ? 'Voir ou changer la photo' : 'Ajouter une photo'}">${agIcon('camera', 18)}</button></div>`).join('')}
+      ${connus.map(l => `<div class="lx-r"><button type="button" class="ck-big lx-main lx-two ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${prLieuImg(l, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(l)}</b><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand sac'}</small></span></button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(l))},prLieuRef)" aria-label="Photo de ${E(l)}" title="Photo">${agIcon('camera', 18)}</button><button type="button" class="lx-cam" onclick="prLieuDans(${E(JSON.stringify(l))})" aria-label="Rangé dans quoi ?" title="Ce sac est dans quoi ?">${agIcon('edit', 18)}</button></div>`).join('')}
     </div>
-    ${connus.filter(l => l in PR.lieuxDans || PR.lieuxDans[l]).length ? `<div class="ag-hint" style="margin:14px 0 4px">Un sac dans un autre sac :</div><div class="kc-rels">${connus.map(l => `<div class="lx-r"><button type="button" class="lx-main" onclick="prLieuDans(${E(JSON.stringify(l))})">${prLieuImg(l, 30)}<span>${E(l)}</span><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand sac'}</small>${agIcon('edit', 14)}</button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(l))},prLieuRef)" aria-label="Photo de ${E(l)}" title="Photo">${agIcon('camera', 18)}</button></div>`).join('')}</div>` : ''}
     <label for="prKLieuN">Un autre endroit</label>
     <div class="kc-add"><input id="prKLieuN" data-iac-off placeholder="Ex : Pochette noire, Sac rouge" onkeydown="if(event.key==='Enter')prKitLieuGo(this.value)"><button type="button" onclick="prKitLieuGo(document.getElementById('prKLieuN').value)">Choisir</button></div>`);
 };
@@ -935,52 +934,110 @@ function prLieuxPhotosHtml(l, petit){
   const ch = prChaine(l); if(!ch.length) return '';
   return `<div class="kc-lph ${petit ? 'sm' : ''}">${ch.map(n => `<button type="button" class="kc-lp ${PR.lieuxPhotos[n] ? 'has' : ''}" onclick="prLieuPhoto(${E(JSON.stringify(n))},prKLieuPhMaj)" title="Photo : ${E(n)}">${prLieuImg(n, 34) || `<span class="kc-lpc">${agIcon('camera', 16)}</span>`}<span>${E(n)}</span></button>`).join('')}</div>`;
 }
-// ----- Éditeur de kit : un bloc par objet, ce qu'il y a dedans se déplie -----
+// ----- Éditeur de kit : une liste simple + un écran complet par objet (et par élément dedans) -----
 PR.kfOpen = PR.kfOpen || new WeakSet();
+PR.kq = '';
 const prInit = s => String(s || '?').trim().charAt(0).toUpperCase() || '?';
-window.prKitToggle = function(k){ const it = PR.kf.items[k]; if(!it) return; if(PR.kfOpen.has(it)) PR.kfOpen.delete(it); else PR.kfOpen.add(it); prKitItems(); };
-function prKitLieuBtn(k, m, t, petit){
-  return `<button type="button" class="kc-lieu ${t.lieu ? 'set' : ''} ${petit ? 'sm' : ''}" onclick="prKitLieu(${k},${m})">${prLieuImg(t.lieu, petit ? 22 : 24) || agIcon('bag', 15)}<span>${prLieuLabel(k, m, t)}</span>${agIcon('chev', 14)}</button>`;
+const prCible2 = (k, m) => (m == null || m < 0) ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
+function prLieuTxt(k, m, t){ const l = prLieuEff(k, m, t); return l ? prChemin(l) : ''; }
+// Où ? : le chemin avec une photo (ou un appareil photo) pour chaque sac
+const prCheminHtml = l => { const ch = prChaine(l); if(!ch.length) return '<span class="kd-vide">Pas encore de sac choisi</span>'; return ch.map((n, i) => `${i ? '<span class="kd-ar">›</span>' : ''}<button type="button" class="kd-c ${PR.lieuxPhotos[n] ? 'has' : ''}" onclick="prLieuPhoto(${E(JSON.stringify(n))},prKitItems)" title="Photo : ${E(n)}">${prLieuImg(n, 30) || `<span class="kd-cc">${agIcon('camera', 15)}</span>`}<span>${E(n)}</span></button>`).join(''); };
+function prKitRows(){
+  const q = PR.kq.trim().toLowerCase();
+  const rows = PR.kf.items.map((i, k) => ({ i, k })).filter(({ i, k }) => !q || [i.nom, i.detail, prLieuTxt(k, -1, i), ...prArr(i.sous).map(x => x.nom)].join(' ').toLowerCase().includes(q));
+  if(!PR.kf.items.length) return '<div class="ag-hint">Ajoute les choses de ce kit avec le champ « Ajouter » plus bas. Tu pourras ensuite ouvrir chaque objet pour y mettre des éléments dedans.</div>';
+  if(!rows.length) return '<div class="ag-hint">Aucun objet ne correspond.</div>';
+  return rows.map(({ i, k }) => {
+    const sous = prArr(i.sous), q2 = Number(i.qte) || 1, l = prLieuEff(k, -1, i);
+    return `<button type="button" class="kl-row" onclick="prKObjOpen(${k})">${i.photo ? `<img class="kl-ph" src="${E(i.photo)}" alt="">` : `<span class="kl-ph kl-pi">${E(prInit(i.nom))}</span>`}
+      <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? (prLieuImg(prChaine(l)[0], 16) || agIcon('bag', 13)) + ' ' + E(prChemin(l)) : 'Sac pas encore choisi'}</span></span>
+      ${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
+  }).join('');
 }
-function prKitObjHtml(i, k){
-  const sous = prArr(i.sous), n = PR.kf.items.length, ouvert = PR.kfOpen.has(i);
-  const pills = sous.slice(0, 3).map(x => x.photo ? `<img class="kb2-pl" src="${E(x.photo)}" alt="">` : `<span class="kb2-pl kb2-pi">${E(prInit(x.nom))}</span>`).join('');
-  const titre = !sous.length ? 'Mettre des éléments dedans' : ouvert ? sous.map(x => x.nom).join(', ') : `${sous.length} élément${sous.length > 1 ? 's' : ''} dedans`;
-  const kids = ouvert ? `<div class="kb2-kids">${sous.map((x, m) => `<div class="kb2-kid">
-      <div class="kb2-k1">${prKitPh(k, m, x)}<div class="kc-nd"><input class="kc-nom sm" data-iac-off value="${E(x.nom)}" aria-label="Nom" onchange="prSousNom(${k},${m},this.value)"><input class="kc-det" data-iac-off value="${E(x.detail || '')}" placeholder="Détail (facultatif)" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div>
-        <button type="button" class="kb2-more" onclick="prKitSousMenu(${k},${m})" aria-label="Actions" title="Actions">${agIcon('settings', 18)}</button></div>
-      <div class="kb2-k2">${prKitLieuBtn(k, m, x, true)}<div class="kc-qty sm"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">−</button><b>${Number(x.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div></div>
-      ${prLieuxPhotosHtml(prLieuEff(k, m, x), true)}</div>`).join('')}
-    <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre dedans : ex. Batterie" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
-    <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>` : '';
-  return `<div class="kb2">
-    <div class="kb2-head">${prKitPh(k, -1, i)}<div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(i.nom)}" aria-label="Nom" onchange="prKitNom(${k},this.value)"><input class="kc-det" data-iac-off value="${E(i.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},-1,this.value)"></div><button type="button" class="kc-dup" onclick="prKitDup(${k},-1)" aria-label="Dupliquer" title="Dupliquer pour modifier la copie">${agIcon('copy', 18)}</button></div>
-    <div class="kb2-meta">${prKitLieuBtn(k, -1, i, false)}${prLieuxPhotosHtml(prLieuEff(k, -1, i))}</div>
-    <div class="kb2-bar"><div class="kc-qty"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">−</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div>
-      ${prMv(`prKitMove(${k},-1)`, `prKitMove(${k},1)`, k > 0, k < n - 1)}<button type="button" class="kc-del" onclick="PR.kf.items.splice(${k},1);prKitItems()" aria-label="Supprimer" title="Supprimer">${agIcon('trash', 18)}</button></div>
-    <button type="button" class="kb2-tog ${ouvert ? 'on' : ''}" onclick="prKitToggle(${k})"><span class="kb2-pills">${pills}</span><b>${E(titre)}</b><em>${ouvert ? 'Fermer' : 'Ouvrir'} ${agIcon(ouvert ? 'up' : 'down', 14)}</em></button>${kids}</div>`;
-}
+window.prKitFiltre = function(v){ PR.kq = v || ''; const e = document.getElementById('prKList'); if(e) e.innerHTML = prKitRows(); };
 function prKitItems(){
   const el = document.getElementById('prKItems'); if(!el || !PR.kf) return;
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
-  el.innerHTML = '<datalist id="prKMat">' + mat.map(m => `<option value="${E(m.nom)}">`).join('') + '</datalist>' + PR.kf.items.map(prKitObjHtml).join('');
-  if(!PR.kf.items.length) el.innerHTML += '<div class="ag-hint">Ajoute les choses de ce kit. Tu peux mettre des éléments « dedans » (ex. un flash avec sa batterie).</div>';
+  const n = PR.kf.items.length;
+  el.innerHTML = '<datalist id="prKMat">' + mat.map(m => `<option value="${E(m.nom)}">`).join('') + '</datalist>'
+    + (n > 4 ? `<div class="kl-search">${agIcon('search', 18)}<input id="prKQ" data-iac-off type="search" placeholder="Retrouver un objet…" value="${E(PR.kq)}" oninput="prKitFiltre(this.value)"><b>${n} objets</b></div>` : (n ? `<div class="kl-count">${n} objet${n > 1 ? 's' : ''} · touche-en un pour le modifier</div>` : ''))
+    + `<div id="prKList">${prKitRows()}</div>`;
   prKitDraftSave();
+  prKObjRefresh();
 }
-// Les actions d'un élément dedans, rangées dans un petit panneau (pour éviter les mauvais appuis)
-window.prKitSousMenu = function(k, m){
-  const t = prKitCible(k, m); if(!t) return;
-  const s = (PR.kf.items[k].sous || []), n = s.length;
-  const go = f => `agCloseSheet('prKSM');${f}`;
-  agSheet('prKSM', `<h3>${E(t.nom || 'Élément')}</h3>
-    <div class="kb2-menu">
-      <button type="button" onclick="${go(`prKitDup(${k},${m})`)}">${agIcon('copy', 18)} Dupliquer</button>
-      <button type="button" onclick="${go(`prKitImg(${k},${m})`)}">${agIcon('camera', 18)} Photo</button>
-      <button type="button" onclick="${go(`prSousMove(${k},${m},-1)`)}" ${m > 0 ? '' : 'disabled'}>${agIcon('up', 18)} Monter</button>
-      <button type="button" onclick="${go(`prSousMove(${k},${m},1)`)}" ${m < n - 1 ? '' : 'disabled'}>${agIcon('down', 18)} Descendre</button>
-      <button type="button" class="dng wide" onclick="${go(`prSousRetirer(${k},${m})`)}">${agIcon('trash', 18)} Supprimer</button>
-    </div>`);
+
+// ----- Écran d'un objet -----
+window.prKObjOpen = function(k){
+  if(!PR.kf || !PR.kf.items[k]) return;
+  PR.kv = { k };
+  const sh = agSheet('prKObj', '<div id="prKObjIn"></div>'); if(sh) sh.setAttribute('data-no-draft', '');
+  prKObjRender();
 };
+window.prKObjFermer = function(){ agCloseSheet('prKSub'); agCloseSheet('prKObj'); PR.kv = null; PR.kvs = null; prKitItems(); };
+const prNav = (retour, titre, dup) => `<div class="kd-nav"><button type="button" class="kd-back" onclick="${retour}">‹ Retour</button><div class="kd-ttl">${E(titre)}</div><button type="button" class="kd-dup" onclick="${dup}" aria-label="Dupliquer" title="Dupliquer">${agIcon('copy', 18)}</button></div>`;
+function prKFiche(k, m, t){
+  const sous = m < 0;
+  return `<div class="kd-pan kd-id"><button type="button" class="kd-ph" onclick="prKitImg(${k},${m})" aria-label="Photo" title="Photo">${t.photo ? `<img src="${E(t.photo)}" alt="">` : agIcon('camera', 24)}</button>
+    <div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${sous ? `prKitNom(${k},this.value)` : `prSousNom(${k},${m},this.value)`}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div></div>`;
+}
+function prKLieuSec(k, m, t){
+  const l = prLieuEff(k, m, t), herite = !t.lieu;
+  return `<div class="kd-sec">Rangé dans</div><div class="kd-pan"><div class="kd-path">${prCheminHtml(l)}</div>
+    <button type="button" class="kd-chg" onclick="prKitLieu(${k},${m})">${agIcon('bag', 16)} ${l ? 'Changer le rangement' : 'Choisir où c\'est rangé'}</button>
+    ${herite && l ? `<div class="kd-note">${m >= 0 && PR.kf.items[k].lieu ? 'Comme l\'objet du dessus.' : 'Comme le kit.'}</div>` : ''}</div>`;
+}
+function prKObjRender(){
+  const el = document.getElementById('prKObjIn'); if(!el || !PR.kv || !PR.kf) return;
+  const k = PR.kv.k, i = PR.kf.items[k]; if(!i){ prKObjFermer(); return; }
+  const sous = prArr(i.sous), n = PR.kf.items.length, y = el.parentNode.scrollTop;
+  el.innerHTML = `${prNav('prKObjFermer()', i.nom || 'Objet', `prKitDup(${k},-1)`)}
+    <div class="kd-crumb"><span>Kit « ${E((document.getElementById('prKNom') || {}).value || 'sans nom')} » · objet <b>${k + 1} sur ${n}</b></span><span class="kd-pn"><button type="button" onclick="prKObjVa(-1)" ${k > 0 ? '' : 'disabled'} aria-label="Objet précédent">${agIcon('up', 16)}</button><button type="button" onclick="prKObjVa(1)" ${k < n - 1 ? '' : 'disabled'} aria-label="Objet suivant">${agIcon('down', 16)}</button></span></div>
+    ${prKFiche(k, -1, i)}
+    ${prKLieuSec(k, -1, i)}
+    <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">−</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKObjMove(-1)`, `prKObjMove(1)`, k > 0, k < n - 1)}</div>
+    <div class="kd-sec">Dedans · ${sous.length} élément${sous.length > 1 ? 's' : ''}</div>
+    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub" onclick="prKSubOpen(${k},${m})">${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? E(prLieuTxt(k, m, x)) : 'Sac pas encore choisi'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
+      <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
+      <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
+    <button type="button" class="kd-del" onclick="prKObjSuppr()">${agIcon('trash', 18)} Supprimer cet objet</button>`;
+  el.parentNode.scrollTop = y;
+}
+window.prKObjVa = function(d){ if(!PR.kv) return; const k = PR.kv.k + d; if(PR.kf.items[k]){ PR.kv.k = k; prKObjRender(); const s = document.getElementById('prKObj'); if(s) s.scrollTop = 0; } };
+window.prKObjMove = function(d){ if(!PR.kv) return; const k = PR.kv.k; if(prSwap(PR.kf.items, k, k + d)){ PR.kv.k = k + d; prKitItems(); } };
+window.prKObjSuppr = async function(){
+  if(!PR.kv) return; const i = PR.kf.items[PR.kv.k]; if(!i) return;
+  if(!await prAsk(`Supprimer « ${i.nom} »${prArr(i.sous).length ? ' et ce qu\'il y a dedans' : ''} de ce kit ?`)) return;
+  PR.kf.items.splice(PR.kv.k, 1); prKObjFermer();
+};
+
+// ----- Écran d'un élément dedans -----
+window.prKSubOpen = function(k, m){
+  if(!prCible2(k, m)) return;
+  PR.kvs = { k, m };
+  const sh = agSheet('prKSub', '<div id="prKSubIn"></div>'); if(sh) sh.setAttribute('data-no-draft', '');
+  prKSubRender();
+};
+window.prKSubFermer = function(){ agCloseSheet('prKSub'); PR.kvs = null; prKitItems(); };
+function prKSubRender(){
+  const el = document.getElementById('prKSubIn'); if(!el || !PR.kvs || !PR.kf) return;
+  const { k, m } = PR.kvs, par = PR.kf.items[k], t = par && prArr(par.sous)[m]; if(!t){ prKSubFermer(); return; }
+  const n = prArr(par.sous).length, y = el.parentNode.scrollTop;
+  el.innerHTML = `${prNav('prKSubFermer()', t.nom || 'Élément', `prKitDup(${k},${m})`)}
+    <div class="kd-crumb"><span>Dans « ${E(par.nom || 'objet')} » · élément <b>${m + 1} sur ${n}</b></span><span class="kd-pn"><button type="button" onclick="prKSubVa(-1)" ${m > 0 ? '' : 'disabled'} aria-label="Précédent">${agIcon('up', 16)}</button><button type="button" onclick="prKSubVa(1)" ${m < n - 1 ? '' : 'disabled'} aria-label="Suivant">${agIcon('down', 16)}</button></span></div>
+    ${prKFiche(k, m, t)}
+    ${prKLieuSec(k, m, t)}
+    <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">−</button><b>${Number(t.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKSubMove(-1)`, `prKSubMove(1)`, m > 0, m < n - 1)}</div>
+    <button type="button" class="kd-del" onclick="prKSubSuppr()">${agIcon('trash', 18)} Supprimer cet élément</button>`;
+  el.parentNode.scrollTop = y;
+}
+window.prKSubVa = function(d){ if(!PR.kvs) return; const m = PR.kvs.m + d; if(prCible2(PR.kvs.k, m)){ PR.kvs.m = m; prKSubRender(); } };
+window.prKSubMove = function(d){ if(!PR.kvs) return; const { k, m } = PR.kvs, s = PR.kf.items[k].sous; if(prSwap(s, m, m + d)){ PR.kvs.m = m + d; prKitItems(); } };
+window.prKSubSuppr = async function(){
+  if(!PR.kvs) return; const { k, m } = PR.kvs, t = prCible2(k, m); if(!t) return;
+  if(!await prAsk(`Supprimer « ${t.nom} » de cet objet ?`)) return;
+  PR.kf.items[k].sous.splice(m, 1); if(!PR.kf.items[k].sous.length) delete PR.kf.items[k].sous; agCloseSheet('prKSub'); PR.kvs = null; prKitItems();
+};
+function prKObjRefresh(){ if(document.getElementById('prKObjIn')) prKObjRender(); if(document.getElementById('prKSubIn')) prKSubRender(); }
 window.prKitDup = function(k, m){
   if(!PR.kf) return;
   const src = m < 0 ? PR.kf.items : PR.kf.items[k].sous, i = m < 0 ? k : m;
@@ -992,6 +1049,8 @@ window.prKitDup = function(k, m){
   if(card){ card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.add('kc-new'); }
   if(inp){ inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch(e){} }
   agToast('Copie créée : change le nom ou le détail');
+  if(m < 0 && PR.kv && PR.kv.k === k){ PR.kv.k = k + 1; prKObjRender(); }
+  if(m >= 0 && PR.kvs && PR.kvs.k === k && PR.kvs.m === m){ PR.kvs.m = m + 1; prKSubRender(); }
 };
 window.prSousAjout = function(k, nom){
   const it = PR.kf.items[k]; if(!it) return;
@@ -1479,6 +1538,30 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .zm-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}.zm-stage img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;user-select:none;-webkit-user-drag:none;border-radius:6px}
 .zm-bar{padding:10px 16px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;gap:10px;align-items:center}.zm-hint{color:#999;font-size:12px}
 .zm-acts{display:flex;gap:10px;width:100%}.zm-acts button{flex:1;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin:0;padding:0}.zm-acts button.dng{color:#ff7b7b;border-color:rgba(229,72,77,.5)}
+.kl-search{display:flex;align-items:center;gap:10px;height:50px;padding:0 14px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--muted);margin:0 0 12px}.kl-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--text);font-size:15px;margin:0;padding:0}.kl-search input:focus{outline:0}.kl-search b{color:var(--accent);font-size:13px;flex:none}
+.kl-count{font-size:13px;color:var(--muted);margin:0 0 10px}
+.kl-row,.kd-sub{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:10px 12px;margin:0 0 8px;color:var(--text);cursor:pointer}
+.kl-row:active,.kd-sub:active{background:var(--card2)}
+.kl-ph{width:46px;height:46px;border-radius:12px;object-fit:cover;flex:none;border:1px solid var(--border)}.kl-ph.sm{width:38px;height:38px;border-radius:10px}.kl-pi{display:flex;align-items:center;justify-content:center;background:var(--card2);color:var(--muted);font-weight:800;font-size:16px}
+.kl-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.kl-t b{font-size:16px;line-height:1.2;color:var(--text);overflow:hidden;text-overflow:ellipsis}.kl-t b small{font-weight:500;color:var(--muted);font-size:12.5px}
+.kl-w{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#b9b9b9;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.kl-w .lx-ph{border-radius:5px}
+.kl-b{flex:none;font-weight:800;font-size:13px;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--card2));border-radius:99px;padding:4px 10px}
+.kl-chev{flex:none;color:var(--muted);display:flex}
+.kd-nav{display:flex;align-items:center;gap:10px;margin:0 0 10px}.kd-back{height:44px;padding:0 16px;border-radius:13px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:800;font-size:15px;cursor:pointer;margin:0;width:auto!important}
+.kd-ttl{flex:1;text-align:center;font-weight:800;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kd-dup{width:44px!important;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--card2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important;flex:none}
+.kd-crumb{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);margin:0 0 12px}.kd-crumb span:first-child{flex:1}.kd-crumb b{color:var(--accent)}
+.kd-pn{display:flex;gap:6px}.kd-pn button{width:40px!important;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}.kd-pn button:disabled{opacity:.3}
+.kd-sec{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
+.kd-pan{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px}.kd-row{display:flex;align-items:center;gap:10px}
+.kd-id{display:flex;align-items:center;gap:14px}.kd-ph{flex:none;width:68px!important;height:68px;border-radius:16px;border:1px dashed var(--border);background:var(--card2);color:var(--muted);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0!important;margin:0!important;cursor:pointer}.kd-ph img{width:100%;height:100%;object-fit:cover}
+.kd-path{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.kd-ar{color:var(--muted);font-weight:800}
+.kd-c{display:flex;align-items:center;gap:8px;min-height:44px;padding:5px 12px 5px 5px;border-radius:13px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--border));background:color-mix(in srgb,var(--accent) 10%,var(--card2));color:var(--text);font-size:14px;font-weight:700;cursor:pointer;margin:0;width:auto!important}
+.kd-cc{width:30px;height:30px;border-radius:9px;border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted)}.kd-c .lx-ph{border-radius:9px}
+.kd-vide{color:var(--muted);font-size:14px;padding:4px 2px}
+.kd-chg{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;margin:12px 0 0!important;border-radius:13px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:700;font-size:15px;cursor:pointer}
+.kd-note{font-size:12.5px;color:var(--muted);margin-top:8px}
+.kd-del{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;margin:22px 0 8px!important;border-radius:14px;border:1px solid rgba(229,72,77,.45);background:rgba(229,72,77,.1);color:#ff7b7f;font-weight:800;font-size:15px;cursor:pointer}
 .kb2{background:var(--card);border:1px solid var(--border);border-radius:20px;margin:0 0 16px;overflow:hidden}
 .kb2-head{display:flex;align-items:center;gap:12px;padding:14px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 18%,var(--card2)),color-mix(in srgb,var(--accent) 7%,var(--card2)));border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,var(--border))}
 .kb2-head .kc-nom{font-size:18px}.kb2-head .pr-ph{width:56px!important;height:56px;border-radius:14px}
@@ -1515,6 +1598,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .lx-ph{border-radius:8px;object-fit:cover;flex:none;vertical-align:middle}.lx-hd{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:8px;border:1px dashed var(--border);color:var(--muted);margin-right:8px;cursor:pointer;overflow:hidden;vertical-align:middle}.lx-hd .lx-ph{border-radius:7px}
 .kc-lph{display:flex;flex-wrap:wrap;gap:8px}
 .kc-lp{display:flex;align-items:center;gap:8px;min-height:44px;padding:5px 12px 5px 5px;border-radius:13px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;margin:0;width:auto!important}.kc2 .kc-lp{background:var(--card2)}.kc-lp .lx-ph{border-radius:9px}.kc-lpc{width:34px;height:34px;border-radius:9px;border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.lx-two{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start!important;gap:12px;text-align:left}.lx-n{display:flex;flex-direction:column;gap:2px;min-width:0}.lx-n b{font-size:16px}.lx-n small{font-size:12px;opacity:.75;font-weight:500}
 .lx-r{display:flex;gap:8px;align-items:stretch}.lx-r .lx-main{flex:1;min-width:0;margin:0!important}
 .lx-cam{flex:none;width:52px!important;min-height:52px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}
 .ph-btns .lx-r .ck-big{display:flex;align-items:center;justify-content:center;gap:8px}
