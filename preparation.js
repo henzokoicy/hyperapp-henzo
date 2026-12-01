@@ -263,7 +263,23 @@ window.prCreer = async function(){
   if(iaMsg) agToast(iaMsg);
   if(p.date_evt && jours(p.date_evt) >= 1) setTimeout(() => prRappels(p.id, true), 400);
 };
-function prItemsDuKit(k){ return k.items.map(i => ({ id: uid(), nom: i.nom, qte: Number(i.qte) || 1, pris: false, cat: k.nom, kit_id: k.id, ...(k.lieu ? { lieu: k.lieu } : {}) })); }
+function prItemsDuKit(k){
+  const base = { pris: false, cat: k.nom, kit_id: k.id, ...(k.lieu ? { lieu: k.lieu } : {}) }, out = [];
+  k.items.forEach(i => {
+    const q = Number(i.qte) || 1, det = i.detail ? String(i.detail) : '', sous = prArr(i.sous).filter(x => x && x.nom);
+    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...base }); return; }
+    const sid = uid();
+    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), chef: sid, sur_id: sid, ...base });
+    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), sur_id: sid, ...base }));
+  });
+  return out;
+}
+// Un objet avec des éléments dedans (ex. un flash et sa batterie) : il est « pris » seulement quand tout est pris
+const prSousDe = (p, it) => p.items.filter(x => x.sur_id && x.sur_id === it.chef && !x.chef && !x.inutile);
+function prSyncChef(p, sid){
+  const ch = p.items.find(x => x.chef === sid); if(!ch) return null;
+  const L = prSousDe(p, ch); ch.pris = L.length ? L.every(x => x.pris) : ch.pris; return ch;
+}
 
 // ---------- Voir une checklist (grandes cases, animations douces) ----------
 PR.vue = 'cat'; PR.open = null; PR.pret = {};
@@ -287,12 +303,13 @@ function prGroupes(p){
 }
 const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.filter(i => i.pris).length, total: u.length }; };
 function prRowHtml(p, it){
-  const id = p.id, sub = [it.lieu && PR.vue !== 'lieu' ? '🎒 ' + E(it.lieu) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
-  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''}" data-iid="${it.id}">
+  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.lieu && PR.vue !== 'lieu' ? '🎒 ' + E(it.lieu) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
+  const sl = it.chef ? prSousDe(p, it) : [], badge = it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '';
+  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}">
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
       <span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       <span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>
-      ${Number(it.qte) > 1 ? `<span class="ck-q">×${Number(it.qte)}</span>` : ''}
+      ${badge}${Number(it.qte) > 1 ? `<span class="ck-q">×${Number(it.qte)}</span>` : ''}
     </button>
     <button type="button" class="ck-more" onclick="prPlus(${id},'${it.id}')" aria-label="Options de cette ligne" title="Options : quantité, pas besoin, retirer">⋯</button>
     <div class="ck-act">
@@ -377,6 +394,9 @@ function prApres(p){ prVueMaj(p.id); prSauverItems(p); }
 window.prCoche = function(id, iid, on){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it || it.inutile) return;
   it.pris = typeof on === 'boolean' ? on : !it.pris;
+  const autres = [];
+  if(it.chef){ prSousDe(p, it).forEach(x => { x.pris = it.pris; autres.push(x); }); }
+  else if(it.sur_id){ const ch = prSyncChef(p, it.sur_id); if(ch) autres.push(ch); }
   const row = document.querySelector(`#prVueIn .ck-it[data-iid="${iid}"]`);
   if(row){
     row.classList.toggle('pris', it.pris);
@@ -384,6 +404,8 @@ window.prCoche = function(id, iid, on){
     if(it.pris){ row.classList.remove('pop'); void row.offsetWidth; row.classList.add('pop'); setTimeout(() => row.classList.remove('pop'), 700); }
   }
   prVibre(it.pris ? 25 : 10);
+  autres.forEach(x => prRowMaj(p, x));
+  if(it.chef) prRowMaj(p, it);
   prMajHero(p, true); prMajGroupes(p); prSauverItems(p);
 };
 // Tout prendre dans un groupe (ex. « tout est dans le sac noir »)
@@ -398,7 +420,8 @@ window.prToutCocher = function(id, btn){
   });
   if(!n){ agToast('Tout est déjà pris ici'); return; }
   prVibre([20, 30, 40]);
-  setTimeout(() => { prMajHero(p, true); prMajGroupes(p); }, n * 70 + 80);
+  const sids = [...new Set(g.items.map(i => i.sur_id).filter(Boolean))];
+  setTimeout(() => { sids.forEach(sid => { const ch = prSyncChef(p, sid); if(ch) prRowMaj(p, ch); }); prMajHero(p, true); prMajGroupes(p); }, n * 70 + 80);
   prSauverItems(p);
 };
 window.prPlus = function(id, iid){
@@ -723,7 +746,7 @@ PR.kf = null;
 window.prKitForm = function(id, o){
   o = o || {};
   const k = id ? PR.kits.find(x => x.id === id) : null;
-  PR.kf = { id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i })) : [], addTo: o.addTo || null };
+  PR.kf = { id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x })) } : {}) })) : [], addTo: o.addTo || null };
   const temp = k ? !!k.temporaire : !!o.temp, exp = k ? k.expire_le || '' : o.expire || '';
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
@@ -736,27 +759,60 @@ window.prKitForm = function(id, o){
     <div class="pr-2"><div><label for="prKExp">Disparaît après le</label><input id="prKExp" type="date" value="${E(exp)}" ${temp ? '' : 'disabled'}></div><div></div></div>
     <label>Ce qu'il contient</label>
     <div id="prKItems"></div>
-    <div class="pr-add"><input id="prKAdd" placeholder="Ex : Chargeur" onkeydown="if(event.key==='Enter')prKitAjout()"><input id="prKQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="btn-primary" onclick="prKitAjout()">Ajouter</button></div>
+    <div class="pr-add"><input id="prKAdd" list="prKMat" placeholder="Ex : Flash AD200" onkeydown="if(event.key==='Enter')prKitAjout()"><input id="prKDet" placeholder="Détail" aria-label="Détail (version, taille...)"><input id="prKQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="btn-primary" onclick="prKitAjout()">Ajouter</button></div>
     ${mat.length ? `<div class="ag-hint" style="margin:10px 0 4px">Depuis Mon matériel :</div><div class="ag-pills">${mat.slice(0, 40).map(m => `<button type="button" onclick="prKitAjout(${JSON.stringify(m.nom).replace(/"/g, '&quot;')})">${E(m.nom)}</button>`).join('')}</div>` : ''}
+    ${PR.kits.filter(x => !k || x.id !== k.id).length ? `<div class="ag-hint" style="margin:10px 0 4px">Mettre un kit entier dedans (sous-kit) :</div><div class="ag-pills">${PR.kits.filter(x => !k || x.id !== k.id).map(x => `<button type="button" onclick="prSousKit(${x.id})">${E(x.nom)}</button>`).join('')}</div>` : ''}
     <button class="ck-big ok" id="prKBtn" style="margin-top:14px" onclick="prKitGo()">Enregistrer le kit</button>
     ${k ? `<button class="btn-danger" style="width:100%;margin-top:8px;padding:12px" onclick="prKitSuppr(${k.id})">Supprimer le kit</button>` : ''}`);
   prKitItems();
 };
+const PR_SOUS_IDEES = ['Batterie', 'Chargeur', 'Piles', 'Câble', 'Carte mémoire', 'Housse'];
 function prKitItems(){
   const el = document.getElementById('prKItems'); if(!el || !PR.kf) return;
-  el.innerHTML = PR.kf.items.map((i, k) => `<div class="pr-it"><label><input class="pr-nom" value="${E(i.nom)}" aria-label="Nom (modifiable)" onchange="prKitNom(${k},this.value)"></label>
+  const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
+  el.innerHTML = '<datalist id="prKMat">' + mat.map(m => `<option value="${E(m.nom)}">`).join('') + '</datalist>' + PR.kf.items.map((i, k) => {
+    const sous = prArr(i.sous);
+    return `<div class="pr-bloc"><div class="pr-it"><div class="pr-nd"><input class="pr-nom" value="${E(i.nom)}" aria-label="Nom (modifiable)" onchange="prKitNom(${k},this.value)"><input class="pr-det" value="${E(i.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},-1,this.value)"></div>
     <div class="pr-q"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">-</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div>
-    <button type="button" class="pr-x" onclick="PR.kf.items.splice(${k},1);prKitItems()" aria-label="Retirer">${agIcon('trash', 14)}</button></div>`).join('') || '<div class="ag-hint">Ajoute les choses de ce kit.</div>';
+    <button type="button" class="pr-x" onclick="PR.kf.items.splice(${k},1);prKitItems()" aria-label="Retirer">${agIcon('trash', 14)}</button></div>
+    <div class="pr-sous">${sous.map((x, m) => `<div class="pr-it pr-it2"><div class="pr-nd"><input class="pr-nom" value="${E(x.nom)}" aria-label="Nom de l'élément" onchange="prSousNom(${k},${m},this.value)"><input class="pr-det" value="${E(x.detail || '')}" placeholder="Détail (facultatif)" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div>
+      <div class="pr-q"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">-</button><b>${Number(x.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div>
+      <button type="button" class="pr-x" onclick="prSousRetirer(${k},${m})" aria-label="Retirer">${agIcon('trash', 14)}</button></div>`).join('')}
+      <div class="pr-add pr-add2"><input id="prS${k}" list="prKMat" placeholder="+ Mettre dedans : ex. Batterie" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" class="btn-ghost" onclick="prSousAjout(${k})">+ Dedans</button></div>
+      <div class="ag-pills pr-idees">${PR_SOUS_IDEES.filter(n => !sous.some(x => x.nom.toLowerCase() === n.toLowerCase())).map(n => `<button type="button" onclick="prSousAjout(${k},'${n}')">${n}</button>`).join('')}</div></div></div>`;
+  }).join('') || '<div class="ag-hint">Ajoute les choses de ce kit. Tu peux mettre des éléments « dedans » (ex. un flash avec sa batterie).</div>';
 }
+window.prSousAjout = function(k, nom){
+  const it = PR.kf.items[k]; if(!it) return;
+  const inp = document.getElementById('prS' + k), n = nd(String(nom || (inp ? inp.value : '')).trim()); if(!n) return;
+  it.sous = prArr(it.sous);
+  const ex = it.sous.find(x => x.nom.toLowerCase() === n.toLowerCase() && !x.detail);
+  if(ex) ex.qte = (Number(ex.qte) || 1) + 1; else it.sous.push({ nom: n, qte: 1 });
+  prKitItems(); const nx = document.getElementById('prS' + k); if(nx && !nom) nx.focus();
+};
+window.prSousNom = function(k, m, v){ const x = prArr(PR.kf.items[k].sous)[m]; const n = nd(String(v).trim()); if(x && n) x.nom = n; prKitItems(); };
+window.prSousQte = function(k, m, d){ const x = (PR.kf.items[k].sous || [])[m]; if(x){ x.qte = Math.max(1, (Number(x.qte) || 1) + d); prKitItems(); } };
+window.prSousRetirer = function(k, m){ PR.kf.items[k].sous.splice(m, 1); if(!PR.kf.items[k].sous.length) delete PR.kf.items[k].sous; prKitItems(); };
+window.prKitDetail = function(k, m, v){ const t = m < 0 ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m]; if(!t) return; const d = nd(String(v).trim()); if(d) t.detail = d; else delete t.detail; };
+// Mettre un kit existant comme sous-kit (ses éléments deviennent « dedans »)
+window.prSousKit = function(kid){
+  const k = PR.kits.find(x => x.id === kid); if(!k || !PR.kf) return;
+  if(PR.kf.id === kid){ agToast('Un kit ne peut pas se contenir lui-même', 'info'); return; }
+  const sous = [];
+  k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}) })); });
+  PR.kf.items.push({ nom: k.nom, qte: 1, sous }); prKitItems(); agToast(`« ${k.nom} » ajouté comme sous-kit`);
+};
 window.prKitItems = prKitItems;
 window.prKitNom = function(k, v){ const i = PR.kf.items[k]; const n = nd(String(v).trim()); if(i && n) i.nom = n; prKitItems(); };
 window.prKitQte = function(k, d){ const i = PR.kf.items[k]; if(i){ i.qte = Math.max(1, (Number(i.qte) || 1) + d); prKitItems(); } };
 window.prKitAjout = function(depuisMat){
   const inp = document.getElementById('prKAdd');
   const nom = nd(String(depuisMat || (inp ? inp.value : '')).trim()); if(!nom || !PR.kf) return;
-  const ex = PR.kf.items.find(i => i.nom.toLowerCase() === nom.toLowerCase());
+  const det = depuisMat ? '' : nd(String((document.getElementById('prKDet') || {}).value || '').trim());
+  const ex = PR.kf.items.find(i => i.nom.toLowerCase() === nom.toLowerCase() && (i.detail || '') === det && !prArr(i.sous).length);
   const q = depuisMat ? 1 : Math.max(1, Math.round(Number((document.getElementById('prKQte') || {}).value) || 1));
-  if(ex) ex.qte = (Number(ex.qte) || 1) + q; else PR.kf.items.push({ nom, qte: q });
+  if(ex) ex.qte = (Number(ex.qte) || 1) + q; else PR.kf.items.push({ nom, qte: q, ...(det ? { detail: det } : {}) });
+  const de = document.getElementById('prKDet'); if(de) de.value = '';
   if(inp && !depuisMat){ inp.value = ''; inp.focus(); }
   const qe = document.getElementById('prKQte'); if(qe) qe.value = 1;
   prKitItems();
@@ -810,7 +866,14 @@ window.prVersKit = async function(id){
   const nom = await agPrompt('Garder comme kit\nNom du kit (tu pourras l\'ajouter en un geste)', p.titre, { ok: 'Créer le kit' });
   const nomF = nd(String(nom || '').trim());
   if(!nomF) return;
-  const items = []; p.items.filter(i => !i.inutile && !i.temp).forEach(i => { if(!items.some(x => x.nom.toLowerCase() === i.nom.toLowerCase())) items.push({ nom: i.nom, qte: Number(i.qte) || 1 }); });
+  const items = [];
+  const ok = p.items.filter(i => !i.inutile && !i.temp);
+  ok.filter(i => !i.sur_id || i.chef).forEach(i => {
+    const o = { nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}) };
+    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
+    else if(!items.some(x => x.nom.toLowerCase() === o.nom.toLowerCase() && (x.detail || '') === (o.detail || ''))) items.push(o);
+  });
+  ok.filter(i => i.sur_id && !i.chef && !ok.some(c => c.chef === i.sur_id)).forEach(i => items.push({ nom: i.nom, qte: Number(i.qte) || 1 }));
   const r = await prKitSauver(null, nomF, '', items);
   if(r){ agToast(`Kit "${r.nom}" créé (${items.length})`); prVueMaj(id); }
 };
@@ -860,6 +923,13 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .pr-acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.pr-acts button{flex:1;margin:0;min-width:120px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .pr-acts.small button{flex:none;min-width:0;width:auto!important;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:8px 10px;font-size:12.5px;cursor:pointer}
 .pr-cat{margin:14px 0 4px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.pr-bloc{border-bottom:1px solid var(--border)}.pr-bloc>.pr-it{border-bottom:0}.pr-nd{flex:1;min-width:0;display:flex;flex-direction:column;gap:0}
+.pr-det{background:transparent;border:0;padding:2px 0;margin:0;font-size:12px;color:var(--muted);width:100%}
+.pr-sous{margin:0 0 10px 14px;padding-left:10px;border-left:2px solid var(--border)}.pr-it2{padding:4px 0}
+.pr-add2{margin-top:6px}.pr-idees{margin-top:6px}.pr-idees button{font-size:12px;padding:5px 10px}
+#prKitF .pr-add input#prKDet{flex:0 0 28%}
+.ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
+.ck-in{font-size:12px;font-weight:700;opacity:.85}
 .pr-it{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
 .pr-it label{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;margin:0;cursor:pointer;font-size:14px;color:var(--text)}
 .pr-it input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);flex-shrink:0}
