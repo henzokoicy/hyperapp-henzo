@@ -438,6 +438,7 @@ function drawerAction(action){
       case 'addShoot':    openShootModal(); break;
       case 'addGoal':     openCoffreModal(); break;
       case 'addNote':     openNoteModal(); break;
+      case 'proforma':    if(typeof pfOuvrir === 'function') pfOuvrir(); else if(typeof agToast === 'function') agToast('Chargement en cours... réessaie dans un instant'); break;
       case 'analyze':     drawerNavigate('ia'); break;
       case 'profile':     openProfileModal(); break;
       case 'preferences': openPreferencesModal(); break;
