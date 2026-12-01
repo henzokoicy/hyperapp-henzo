@@ -193,10 +193,13 @@ function prVueMaj(id){
       <button class="btn-ghost" onclick="prRappels(${id})">${agIcon('calendar', 15)} Rappels${nbRap ? ` (${nbRap})` : ''}</button>
       ${fini || p.statut === 'finie' ? `<button class="btn-ghost" onclick="prBilan(${id})">${p.bilan ? 'Voir le bilan' : 'Faire le bilan'}</button>` : ''}
     </div>
-    ${cats.map(c => `<div class="pr-cat">${E(c)}</div>${p.items.map((it, k) => (it.cat || 'Essentiel') !== c ? '' : `<div class="pr-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''}">
-        <label><input type="checkbox" ${it.pris ? 'checked' : ''} onchange="prCoche(${id},'${it.id}',this.checked)"><span>${E(it.nom)}</span></label>
+    ${cats.map(c => { const kitId = (p.items.find(i => (i.cat || 'Essentiel') === c && i.kit_id) || {}).kit_id; return `<div class="pr-cat"><span>${E(c)}</span>${kitId ? `<button type="button" class="pr-kitx" onclick="prRetirerKit(${id},${kitId})" title="Retirer tout ce kit de cette préparation">Retirer le kit</button>` : ''}</div>${p.items.map((it, k) => (it.cat || 'Essentiel') !== c ? '' : `<div class="pr-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''}">
+        <label><input type="checkbox" ${it.pris ? 'checked' : ''} ${it.inutile ? 'disabled' : ''} onchange="prCoche(${id},'${it.id}',this.checked)"><span>${E(it.nom)}</span>${it.inutile ? '<em class="pr-tag">Pas besoin cette fois</em>' : ''}</label>
         <div class="pr-q"><button type="button" onclick="prQte(${id},'${it.id}',-1)" aria-label="Moins">-</button><b>${Number(it.qte) || 1}</b><button type="button" onclick="prQte(${id},'${it.id}',1)" aria-label="Plus">+</button></div>
-        <button type="button" class="pr-x" onclick="prRetirer(${id},'${it.id}')" aria-label="Retirer">${agIcon('trash', 14)}</button></div>`).join('')}`).join('') || '<div class="ag-empty">Liste vide.</div>'}
+        ${it.inutile
+          ? `<button type="button" class="pr-back" onclick="prRemettre(${id},'${it.id}')" title="Remettre dans la liste à prendre">Remettre</button>`
+          : `<button type="button" class="pr-nb" onclick="prPasBesoin(${id},'${it.id}')" title="Pas besoin cette fois" aria-label="Pas besoin cette fois">${agIcon('ban', 14)}</button>`}
+        <button type="button" class="pr-x" onclick="prRetirer(${id},'${it.id}')" aria-label="Retirer">${agIcon('trash', 14)}</button></div>`).join('')}`; }).join('') || '<div class="ag-empty">Liste vide.</div>'}
     <div class="pr-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="btn-primary" onclick="prAjouter(${id})">Ajouter</button></div>
     ${PR.kits.length ? `<div class="ag-hint" style="margin:10px 0 4px">Ajouter un kit :</div><div class="ag-pills">${PR.kits.map(k => `<button type="button" onclick="prAjouterKit(${id},${k.id})">${E(k.nom)}</button>`).join('')}</div>` : ''}
     <div class="pr-acts small">
@@ -211,7 +214,35 @@ window.prVueMaj = prVueMaj;
 function prApres(p){ prVueMaj(p.id); prSauverItems(p); if(document.getElementById('prBody') && document.getElementById('page-prep').classList.contains('active')) prRender(); }
 window.prCoche = function(id, iid, on){ const p = prGet(id); const it = p && p.items.find(x => x.id === iid); if(!it) return; it.pris = !!on; if(on) it.inutile = false; prApres(p); if(on && prScore(p).pct === 100) agToast('Tout est pris !'); };
 window.prQte = function(id, iid, d){ const p = prGet(id); const it = p && p.items.find(x => x.id === iid); if(!it) return; it.qte = Math.max(1, (Number(it.qte) || 1) + d); prApres(p); };
-window.prRetirer = function(id, iid){ const p = prGet(id); if(!p) return; p.items = p.items.filter(x => x.id !== iid); prApres(p); };
+// Demande de confirmation : la belle fenêtre de la Super App quand elle existe.
+const prAsk = msg => (typeof agConfirm === 'function' ? agConfirm(msg) : Promise.resolve(window.confirm(msg)));
+// « Pas besoin cette fois » : l'élément reste dans la liste (grisé) mais n'est plus compté. Avec un avertissement avant.
+window.prPasBesoin = async function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return false;
+  const kit = it.kit_id ? PR.kits.find(k => k.id === it.kit_id) : null;
+  const ok = await prAsk(`Attention : tu vas mettre « ${it.nom} » de côté pour cette préparation.\n\nIl ne sera plus compté dans ce qu'il reste à prendre, mais il reste dans la liste (grisé) et tu pourras le remettre quand tu veux.${kit ? `\n\nLe kit « ${kit.nom} » n'est pas modifié.` : ''}`);
+  if(!ok) return false;
+  it.inutile = true; it.pris = false; prApres(p); agToast('Mis de côté : pas besoin cette fois'); return true;
+};
+window.prRemettre = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return; it.inutile = false; prApres(p); agToast('Remis dans la liste'); };
+// Retirer un élément. Un élément qui vient d'un kit ne s'enlève qu'après un avertissement (le kit lui-même ne change pas).
+window.prRetirer = async function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  if(it.kit_id){
+    const kit = PR.kits.find(k => k.id === it.kit_id), nomKit = kit ? kit.nom : it.cat || 'ce kit';
+    const ok = await prAsk(`Attention : « ${it.nom} » fait partie du kit « ${nomKit} ».\n\nLe retirer ici l'enlève seulement de cette préparation : le kit reste intact dans tes kits.\n\nSi tu n'en as juste pas besoin cette fois, utilise plutôt « Pas besoin cette fois » (il reste dans la liste, grisé).\n\nLe retirer quand même ?`);
+    if(!ok) return;
+  }
+  p.items = p.items.filter(x => x.id !== iid); prApres(p);
+};
+// Retirer tout un kit de la préparation (le kit reste dans « Mes kits »).
+window.prRetirerKit = async function(id, kid){
+  const p = prGet(id), k = PR.kits.find(x => x.id === kid); if(!p) return;
+  const n = p.items.filter(i => i.kit_id === kid).length; if(!n) return;
+  const ok = await prAsk(`Attention : tu vas retirer tout le kit « ${k ? k.nom : 'ce kit'} » (${n} élément${n > 1 ? 's' : ''}) de cette préparation.\n\nLe kit reste dans tes kits, tu pourras le rajouter plus tard. Si tu n'as pas besoin de certains éléments seulement, utilise « Pas besoin cette fois » sur chacun.\n\nRetirer le kit ?`);
+  if(!ok) return;
+  p.items = p.items.filter(i => i.kit_id !== kid); prApres(p); agToast('Kit retiré de cette préparation');
+};
 window.prAjouter = function(id){
   const p = prGet(id), n = document.getElementById('prAddNom'); if(!p || !n) return;
   const nom = nd(n.value.trim()); if(!nom) return;
@@ -269,10 +300,14 @@ window.prQuiz = function(id, k){
     <button class="btn-ghost" onclick="prQuizRep(${id},'${it.id}','non',${k})">Pas encore</button>
     <button class="pr-lien" onclick="prQuizRep(${id},'${it.id}','inutile',${k})">Je n'en ai pas besoin cette fois</button></div>`);
 };
-window.prQuizRep = function(id, iid, rep, k){
+window.prQuizRep = async function(id, iid, rep, k){
   const p = prGet(id); const it = p && p.items.find(x => x.id === iid); if(!it) return;
   if(rep === 'oui') it.pris = true;
-  if(rep === 'inutile') it.inutile = true;
+  if(rep === 'inutile'){
+    const ok = await prAsk(`Attention : tu vas mettre « ${it.nom} » de côté pour cette préparation.\n\nIl ne sera plus compté et restera dans la liste (grisé) : tu pourras le remettre.`);
+    if(!ok) return; // on reste sur la même question
+    it.inutile = true;
+  }
   prSauverItems(p); prVueMaj(id);
   prQuiz(id, rep === 'non' ? k + 1 : k);
 };
@@ -515,7 +550,12 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .pr-it{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
 .pr-it label{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;margin:0;cursor:pointer;font-size:14px;color:var(--text)}
 .pr-it input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);flex-shrink:0}
-.pr-it.pris span{text-decoration:line-through;color:var(--muted)}.pr-it.inut{opacity:.45}
+.pr-it.pris span{text-decoration:line-through;color:var(--muted)}.pr-it.inut{opacity:.55}.pr-it.inut label span{color:var(--muted)}
+.pr-tag{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+.pr-nb,.pr-back{background:none;border:1px solid var(--border);color:var(--muted);cursor:pointer;border-radius:8px;margin:0;width:auto!important;flex:0 0 auto;font-size:12px;font-weight:600}
+.pr-nb{padding:5px 7px}.pr-back{padding:5px 10px;color:var(--text)}
+.pr-cat{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pr-kitx{background:none;border:1px solid var(--border);color:var(--muted);cursor:pointer;border-radius:8px;margin:0;padding:3px 9px;width:auto!important;font-size:11px;font-weight:600;text-transform:none;letter-spacing:0}
 .pr-q{display:flex;align-items:center;gap:6px;flex:0 0 auto}.pr-q button{width:28px!important;flex:0 0 28px;height:28px;border-radius:8px;border:1px solid var(--border);background:var(--card2);color:var(--text);cursor:pointer;margin:0;padding:0;font-size:16px}
 .pr-q b{min-width:20px;text-align:center;color:var(--text);font-size:13px}
 .pr-x{background:none;border:0;color:var(--muted);cursor:pointer;padding:4px;margin:0;width:auto!important;flex:0 0 auto}
