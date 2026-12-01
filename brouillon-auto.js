@@ -35,9 +35,10 @@ function champs(box){
     return !['password', 'file', 'hidden', 'button', 'submit', 'reset', 'image'].includes(t) && !f.disabled && !f.hasAttribute('data-no-draft') && !f.closest('[data-no-draft]');
   });
 }
-function cle(f, i){
+function cle(f){
   const t = (f.type || '').toLowerCase();
-  const base = f.id ? '#' + f.id : f.name ? 'n:' + f.name : 'i' + i;
+  if(!f.id && !f.name) return null; // un champ sans identifiant fixe (liste qui se redessine) n'est pas suivi
+  const base = f.id ? '#' + f.id : 'n:' + f.name;
   return t === 'radio' ? base + '=' + f.value : base;
 }
 function valeur(f){
@@ -45,18 +46,26 @@ function valeur(f){
   if(t === 'checkbox' || t === 'radio') return f.checked ? 1 : 0;
   return String(f.value == null ? '' : f.value).slice(0, MAXLEN);
 }
-function instantane(box){ const o = {}; champs(box).forEach((f, i) => { o[cle(f, i)] = valeur(f); }); return o; }
+function instantane(box){ const o = {}; champs(box).forEach(f => { const c = cle(f); if(c) o[c] = valeur(f); }); return o; }
 const memeObj = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every(x => a[x] === b[x]); };
 
 const suivis = new Map(); // élément -> { id, key, init, timer, restoring }
 function nomDe(box){ return box.id || ''; }
+const ouvert = box => box.isConnected && box.classList.contains('show');
+function arreter(box, st){
+  clearTimeout(st.timer);
+  if(st.key && Date.now() - st.saveClick < 6000){ const o = lire(); delete o[st.key]; ecrire(o); }
+  box.querySelectorAll('.hz-draft').forEach(x => x.remove());
+  suivis.delete(box);
+}
 
 function demarrer(box){
   if(suivis.has(box) || !nomDe(box) || interdit(box)) return;
   const st = { id: nomDe(box), key: null, init: null, timer: null, restoring: false, saveClick: 0 };
   suivis.set(box, st);
   setTimeout(() => {
-    if(!box.isConnected || interdit(box)) { suivis.delete(box); return; }
+    if(suivis.get(box) !== st) return;
+    if(!ouvert(box) || interdit(box)) { suivis.delete(box); return; }
     st.init = instantane(box);
     // une fenêtre qui n'a aucun champ à remplir n'a pas besoin de brouillon
     if(!Object.keys(st.init).length){ suivis.delete(box); return; }
@@ -70,8 +79,8 @@ function hash(s){ let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) 
 
 function appliquer(box, st, vals){
   st.restoring = true;
-  champs(box).forEach((f, i) => {
-    const c = cle(f, i); if(!(c in vals)) return;
+  champs(box).forEach(f => {
+    const c = cle(f); if(!c || !(c in vals)) return;
     const t = (f.type || '').toLowerCase(), v = vals[c];
     if(t === 'checkbox' || t === 'radio'){ if(f.checked !== !!v){ f.checked = !!v; f.dispatchEvent(new Event('change', { bubbles: true })); } }
     else if(String(f.value) !== String(v)){ f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -98,7 +107,7 @@ function boxDe(el){ const b = el.closest && el.closest(SEL); return b && suivis.
 function surChamp(e){
   const f = e.target; if(!f || !f.matches || !f.matches('input, textarea, select')) return;
   const r = boxDe(f); if(!r || r.st.restoring) return;
-  if(!champs(r.box).includes(f)) return;
+  if(!champs(r.box).includes(f) || !cle(f)) return;
   planifier(r.box, r.st);
 }
 document.addEventListener('input', surChamp, true);
@@ -115,24 +124,22 @@ document.addEventListener('click', e => {
 
 // Fenêtre fermée : si on venait d'enregistrer, on efface le brouillon ; sinon on le garde
 function nettoyer(){
-  suivis.forEach((st, box) => {
-    if(box.isConnected) return;
-    clearTimeout(st.timer);
-    if(st.key && Date.now() - st.saveClick < 6000){ const o = lire(); delete o[st.key]; ecrire(o); }
-    suivis.delete(box);
-  });
+  suivis.forEach((st, box) => { if(!ouvert(box)) arreter(box, st); });
 }
 function scan(root){
   if(!root || root.nodeType !== 1) return;
-  if(root.matches && root.matches(SEL)) demarrer(root);
-  root.querySelectorAll && root.querySelectorAll(SEL).forEach(demarrer);
+  if(root.matches && root.matches(SEL) && ouvert(root)) demarrer(root);
+  root.querySelectorAll && root.querySelectorAll(SEL).forEach(b => { if(ouvert(b)) demarrer(b); });
 }
 new MutationObserver(ms => {
   let ferme = false;
-  ms.forEach(m => { m.addedNodes.forEach(scan); if(m.removedNodes.length) ferme = true; });
+  ms.forEach(m => {
+    if(m.type === 'attributes'){ const b = m.target; if(b.matches && b.matches(SEL)){ if(ouvert(b)) demarrer(b); else ferme = true; } return; }
+    m.addedNodes.forEach(scan); if(m.removedNodes.length) ferme = true;
+  });
   if(ferme) nettoyer();
-}).observe(document.body, { childList: true, subtree: true });
-document.querySelectorAll(SEL).forEach(demarrer);
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+document.querySelectorAll(SEL).forEach(b => { if(ouvert(b)) demarrer(b); });
 
 // On enregistre aussi quand on quitte l'app ou qu'on change d'application
 const flush = () => suivis.forEach((st, box) => { if(box.isConnected && st.init){ clearTimeout(st.timer); sauver(box, st); } });
