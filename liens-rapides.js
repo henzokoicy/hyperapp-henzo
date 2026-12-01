@@ -565,6 +565,30 @@ function decorateTarifs(root){
   b.title = 'Page de tarifs, collections, réservation en ligne et portfolio';
   if(!LK.loaded) refresh().then(() => decorateTarifs(root)).catch(() => {});
 }
+// Galerie : un bouton sous les actions pour mettre à jour Mes liens tout de suite
+function decorateGalerie(){
+  const q = document.getElementById('galQ'); if(!q) return;
+  let b = document.getElementById('lkGalBtn');
+  if(!b){
+    b = document.createElement('button'); b.id = 'lkGalBtn'; b.type = 'button'; b.className = 'btn-secondary'; b.style.cssText = 'margin:0 0 10px;width:100%';
+    b.onclick = async () => { await autoSync(true); toast('Mes liens est à jour'); decorateGalerie(); };
+    q.insertAdjacentElement('beforebegin', b);
+  }
+  const have = new Set(LK.list.map(l => norm(l.url))), n = galerieLinks().filter(x => !have.has(norm(x.url))).length;
+  b.textContent = n ? `🔗 Mettre à jour Mes liens (${n} nouvelle${n > 1 ? 's' : ''} galerie${n > 1 ? 's' : ''})` : '🔗 Liens des galeries dans Mes liens ✓ (automatique)';
+  b.title = 'Les liens que tu envoies à tes clients pour leurs photos';
+  if(!LK.loaded) refresh().then(() => decorateGalerie()).catch(() => {});
+}
+(function hookGalerie(){
+  let tries = 0;
+  const t = setInterval(() => {
+    const f = window.galRenderList;
+    if(typeof f === 'function' && !f.__lk){
+      window.galRenderList = function(){ const out = f.apply(this, arguments); try { decorateGalerie(); setTimeout(() => autoSync(true), 1500); } catch(e){} return out; };
+      window.galRenderList.__lk = true; clearInterval(t);
+    } else if(++tries > 90) clearInterval(t);
+  }, 1000);
+})();
 (function hookTarifs(){
   let tries = 0;
   const t = setInterval(() => {
@@ -648,6 +672,39 @@ async function offLoad(){
 async function offAdd(ref){ const a = new Set(await offLoad()); a.add(ref); const arr = [...a]; lsSet(LS_OFFR, JSON.stringify(arr)); try { await savePref('mes_liens_off', arr); } catch(e){} }
 window.lkRestoreOff = async () => { lsSet(LS_OFFR, '[]'); try { await savePref('mes_liens_off', []); } catch(e){} await autoSync(true); toast('Liens réaffichés'); renderList(); };
 
+// Galeries clients : un lien par galerie encore active (le code est déjà dans le lien, le client n'a rien à taper)
+function galerieLinks(){
+  const out = [];
+  try {
+    (Array.isArray(galList) ? galList : []).forEach(g => {
+      if(!g || !g.code) return;
+      const d = typeof galDaysLeft === 'function' ? galDaysLeft(g) : null;
+      if(d !== null && d <= 0) return; // expirée : plus de lien à garder
+      out.push({ code: g.code, url: galClientLink(g.code), title: 'Galerie : ' + (typeof galTitre === 'function' ? galTitre(g) : (g.nomClient || g.code)) });
+    });
+  } catch(e){}
+  return out;
+}
+// Charge la liste des galeries sans ouvrir l'onglet Galerie (si son mot de passe est déjà enregistré). Une seule tentative toutes les 5 minutes.
+let galTry = 0;
+async function loadGalerieBg(){
+  let prev = '';
+  try {
+    if(typeof galLoaded === 'undefined' || typeof galApi !== 'function' || galLoaded) return false;
+    if(Date.now() - galTry < 300000) return false; galTry = Date.now();
+    prev = typeof galPwd !== 'undefined' ? galPwd : '';
+    let pwd = prev || lsGet('galerie_admin_pwd') || '';
+    if(!pwd){
+      const id = await userId();
+      if(id){ const { data } = await sb.from('user_settings').select('galerie_admin_pwd').eq('user_id', id).maybeSingle(); pwd = (data && data.galerie_admin_pwd) || ''; }
+    }
+    if(!pwd) return false; // la galerie n'est pas encore connectée : rien à faire
+    galPwd = pwd;
+    const L = await galApi('/api/admin/galeries');
+    if(Array.isArray(L)){ galList = L; galLoaded = true; return true; }
+  } catch(e){ try { galPwd = prev; } catch(_){} }
+  return false;
+}
 async function ensureLoaded(){
   const t = [];
   try {
@@ -689,10 +746,10 @@ async function collectAuto(){
       clients.forEach(c => { if(eqPortOn(c)) add('equipe', c.id, eqPortUrl(c), 'Espace équipe : ' + (c.name || '')); });
     }
   } catch(e){}
-  try { // Galeries clients (quand la galerie est connectée)
-    if(typeof galList !== 'undefined' && Array.isArray(galList) && galList.length && typeof galClientLink === 'function'){
+  try { // Galeries clients (chargées en arrière-plan si le mot de passe de la galerie est déjà enregistré)
+    if(typeof galLoaded !== 'undefined' && galLoaded && Array.isArray(galList) && typeof galClientLink === 'function'){
       ok.add('galerie');
-      galList.forEach(g => { if(g.code) add('galerie', g.id || g.code, galClientLink(g.code), 'Galerie : ' + (typeof galTitre === 'function' ? galTitre(g) : (g.nomClient || g.code))); });
+      galerieLinks().forEach(x => add('galerie', x.code, x.url, x.title));
     }
   } catch(e){}
   try { // Paiements en attente (liens courts) : les 15 plus récents
@@ -748,6 +805,7 @@ async function autoSync(force){
   syncing = true;
   try {
     if(!await userId()) return;
+    loadGalerieBg().then(ok => { if(ok) autoSync(true); }); // sans attendre : le serveur de la galerie peut mettre du temps à se réveiller
     await ensureLoaded();
     if(!LK.loaded){ try { LK.list = JSON.parse(lsGet(LS_LIST) || '[]'); } catch(e){ LK.list = []; } await refresh(); }
     const { wanted, ok } = await collectAuto(), off = new Set(await offLoad());
