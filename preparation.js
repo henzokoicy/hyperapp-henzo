@@ -215,7 +215,7 @@ window.prNouvelle = function(o){
     <input id="prNTheme" list="prThemes" value="${E(o.theme || '')}" placeholder="Ex : baptême, anniversaire, voyage, mariage..." oninput="prThemeMaj()" autocomplete="off">
     <datalist id="prThemes">${PR_THEMES.map(t => `<option value="${E(t.nom)}">`).join('')}</datalist>
     <div id="prNDetect" class="ck-detect"></div>
-    <label for="prNTitre">Nom de la checklist</label><input id="prNTitre" value="${E(o.titre || '')}" placeholder="Ex : Baptême de mon neveu, Voyage à Abidjan" oninput="prThemeMaj()">
+    <label for="prNTitre">Nom de la checklist</label><input id="prNTitre" class="ttl-in" value="${E(o.titre || '')}" placeholder="Ex : Baptême de mon neveu, Voyage à Abidjan" oninput="prThemeMaj()">${prCasseBtns('prNTitre')}
     <div class="pr-2"><div><label for="prNDate">Date</label><input id="prNDate" type="date" value="${E(o.date || '')}"></div><div><label for="prNHeure">Heure de départ</label><input id="prNHeure" type="time" value="${E(o.heure || '')}"></div></div>
     <label for="prNFin">Heure de fin prévue (facultatif)</label><input id="prNFin" type="time" value="${E(o.heure_fin || '')}">
     <label for="prNLieu">Lieu (facultatif)</label><input id="prNLieu" value="${E(o.lieu || '')}" placeholder="Ex : Abidjan, Cocody">
@@ -549,7 +549,7 @@ window.prKitTemp = function(id){
 window.prModifier = function(id){
   const p = prGet(id); if(!p) return;
   agSheet('prMod', `<h3>Modifier</h3>
-    <label for="prMTitre">Nom</label><input id="prMTitre" value="${E(p.titre)}">
+    <label for="prMTitre">Nom</label><input id="prMTitre" class="ttl-in" value="${E(p.titre)}">${prCasseBtns('prMTitre')}
     <div class="pr-2"><div><label for="prMDate">Date</label><input id="prMDate" type="date" value="${E(p.date_evt || '')}"></div><div><label for="prMHeure">Heure</label><input id="prMHeure" type="time" value="${E(p.heure || '')}"></div></div>
     <label for="prMFin">Heure de fin prévue</label><input id="prMFin" type="time" value="${E(prSv(p).heure_fin || '')}">
     <label for="prMLieu">Lieu</label><input id="prMLieu" value="${E(p.lieu || '')}">
@@ -724,6 +724,22 @@ window.prBilanGo = async function(id){
 
 // ---------- Mes modèles : ta propre liste de base pour chaque thème ----------
 const PR_MOD_LS = 'pr_modeles';
+
+// ----- Titres : en gras, et des boutons pour changer les majuscules d'un coup -----
+const prCasse = (mode, s) => {
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  if(mode === 'maj') return s.toLocaleUpperCase('fr');
+  const bas = s.toLocaleLowerCase('fr');
+  if(mode === 'phrase') return bas.charAt(0).toLocaleUpperCase('fr') + bas.slice(1);
+  return bas.replace(/(^|[\s\-'’(\/])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('fr'));
+};
+const prCasseBtns = id => `<div class="case-btns" role="group" aria-label="Majuscules du titre"><button type="button" onclick="prCasseGo('${id}','maj')" title="Tout en majuscules"><b>AA</b> Majuscules</button><button type="button" onclick="prCasseGo('${id}','phrase')" title="Première lettre en majuscule, le reste en minuscules"><b>Aa</b> Première lettre</button><button type="button" onclick="prCasseGo('${id}','mots')" title="Première lettre de chaque mot en majuscule"><b>Aa Bb</b> Chaque mot</button></div>`;
+window.prCasseGo = function(id, mode){
+  const el = document.getElementById(id); if(!el || !el.value.trim()) return;
+  const v = prCasse(mode, el.value); if(v === el.value) return;
+  el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  const e2 = document.getElementById(id); if(e2) e2.focus();
+};
 // ----- Photo d'un sac ou d'un endroit -----
 const prLieuImg = (l, z) => (l && PR.lieuxPhotos[l] ? `<img class="lx-ph" style="width:${z || 26}px;height:${z || 26}px" src="${E(PR.lieuxPhotos[l])}" alt="">` : '');
 window.prLieuRef = function(){ if(PR.kl && document.getElementById('prKLieuS')) prKitLieu(PR.kl.k, PR.kl.m); prKLieuPhMaj(); };
@@ -868,7 +884,7 @@ window.prKitForm = function(id, o){
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
   const kitBox = agSheet('prKitF', `<h3>${k ? 'Modifier le kit' : temp ? 'Nouveau kit temporaire' : 'Nouveau kit'}</h3>
-    <label for="prKNom">Nom du kit</label><input id="prKNom" value="${E(k ? k.nom : o.nom || '')}" placeholder="Ex : Appareil photo, Mini PC, Kit mariage">
+    <label for="prKNom">Nom du kit</label><input id="prKNom" class="ttl-in" value="${E(k ? k.nom : o.nom || '')}" placeholder="Ex : Appareil photo, Mini PC, Kit mariage">${prCasseBtns('prKNom')}
     <label for="prKLieu">Rangé dans (sac, carton, valise...)</label><input id="prKLieu" list="prKLieux" value="${E(k ? k.lieu || '' : '')}" placeholder="Ex : Sac noir, Carton du placard" autocomplete="off">
     <div class="ph-row" style="margin-top:8px"><div id="prKLieuPh" class="ph-mini" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">${k && k.lieu && PR.lieuxPhotos[k.lieu] ? `<img src="${E(PR.lieuxPhotos[k.lieu])}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">Photo du sac ou de l'endroit</button></div>
     <datalist id="prKLieux">${lieux.map(l => `<option value="${E(l)}">`).join('')}</datalist>
@@ -997,7 +1013,7 @@ const prNav = (retour, titre, dup) => `<div class="kd-nav"><button type="button"
 function prKFiche(k, m, t){
   const sous = m < 0;
   return `<div class="kd-pan kd-id"><button type="button" class="kd-ph" onclick="prKitImg(${k},${m})" aria-label="Photo" title="Photo">${t.photo ? `<img src="${E(t.photo)}" alt="">` : agIcon('camera', 24)}</button>
-    <div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${sous ? `prKitNom(${k},this.value)` : `prSousNom(${k},${m},this.value)`}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div></div>`;
+    <div class="kc-nd"><input class="kc-nom" id="prKdNom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${sous ? `prKitNom(${k},this.value)` : `prSousNom(${k},${m},this.value)`}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div></div>${prCasseBtns('prKdNom')}`;
 }
 function prKLieuSec(k, m, t){
   const l = prLieuEff(k, m, t), herite = !t.lieu;
@@ -1569,6 +1585,10 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .lc-sw{width:44px;height:44px;border-radius:50%;background:var(--c);border:3px solid var(--card2);box-shadow:0 0 0 1px var(--border);cursor:pointer;padding:0!important;margin:0!important;position:relative;flex:none}
 .lc-sw.on{box-shadow:0 0 0 3px var(--text);}.lc-sw.used::after{content:"";position:absolute;right:-2px;top:-2px;width:12px;height:12px;border-radius:50%;background:var(--text);border:2px solid var(--card2)}
 .lc-own{display:flex;align-items:center;justify-content:center;background:conic-gradient(#f66,#fc6,#6f6,#6cf,#c6f,#f66);color:#111;font-weight:900;font-size:20px;overflow:hidden}.lc-own input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.case-btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.case-btns button{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-radius:11px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;margin:0!important;width:auto!important}.case-btns button b{font-size:13px;color:var(--accent);font-weight:800}
+.ttl-in{font-weight:800!important}
+.ck-gt b,.pr-card b{font-weight:800}
+.ck-t{font-weight:700}
 .kl-search{display:flex;align-items:center;gap:10px;height:50px;padding:0 14px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--muted);margin:0 0 12px}.kl-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--text);font-size:15px;margin:0;padding:0}.kl-search input:focus{outline:0}.kl-search b{color:var(--accent);font-size:13px;flex:none}
 .kl-count{font-size:13px;color:var(--muted);margin:0 0 10px}
 .kl-row,.kd-sub{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:10px 12px;margin:0 0 8px;color:var(--text);cursor:pointer}
