@@ -269,10 +269,10 @@ function prItemsDuKit(k){
   const base = { pris: false, cat: k.nom, kit_id: k.id, ...(k.lieu ? { lieu: k.lieu } : {}) }, out = [];
   k.items.forEach(i => {
     const q = Number(i.qte) || 1, det = i.detail ? String(i.detail) : '', sous = prArr(i.sous).filter(x => x && x.nom);
-    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...base }); return; }
+    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), ...base }); return; }
     const sid = uid();
-    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), chef: sid, sur_id: sid, ...base });
-    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), sur_id: sid, ...base }));
+    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), chef: sid, sur_id: sid, ...base });
+    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), sur_id: sid, ...base }));
   });
   return out;
 }
@@ -312,13 +312,14 @@ function prRowHtml(p, it){
   return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}">
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
       <span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
-      <span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>
+      ${it.photo ? `<img class="ck-pic" src="${E(it.photo)}" alt="" onclick="prImgVoir(${id},'${it.id}',event)">` : ''}<span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>
       ${badge}${Number(it.qte) > 1 ? `<span class="ck-q">×${Number(it.qte)}</span>` : ''}
     </button>
     <button type="button" class="ck-more" onclick="prPlus(${id},'${it.id}')" aria-label="Options de cette ligne" title="Options : quantité, pas besoin, retirer">⋯</button>
     <div class="ck-act">
       <input class="ck-ren" value="${E(it.nom)}" aria-label="Modifier le nom" onchange="prNom(${id},'${it.id}',this.value)">
       <div class="ck-qty"><button type="button" onclick="prQte(${id},'${it.id}',-1)" aria-label="Moins">−</button><b class="ck-qn">${Number(it.qte) || 1}</b><button type="button" onclick="prQte(${id},'${it.id}',1)" aria-label="Plus">+</button></div>
+      <button type="button" class="ck-btn" onclick="prImg(${id},'${it.id}')">${agIcon('camera', 14)} ${it.photo ? 'Changer la photo' : 'Ajouter une photo'}</button>
       ${it.inutile ? '' : `<button type="button" class="ck-btn" onclick="prPose(${id},'${it.id}')">${agIcon('pin', 14)} ${it.pose ? 'Changer l\'endroit' : 'Je l\'ai posé à…'}</button>`}
       ${it.inutile ? `<button type="button" class="ck-btn" onclick="prRemettre(${id},'${it.id}')">${agIcon('refresh', 14)} Remettre dans la liste</button>` : `<button type="button" class="ck-btn" onclick="prPasBesoin(${id},'${it.id}')">Pas besoin cette fois</button>`}
       <button type="button" class="ck-btn dng" onclick="prRetirer(${id},'${it.id}')">Retirer</button>
@@ -783,10 +784,10 @@ function prKitItems(){
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
   el.innerHTML = '<datalist id="prKMat">' + mat.map(m => `<option value="${E(m.nom)}">`).join('') + '</datalist>' + PR.kf.items.map((i, k) => {
     const sous = prArr(i.sous);
-    return `<div class="pr-bloc"><div class="pr-it"><div class="pr-nd"><input class="pr-nom" value="${E(i.nom)}" aria-label="Nom (modifiable)" onchange="prKitNom(${k},this.value)"><input class="pr-det" value="${E(i.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},-1,this.value)"></div>
+    return `<div class="pr-bloc"><div class="pr-it">${prKitPh(k, -1, i)}<div class="pr-nd"><input class="pr-nom" value="${E(i.nom)}" aria-label="Nom (modifiable)" onchange="prKitNom(${k},this.value)"><input class="pr-det" value="${E(i.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},-1,this.value)"></div>
     <div class="pr-q"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">-</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div>
     <button type="button" class="pr-x" onclick="PR.kf.items.splice(${k},1);prKitItems()" aria-label="Retirer">${agIcon('trash', 14)}</button></div>
-    <div class="pr-sous">${sous.map((x, m) => `<div class="pr-it pr-it2"><div class="pr-nd"><input class="pr-nom" value="${E(x.nom)}" aria-label="Nom de l'élément" onchange="prSousNom(${k},${m},this.value)"><input class="pr-det" value="${E(x.detail || '')}" placeholder="Détail (facultatif)" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div>
+    <div class="pr-sous">${sous.map((x, m) => `<div class="pr-it pr-it2">${prKitPh(k, m, x)}<div class="pr-nd"><input class="pr-nom" value="${E(x.nom)}" aria-label="Nom de l'élément" onchange="prSousNom(${k},${m},this.value)"><input class="pr-det" value="${E(x.detail || '')}" placeholder="Détail (facultatif)" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div>
       <div class="pr-q"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">-</button><b>${Number(x.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div>
       <button type="button" class="pr-x" onclick="prSousRetirer(${k},${m})" aria-label="Retirer">${agIcon('trash', 14)}</button></div>`).join('')}
       <div class="pr-add pr-add2"><input id="prS${k}" list="prKMat" placeholder="+ Mettre dedans : ex. Batterie" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" class="btn-ghost" onclick="prSousAjout(${k})">+ Dedans</button></div>
@@ -810,7 +811,7 @@ window.prSousKit = function(kid){
   const k = PR.kits.find(x => x.id === kid); if(!k || !PR.kf) return;
   if(PR.kf.id === kid){ agToast('Un kit ne peut pas se contenir lui-même', 'info'); return; }
   const sous = [];
-  k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}) })); });
+  k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}) })); });
   PR.kf.items.push({ nom: k.nom, qte: 1, sous }); prKitItems(); agToast(`« ${k.nom} » ajouté comme sous-kit`);
 };
 window.prKitItems = prKitItems;
@@ -880,8 +881,8 @@ window.prVersKit = async function(id){
   const items = [];
   const ok = p.items.filter(i => !i.inutile && !i.temp);
   ok.filter(i => !i.sur_id || i.chef).forEach(i => {
-    const o = { nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}) };
-    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
+    const o = { nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}) };
+    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
     else if(!items.some(x => x.nom.toLowerCase() === o.nom.toLowerCase() && (x.detail || '') === (o.detail || ''))) items.push(o);
   });
   ok.filter(i => i.sur_id && !i.chef && !ok.some(c => c.chef === i.sur_id)).forEach(i => items.push({ nom: i.nom, qte: Number(i.qte) || 1 }));
@@ -984,6 +985,49 @@ async function prPlanRetour(p){
   } catch(e){ console.warn('rappels retour', e); return []; }
 }
 
+
+// ----- Photos des choses (miniatures légères : ~6 Ko chacune) -----
+function prPhotoMini(file, taille, cb){
+  if(!file) return;
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, taille / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.55));
+  }; im.onerror = () => agToast('Image illisible', 'info'); im.src = rd.result; };
+  rd.readAsDataURL(file);
+}
+window.prImg = function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  agSheet('prImg', `<h3>Photo : ${E(it.nom)}</h3>
+    <div class="ag-hint" style="margin-top:0">Une petite photo pour reconnaître la chose d'un coup d'œil.</div>
+    ${it.photo ? `<img class="ck-ph" src="${E(it.photo)}" alt="Photo de ${E(it.nom)}">` : ''}
+    <input id="prImgF" type="file" accept="image/*" onchange="prImgGo(${id},'${iid}',this)">
+    ${it.photo ? `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="prImgOter(${id},'${iid}')">Retirer la photo</button>` : ''}`);
+};
+window.prImgGo = function(id, iid, inp){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  prPhotoMini(inp.files && inp.files[0], 240, d => { it.photo = d; agCloseSheet('prImg'); PR.open = null; prRowMaj(p, it); prSauverItems(p); agToast('Photo ajoutée'); });
+};
+window.prImgOter = function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  delete it.photo; agCloseSheet('prImg'); prRowMaj(p, it); prSauverItems(p);
+};
+window.prImgVoir = function(id, iid, ev){
+  if(ev) ev.stopPropagation();
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(it && it.photo) agSheet('prPh', `<h3>${E(it.nom)}</h3>${it.detail ? `<div class="ag-hint" style="margin-top:0">${E(it.detail)}</div>` : ''}<img class="ck-ph big" src="${E(it.photo)}" alt="Photo de ${E(it.nom)}">`);
+};
+// Photo d'une chose dans un kit (m = -1 : l'objet, sinon un élément dedans)
+const prKitCible = (k, m) => m < 0 ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
+window.prKitImg = function(k, m){
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => prPhotoMini(inp.files && inp.files[0], 240, d => { const t = prKitCible(k, m); if(t){ t.photo = d; prKitItems(); } });
+  inp.click();
+};
+window.prKitImgOter = function(k, m){ const t = prKitCible(k, m); if(t){ delete t.photo; prKitItems(); } };
+const prKitPh = (k, m, t) => t.photo
+  ? `<span class="pr-phw"><button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Changer la photo" title="Changer la photo"><img src="${E(t.photo)}" alt=""></button><button type="button" class="pr-phx" onclick="prKitImgOter(${k},${m})" aria-label="Retirer la photo">${agIcon('x', 11)}</button></span>`
+  : `<button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Ajouter une photo" title="Ajouter une photo">${agIcon('camera', 16)}</button>`;
+
 // ----- « Je l'ai posé à… » -----
 const PR_ENDROITS = ['Pied 1', 'Pied 2', 'Table de régie', 'Sac photo', 'Poche', 'Voiture', 'Scène', 'Prise murale'];
 window.prPose = function(id, iid){
@@ -1004,8 +1048,8 @@ window.prPosePhoto = function(inp){
   const f = inp.files && inp.files[0]; if(!f) return;
   const rd = new FileReader();
   rd.onload = () => { const im = new Image(); im.onload = () => {
-    const k = Math.min(1, 520 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); PR.pp.photo = c.toDataURL('image/jpeg', 0.6);
+    const k = Math.min(1, 360 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); PR.pp.photo = c.toDataURL('image/jpeg', 0.55);
     const b = document.getElementById('prPosePh'); if(b) b.innerHTML = `<img class="ck-ph" src="${PR.pp.photo}" alt="Photo de l'endroit">`;
   }; im.src = rd.result; };
   rd.readAsDataURL(f);
@@ -1054,7 +1098,7 @@ const prRetRow = (p, it) => {
   const sub = [it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' ' + E(it.pose.lieu) : '', it.ret === 'manque' && it.ret_note ? 'Manque : ' + E(it.ret_note) : ''].filter(Boolean).join(' · ');
   return `<div class="ck-it ${it.ret === true ? 'pris' : ''} ${it.ret === 'manque' ? 'manque' : ''}" data-iid="${it.id}">
     <button type="button" class="ck-main" aria-pressed="${it.ret === true}" onclick="prRet(${p.id},'${it.id}')"><span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
-      <span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>${Number(it.qte) > 1 ? `<span class="ck-q">×${Number(it.qte)}</span>` : ''}</button>
+      ${it.photo ? `<img class="ck-pic" src="${E(it.photo)}" alt="" onclick="prImgVoir(${p.id},'${it.id}',event)">` : ''}<span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>${Number(it.qte) > 1 ? `<span class="ck-q">×${Number(it.qte)}</span>` : ''}</button>
     ${it.pose && it.pose.photo ? `<img class="ck-th" src="${E(it.pose.photo)}" alt="" onclick="prPhotoVoir(${p.id},'${it.id}')">` : ''}
     <button type="button" class="ck-more ck-mq" onclick="prRetManque(${p.id},'${it.id}')" aria-label="Marquer comme manquant" title="Manque">Manque</button></div>`;
 };
@@ -1156,6 +1200,9 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .pr-sous{margin:0 0 10px 14px;padding-left:10px;border-left:2px solid var(--border)}.pr-it2{padding:4px 0}
 .pr-add2{margin-top:6px}.pr-idees{margin-top:6px}.pr-idees button{font-size:12px;padding:5px 10px}
 #prKitF .pr-add input#prKDet{flex:0 0 28%}
+.ck-pic{flex:none;width:40px;height:40px;border-radius:10px;object-fit:cover;margin-right:2px}
+.pr-phw{position:relative;flex:none}.pr-ph{flex:none;width:36px!important;height:36px;padding:0!important;margin:0!important;border-radius:10px;border:1px dashed var(--border);background:var(--card2);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}.pr-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.pr-phx{position:absolute;top:-5px;right:-5px;width:18px!important;height:18px;padding:0!important;margin:0!important;border-radius:50%;border:0;background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .ck-ask{margin:10px 0;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 14%,var(--card2));border:1px solid var(--accent);display:flex;flex-direction:column;gap:6px}.ck-ask span{font-size:13px;color:var(--muted)}.ck-ask div{display:flex;gap:8px;margin-top:4px}.ck-ask .ck-big{flex:1}
 .ck-alerte{margin:10px 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,#f5a524 18%,var(--card2));border:1px solid #f5a524;font-weight:700;font-size:14px}.ck-alerte .ag-i{vertical-align:-3px}
 .ck-sech{margin:16px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:800}
