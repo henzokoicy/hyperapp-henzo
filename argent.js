@@ -935,8 +935,36 @@ function agSegBar(tab){
 }
 
 const _agShowTab = showTab;
+// Page pas encore prête (module chargé un peu plus tard) : on t'affiche l'accueil le temps d'attendre,
+// on GARDE ta page en mémoire et on t'y ramène dès qu'elle existe. On n'efface jamais la page où tu étais.
+let agPending = null, agPendObs = null, agUserNavAt = 0;
+document.addEventListener('pointerdown', () => { agUserNavAt = Date.now(); }, true);
+document.addEventListener('keydown', () => { agUserNavAt = Date.now(); }, true);
+function agWaitTab(name){
+  agPending = name;
+  if(agPendObs) return;
+  const t0 = Date.now();
+  const stop = () => { if(agPendObs){ agPendObs.disconnect(); agPendObs = null; } };
+  agPendObs = new MutationObserver(() => {
+    if(!agPending){ stop(); return; }
+    if(document.getElementById('page-' + agPending)){ const n = agPending; agPending = null; stop(); showTab(n); }
+    else if(Date.now() - t0 > 40000) stop();
+  });
+  agPendObs.observe(document.body, { childList: true, subtree: true });
+}
 showTab = function(name, btn){
-  if(!document.getElementById('page-' + name)) name = 'dash';
+  if(agPending && name !== agPending && Date.now() - agUserNavAt < 1500) agPending = null; // tu as choisi une autre page toi-même
+  if(!document.getElementById('page-' + name)){
+    const want = name; name = 'dash';
+    agWaitTab(want);
+    _agShowTab(name, btn);
+    try { localStorage.setItem('active_tab', want); } catch(e){}
+    const g0 = agGroupOf('dash');
+    document.querySelectorAll('#mainTabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.group === g0));
+    agSegBar('dash'); agRenderDashMini();
+    return;
+  }
+  if(agPending === name) agPending = null;
   _agShowTab(name, btn);
   const g = agGroupOf(name);
   try { localStorage.setItem('ag_last_' + g, name); } catch(e){}
@@ -951,7 +979,7 @@ showTab = function(name, btn){
 restoreLastTab = function(){
   let saved = null;
   try { saved = localStorage.getItem('active_tab'); } catch(e){}
-  if(saved && saved !== 'dash' && document.getElementById('page-' + saved)) showTab(saved);
+  if(saved && saved !== 'dash') showTab(saved);
   else showTab('dash');
 };
 drawerNavigate = function(tab){ showTab(tab); if(typeof closeDrawer === 'function') closeDrawer(); };
@@ -1695,7 +1723,7 @@ agSetupInstall();
     refreshAll();
     let saved = null;
     try { saved = localStorage.getItem('active_tab'); } catch(e){}
-    showTab(saved && document.getElementById('page-' + saved) ? saved : 'dash');
+    showTab(saved || 'dash');
   };
   setTimeout(tick, 600);
 })();
