@@ -104,24 +104,58 @@ function css(){
   s.textContent = `
   .pf .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .pf .row>*{margin:0}
-  .pf .card2{padding:12px;border:1px solid var(--border,#2a2d28);border-radius:14px;background:var(--card2,#161814);margin:8px 0}
-  .pf .it{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--border,#2a2d28);border-radius:14px;background:var(--card2,#161814);margin:8px 0}
-  .pf .it .d{flex:1;min-width:0}.pf .it b{display:block}.pf .it small{display:block;color:var(--muted,#8a8f86)}
-  .pf .it .m{text-align:right;font-weight:700;white-space:nowrap}
-  .pf .st{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid var(--border,#2a2d28);margin-top:4px;color:var(--muted,#8a8f86)}
+  .pf .card2{padding:12px 14px;border:1px solid var(--border,#2a2d28);border-radius:14px;background:var(--card2,#161814);margin:10px 0}
+  .pf .help{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--accent,#8a9a5b) 14%,var(--card2,#161814));border:1px solid color-mix(in srgb,var(--accent,#8a9a5b) 40%,var(--border,#2a2d28));font-size:14px;line-height:1.5;margin:10px 0}
+  .pf .help b{color:var(--text,#fff)}
+  .pf .help.no{background:color-mix(in srgb,#e0a43a 12%,var(--card2,#161814));border-color:color-mix(in srgb,#e0a43a 45%,var(--border,#2a2d28))}
+  .pf .it{display:flex;gap:12px;align-items:center;padding:14px;border:1px solid var(--border,#2a2d28);border-radius:16px;background:var(--card2,#161814);margin:10px 0}
+  .pf .it .d{flex:1;min-width:0}.pf .it b{display:block}.pf .it small{display:block;color:var(--muted,#8a8f86);line-height:1.4}
+  .pf .it .m{text-align:right;font-weight:800;white-space:nowrap}
+  .pf .st{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:99px;border:1px solid var(--border,#2a2d28);margin-top:6px;color:var(--muted,#8a8f86)}
   .pf .st.acceptee,.pf .st.facturee{color:#34c759;border-color:#34c759}.pf .st.refusee{color:#ff6b6b;border-color:#ff6b6b}
-  .pf .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.pf .acts button{margin:0;padding:8px 12px;font-size:12.5px;width:auto}
-  .pf .l{display:grid;grid-template-columns:1fr 70px 110px 34px;gap:6px;align-items:start;margin:8px 0}
+  .pf .nx{font-size:13px;color:var(--text-2,var(--muted,#8a8f86));margin-top:6px;line-height:1.45}
+  .pf .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pf .acts button,.pf .acts select{margin:0;padding:9px 13px;font-size:13px;width:auto;min-height:40px}
+  .pf .pfb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:8px 0 0;border-radius:16px;font-weight:700;font-size:16px;font-family:inherit;cursor:pointer}
+  .pf .pfb.btn-ghost{background:var(--card2,#161814);border:1px solid var(--border-2,var(--border,#2a2d28));color:var(--text,#fff)}
+  .pf .pfb.btn-primary{border:0}
+  .pf .l{display:grid;grid-template-columns:1fr 72px 112px 40px;gap:6px;align-items:start;margin:10px 0;padding-bottom:10px;border-bottom:1px solid var(--border,#2a2d28)}
   .pf .l .nom{grid-column:1 / -1}
   .pf .l input{margin:0;width:100%;min-width:0}
-  .pf .l .tot{grid-column:1 / 4;text-align:right;color:var(--muted,#8a8f86);font-size:12.5px;margin-top:-2px}
-  .pf .tots{margin-top:12px;padding:12px;border-radius:14px;border:1px solid var(--border,#2a2d28)}
+  .pf .l .tot{grid-column:1 / 4;text-align:right;color:var(--muted,#8a8f86);font-size:12.5px}
+  .pf .tots{margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--border,#2a2d28)}
   .pf .tots div{display:flex;justify-content:space-between;padding:3px 0}.pf .tots .g{font-size:1.15rem;font-weight:800;border-top:1px solid var(--border,#2a2d28);margin-top:6px;padding-top:8px}
-  .pf details{margin:10px 0;padding:10px 12px;border:1px solid var(--border,#2a2d28);border-radius:12px;font-size:13.5px;line-height:1.5}
-  .pf details summary{cursor:pointer;font-weight:700}.pf details li{margin:4px 0}
-  .pf .warn{color:#e0a43a}`;
+  .pf details{margin:10px 0;padding:10px 14px;border:1px solid var(--border,#2a2d28);border-radius:14px;font-size:14px;line-height:1.5}
+  .pf details summary{cursor:pointer;font-weight:700}.pf details li{margin:5px 0}
+  .pf .warn{color:#e0a43a}
+  .pf .chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.pf .chips button{margin:0;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border,#2a2d28);background:var(--card2,#161814);color:var(--text,#fff);font-weight:600;font-size:14px;font-family:inherit;cursor:pointer;width:auto}
+  .pf .chips button.on,.pf .chips button.on:hover,.pf .chips button.on:focus{background:var(--accent,#8a9a5b);color:var(--pri-fg,#0d0f0c);border-color:transparent;opacity:1}
+  .pf .chips button:not(.on):hover{background:var(--card2,#161814);color:var(--text,#fff)}
+  .pf .prog{height:6px;border-radius:99px;background:color-mix(in srgb,var(--muted,#8a8f86) 25%,transparent);overflow:hidden;margin:6px 0 2px}.pf .prog i{display:block;height:100%;background:var(--accent,#8a9a5b);border-radius:99px;transition:width .4s}
+  .pf .step{color:var(--muted,#8a8f86);font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+  .pf .tl{margin:8px 0;padding:0;list-style:none;counter-reset:t}.pf .tl li{position:relative;padding:6px 0 6px 38px;line-height:1.45}
+  .pf .tl li::before{counter-increment:t;content:counter(t);position:absolute;left:0;top:5px;width:26px;height:26px;border-radius:50%;background:var(--accent,#8a9a5b);color:var(--pri-fg,#0d0f0c);font-weight:800;font-size:13px;display:grid;place-items:center}
+  .pf .tl li.you::before{background:#e0a43a}
+  .pf .ok{text-align:center;padding:10px 0}.pf .ok .tick{width:64px;height:64px;border-radius:50%;background:#34c759;color:#06210d;display:grid;place-items:center;font-size:34px;margin:0 auto 10px;animation:pfPop .5s cubic-bezier(.3,1.6,.5,1)}
+  @keyframes pfPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}`;
   document.head.appendChild(s);
 }
+
+// ---------- Le guide : c'est quoi, quand en faire une ? ----------
+function guideHtml(ouvert){
+  return `<details ${ouvert ? 'open' : ''}><summary>Comprendre la pro forma en 1 minute</summary>
+    <p><b>C'est quoi ?</b> Un document qui écrit ta proposition avec son prix, <b>avant</b> que le client te dise oui. C'est ce qu'une entreprise te demande pour faire valider un budget, ou pour payer un acompte.</p>
+    <p><b>Quand en faire une ?</b> Quand le client n'a <b>pas encore validé</b> ou pas encore payé. Il veut voir le prix « noir sur blanc ».</p>
+    <p><b>Quand NE PAS en faire ?</b> Si la prestation est déjà faite ou déjà payée : là, c'est une <b>facture</b> qu'il te faut, pas une pro forma.</p>
+    <p><b>Comment ça se passe :</b></p>
+    <ol class="tl"><li>Tu fais la pro forma et tu l'envoies au client.</li><li>Le client la valide (il dit oui).</li><li>Il paie l'acompte, si tu en as prévu un.</li><li>Tu fais la prestation.</li><li>Tu établis la <b>facture définitive</b> (la pro forma ne la remplace pas).</li></ol>
+    <p style="color:var(--muted)">Tu n'as rien à déclarer à l'État pour une pro forma : ce n'est pas une facture. Pour la facture définitive et ce qui s'applique à ton statut, demande à ton comptable ou à tes impôts.</p></details>`;
+}
+const SUITE = {
+  envoyee: 'En attente de la réponse du client. Relance-le gentiment si besoin.',
+  acceptee: 'Le client a dit oui : demande l\'acompte, fais la prestation, puis établis la facture définitive.',
+  refusee: 'Le client a refusé. Tu peux la dupliquer et ajuster les prix si vous continuez à discuter.',
+  facturee: 'La facture définitive est faite : cette pro forma est terminée.'
+};
 
 // ---------- La liste ----------
 window.pfOuvrir = async function(){
@@ -134,25 +168,20 @@ window.pfOuvrir = async function(){
 };
 function render(){
   const box = document.querySelector('#pfSheet .pf'); if(!box) return;
-  const p = PF.profil || profilDefaut(), manque = !p.ncc || !p.adresse;
+  const p = PF.profil || profilDefaut(), manque = !p.adresse || !p.ncc;
   box.innerHTML = `<h3>Factures pro forma</h3>
-    <div class="ag-hint" style="margin-top:0">Un document provisoire pour un client (entreprise, banque...) : il présente ce que tu proposes et son prix. Il ne remplace pas la facture définitive.</div>
-    ${manque ? `<div class="card2 warn">⚠ Complète « Mes informations » (adresse, NCC...) : une entreprise te les demandera sur le document.</div>` : ''}
-    <div class="row"><button class="btn-primary" onclick="pfNouvelle()">+ Nouvelle pro forma</button><button class="btn-ghost" onclick="pfProfil()">Mes informations (NCC, RCCM...)</button></div>
-    <details><summary>À savoir avant d'en envoyer une</summary><ul>
-      <li><b>Ce n'est pas une facture :</b> pas de TVA due, rien à déclarer à l'État à ce stade. La facture définitive viendra après la prestation ou le paiement.</li>
-      <li><b>Le risque principal :</b> qu'on la prenne pour une vraie facture. Le document le dit clairement en haut et en bas.</li>
-      <li><b>Ne la fais que pour une vraie prestation</b>, avec de vrais prix. Une entreprise peut s'en servir pour justifier une dépense : n'en établis pas « pour faire plaisir ».</li>
-      <li><b>« Normalisée » :</b> le terme désigne en général la facture définitive aux normes de l'administration fiscale. Pour savoir ce que ton client exige exactement et ce qui s'applique à ton statut, demande à ton client puis vérifie auprès de ton centre des impôts ou de ton comptable. Cette appli ne remplace pas leur avis.</li>
-    </ul></details>
-    <div id="pfList">${PF.list.length ? PF.list.map(item).join('') : '<div class="ag-empty">Aucune pro forma pour l\'instant.</div>'}</div>`;
+    <div class="help">Une pro forma, c'est le <b>prix écrit noir sur blanc</b>, que tu donnes à un client <b>avant</b> qu'il valide ou paie. On te guide pas à pas : ça prend 2 minutes.</div>
+    <button class="btn-primary pfb" onclick="pfNouvelle()">+ Faire une pro forma</button>
+    ${guideHtml(!PF.list.length)}
+    ${manque ? `<div class="card2 warn">⚠ Pense à remplir <b>tes informations</b> (adresse, NCC...) : une entreprise te les demandera sur le document. <button class="btn-ghost" style="margin-top:8px" onclick="pfProfil()">Remplir mes informations</button></div>` : `<div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="pfProfil()">Mes informations</button></div>`}
+    <div id="pfList">${PF.list.length ? '<div class="ag-hint" style="margin:14px 0 0"><b>Mes pro forma</b></div>' + PF.list.map(item).join('') : '<div class="ag-empty" style="margin-top:14px">Aucune pro forma pour l\'instant. Touche « Faire une pro forma » pour commencer.</div>'}</div>`;
 }
 function item(d){
   const cl = d.client || {};
   return `<div class="it"><div class="d"><b>${E(d.numero)} · ${E(cl.nom || 'Client')}</b><small>${E(dateFr(d.date_emission))}${d.objet ? ' · ' + E(d.objet) : ''}</small>
-      <span class="st ${E(d.statut)}">${E(STATUTS[d.statut] || d.statut)}</span>
-      <div class="acts"><button class="btn-primary" onclick="pfPdf(${d.id})">PDF</button><button class="btn-ghost" onclick="pfPartager(${d.id})">Partager</button><button class="btn-ghost" onclick="pfForm(${d.id})">Modifier</button><button class="btn-ghost" onclick="pfDupliquer(${d.id})">Dupliquer</button>
-        <select onchange="pfStatut(${d.id},this.value)" aria-label="Statut">${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}" ${d.statut === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn-ghost" style="color:var(--red,#ff6b6b)" onclick="pfSuppr(${d.id})">Supprimer</button></div></div>
+      <span class="st ${E(d.statut)}">${E(STATUTS[d.statut] || d.statut)}</span><div class="nx">${E(SUITE[d.statut] || '')}</div>
+      <div class="acts"><button class="btn-primary" onclick="pfPdf(${d.id})">PDF</button><button class="btn-ghost" onclick="pfWhats(${d.id})">Envoyer</button><button class="btn-ghost" onclick="pfForm(${d.id})">Modifier</button><button class="btn-ghost" onclick="pfDupliquer(${d.id})">Dupliquer</button>
+        <select onchange="pfStatut(${d.id},this.value)" aria-label="Où en est cette pro forma ?">${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}" ${d.statut === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn-ghost" style="color:var(--red,#ff6b6b)" onclick="pfSuppr(${d.id})">Supprimer</button></div></div>
       <div class="m">${fmt(d.total_ttc)} F</div></div>`;
 }
 
@@ -160,33 +189,39 @@ function item(d){
 window.pfProfil = function(){
   css();
   const p = PF.profil || profilDefaut();
-  const f = (id, label, val, ph, type) => `<label for="${id}">${label}</label><input id="${id}" type="${type || 'text'}" value="${E(val)}" placeholder="${E(ph || '')}">`;
+  const f = (id, label, val, ph, aide, type) => `<label for="${id}">${label}</label><input id="${id}" type="${type || 'text'}" value="${E(val)}" placeholder="${E(ph || '')}">${aide ? `<div class="ag-hint" style="margin:2px 0 4px">${aide}</div>` : ''}`;
   agSheet('pfProf', `<div class="pf"><h3>Mes informations</h3>
-    <div class="ag-hint" style="margin-top:0">Elles apparaissent en haut de chaque pro forma. Recopie-les exactement comme sur tes documents officiels (attestation, registre du commerce, impôts). Elles sont gardées dans ton compte.</div>
-    ${f('pfpNom', 'Nom de l\'entreprise ou nom commercial', p.nom, 'Ex : Henzo Studio')}
-    ${f('pfpDir', 'Nom du dirigeant', p.dirigeant, 'Ex : Henzo Koicy')}
-    ${f('pfpStat', 'Forme ou statut (facultatif)', p.statut, 'Ex : Entreprise individuelle, Entreprenant, SARL...')}
-    ${f('pfpAdr', 'Adresse', p.adresse, 'Ex : Ahougnansou, en face du Restaurant Le Rosier')}
-    ${f('pfpVille', 'Ville / pays', p.ville, 'Ex : Bouaké, Côte d\'Ivoire')}
-    <div class="row"><div style="flex:1 1 140px">${f('pfpTel', 'Téléphone', p.tel, '+225 ...', 'tel')}</div><div style="flex:1 1 180px">${f('pfpMail', 'E-mail', p.email, '', 'email')}</div></div>
-    <div class="row"><div style="flex:1 1 160px">${f('pfpNcc', 'N° de compte contribuable (NCC)', p.ncc, 'Ex : 2012345 A')}</div><div style="flex:1 1 160px">${f('pfpRccm', 'N° du registre du commerce (RCCM)', p.rccm, 'Si tu en as un')}</div></div>
-    ${f('pfpReg', 'Régime d\'imposition (comme sur ton attestation)', p.regime, 'Ex : régime de l\'entreprenant, réel simplifié...')}
-    <label class="ag-check" style="display:flex;gap:10px;align-items:center;margin:12px 0 4px"><input type="checkbox" id="pfpTva" ${p.tva ? 'checked' : ''} style="width:20px;height:20px;margin:0"> <span>Mon activité est soumise à la TVA</span></label>
-    <div class="ag-hint" style="margin:0 0 6px">Si tu n'es pas sûr, laisse décoché et demande à ton comptable ou à tes impôts : le document indiquera « TVA non applicable ».</div>
-    ${f('pfpTaux', 'Taux de TVA (%)', p.tva_taux, '18', 'number')}
-    <label for="pfpPay">Comment payer (affiché sur le document)</label><textarea id="pfpPay" rows="3" placeholder="Ex : Wave / Orange Money : 07 xx xx xx xx (Henzo Koicy)&#10;Virement : banque, RIB...">${E(p.paiement)}</textarea>
-    <label for="pfpPied">Mention de pied de page (facultatif)</label><input id="pfpPied" value="${E(p.pied)}" placeholder="Ex : Merci pour votre confiance.">
-    <button class="btn-primary" style="width:100%;margin-top:14px" onclick="pfProfilGo()">Enregistrer</button></div>`);
+    <div class="help">Ce sont <b>tes</b> coordonnées : elles s'écrivent en haut de chaque pro forma. Tu ne les remplis qu'<b>une seule fois</b>. Rien n'est obligatoire pour commencer, mais une entreprise te demandera surtout l'adresse et le NCC.</div>
+    ${f('pfpNom', 'Nom de ton entreprise ou ton nom commercial', p.nom, 'Ex : Henzo Studio')}
+    ${f('pfpDir', 'Ton nom', p.dirigeant, 'Ex : Henzo Koicy')}
+    ${f('pfpAdr', 'Ton adresse', p.adresse, 'Ex : Ahougnansou, Bouaké')}
+    ${f('pfpVille', 'Ville et pays', p.ville, 'Ex : Bouaké, Côte d\'Ivoire')}
+    <div class="row"><div style="flex:1 1 140px">${f('pfpTel', 'Téléphone', p.tel, '+225 ...', '', 'tel')}</div><div style="flex:1 1 180px">${f('pfpMail', 'E-mail', p.email, '', '', 'email')}</div></div>
+    ${f('pfpNcc', 'Ton NCC (numéro de compte contribuable)', p.ncc, 'Ex : 2012345 A', 'C\'est le numéro que les impôts t\'ont donné. Tu ne l\'as pas ? Laisse vide.')}
+    <details><summary>Autres informations (si tu en as)</summary>
+      ${f('pfpRccm', 'Numéro du registre du commerce (RCCM)', p.rccm, '', 'Seulement si ton entreprise est inscrite.')}
+      ${f('pfpStat', 'Statut de ton activité', p.statut, 'Ex : Entreprise individuelle, Entreprenant...', 'Comme sur tes papiers officiels.')}
+      ${f('pfpReg', 'Régime d\'imposition', p.regime, '', 'Comme sur ton attestation des impôts. Dans le doute, laisse vide.')}
+      <label class="ag-check" style="display:flex;gap:10px;align-items:center;margin:12px 0 4px"><input type="checkbox" id="pfpTva" ${p.tva ? 'checked' : ''} style="width:20px;height:20px;margin:0"> <span>Mon activité est soumise à la TVA</span></label>
+      <div class="ag-hint" style="margin:0 0 6px">Si tu ne sais pas, <b>laisse décoché</b> : le document dira « TVA non applicable ». Demande à ton comptable ou à tes impôts avant de cocher.</div>
+      ${f('pfpTaux', 'Taux de TVA (%)', p.tva_taux, '18', '', 'number')}
+    </details>
+    <label for="pfpPay">Comment le client te paie</label><textarea id="pfpPay" rows="3" placeholder="Ex : Wave : 07 01 70 99 64 (Henzo Koicy)&#10;Orange Money : ...">${E(p.paiement)}</textarea>
+    <div class="ag-hint" style="margin:2px 0 4px">S'écrit sur le document. Un numéro Wave, Orange Money, ou un compte bancaire.</div>
+    ${f('pfpPied', 'Petite phrase en bas du document (facultatif)', p.pied, 'Ex : Merci pour votre confiance.')}
+    <button class="btn-primary pfb" onclick="pfProfilGo()">Enregistrer</button></div>`);
   const sh = document.getElementById('pfProf'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
 };
 window.pfProfilGo = async function(){
   const g = id => nd((document.getElementById(id) || {}).value);
-  const p = { nom: g('pfpNom') || 'Henzo Studio', dirigeant: g('pfpDir'), statut: g('pfpStat'), adresse: g('pfpAdr'), ville: g('pfpVille'), tel: g('pfpTel'), email: g('pfpMail'), ncc: g('pfpNcc'), rccm: g('pfpRccm'), regime: g('pfpReg'), tva: !!document.getElementById('pfpTva').checked, tva_taux: num(g('pfpTaux')) || 18, paiement: String((document.getElementById('pfpPay') || {}).value || '').trim(), pied: g('pfpPied') };
+  const old = PF.profil || profilDefaut();
+  const p = { nom: g('pfpNom') || 'Henzo Studio', dirigeant: g('pfpDir'), statut: g('pfpStat'), adresse: g('pfpAdr'), ville: g('pfpVille'), tel: g('pfpTel'), email: g('pfpMail'), ncc: g('pfpNcc'), rccm: g('pfpRccm'), regime: g('pfpReg'), tva: !!(document.getElementById('pfpTva') || {}).checked, tva_taux: num(g('pfpTaux')) || old.tva_taux || 18, paiement: String((document.getElementById('pfpPay') || {}).value || '').trim(), pied: g('pfpPied') };
   try { await saveProfil(p); } catch(e){ alert('Enregistrement impossible : ' + (e.message || e)); return; }
   agCloseSheet('pfProf'); toast('Informations enregistrées'); if(document.getElementById('pfSheet')) render();
 };
 
-// ---------- Le formulaire ----------
+// ---------- Le formulaire en 4 étapes, avec une aide à chaque écran ----------
+const ETAPES = ['Le client', 'Ce que tu proposes', 'Prix et paiement', 'Vérifier et envoyer'];
 window.pfNouvelle = async function(){ await pfForm(null); };
 window.pfDupliquer = async function(id){ const d = PF.list.find(x => x.id === id); if(d) await pfForm(null, d); };
 window.pfForm = async function(id, copie){
@@ -202,41 +237,100 @@ window.pfForm = async function(id, copie){
     id: null, numero: numeroSuivant(an), annee: an, client: { nom: '', adresse: '', ncc: '', contact: '', tel: '', email: '' }, objet: '', lignes: [{ nom: '', qte: 1, prix: '' }],
     remise_pct: 0, tva_pct: p.tva ? num(p.tva_taux) || 18 : 0, acompte_pct: 0, date_emission: today(), validite: addDays(today(), 30), conditions: '', notes: '', devis_id: null, statut: 'envoyee'
   };
-  const f = PF.f, cl = f.client || {};
-  const devis = (typeof PX !== 'undefined' && Array.isArray(PX.devis) ? PX.devis : []).slice(0, 25);
-  const clientsL = (typeof clients !== 'undefined' && Array.isArray(clients) ? clients : []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const inp = (idv, label, val, ph, type) => `<label for="${idv}">${label}</label><input id="${idv}" type="${type || 'text'}" value="${E(val)}" placeholder="${E(ph || '')}">`;
-  agSheet('pfForm', `<div class="pf"><h3>${id ? 'Modifier ' + E(f.numero) : 'Nouvelle pro forma'} <small style="color:var(--muted)">${id ? '' : E(f.numero)}</small></h3>
-    ${devis.length && !id ? `<label for="pfDevis">Partir d'un devis (facultatif)</label><select id="pfDevis" onchange="pfDepuisDevis(this.value)"><option value="">Non, je remplis moi-même</option>${devis.map(d => `<option value="${d.id}">${E(dateFr(String(d.created_at).slice(0, 10)))} · ${E(d.client_name || 'Client')} · ${fmt(d.total)} F</option>`).join('')}</select>` : ''}
-    <div class="ag-hint" style="margin:12px 0 0"><b>Le client</b></div>
-    ${clientsL.length ? `<label for="pfCl">Choisir dans mes clients (facultatif)</label><select id="pfCl" onchange="pfChoisirClient(this.value)"><option value="">Autre / une entreprise</option>${clientsL.map(c => `<option value="${c.id}">${E(c.name)}</option>`).join('')}</select>` : ''}
-    ${inp('pfcNom', 'Nom de l\'entreprise ou du client *', cl.nom, 'Ex : SARL Awa Distribution')}
-    ${inp('pfcAdr', 'Adresse', cl.adresse, 'Ex : Abidjan, Cocody Riviera')}
-    <div class="row"><div style="flex:1 1 160px">${inp('pfcNcc', 'NCC du client (si demandé)', cl.ncc, '')}</div><div style="flex:1 1 160px">${inp('pfcCont', 'Personne à contacter', cl.contact, '')}</div></div>
-    <div class="row"><div style="flex:1 1 140px">${inp('pfcTel', 'Téléphone', cl.tel, '', 'tel')}</div><div style="flex:1 1 180px">${inp('pfcMail', 'E-mail', cl.email, '', 'email')}</div></div>
-    ${inp('pfObjet', 'Objet', f.objet, 'Ex : Couverture photo et vidéo de la conférence du 12 décembre')}
-    <div class="row"><div style="flex:1 1 140px">${inp('pfDate', 'Date', f.date_emission, '', 'date')}</div><div style="flex:1 1 140px">${inp('pfVal', 'Valable jusqu\'au', f.validite, '', 'date')}</div></div>
-    <div class="ag-hint" style="margin:14px 0 0"><b>Les prestations</b> (prix en FCFA${p.tva ? ', hors taxe' : ''})</div>
-    <div id="pfLignes"></div>
-    <button class="btn-ghost" style="margin-top:4px" onclick="pfAjoutLigne()">+ Ajouter une ligne</button>
-    <div class="row" style="margin-top:12px"><div style="flex:1 1 100px">${inp('pfRem', 'Remise (%)', f.remise_pct || '', '0', 'number')}</div>
-      ${p.tva ? `<div style="flex:1 1 100px">${inp('pfTva', 'TVA (%)', f.tva_pct, '18', 'number')}</div>` : ''}
-      <div style="flex:1 1 100px">${inp('pfAcc', 'Acompte (%)', f.acompte_pct || '', 'Ex : 50', 'number')}</div></div>
-    ${p.tva ? '' : '<div class="ag-hint" style="margin:6px 0 0">Le document indiquera « TVA non applicable ». Change-le dans « Mes informations » si ton activité y est soumise.</div>'}
-    <div id="pfTots" class="tots"></div>
-    <label for="pfCond">Conditions de paiement</label><textarea id="pfCond" rows="2" placeholder="Ex : 50 % à la commande, solde à la livraison des photos.">${E(f.conditions)}</textarea>
-    <label for="pfNotes">Notes (délai, lieu, détails)</label><textarea id="pfNotes" rows="2" placeholder="Ex : Livraison sous 7 jours après la prestation.">${E(f.notes)}</textarea>
-    <div class="row" style="margin-top:14px"><button class="btn-primary" style="flex:1 1 200px" onclick="pfEnregistrer(true)">Enregistrer et télécharger le PDF</button><button class="btn-ghost" onclick="pfEnregistrer(false)">Enregistrer</button></div></div>`);
+  PF.step = 0; PF.autoCond = !PF.f.conditions;
+  agSheet('pfForm', `<div class="pf"><div id="pfHead"></div><div id="pfStep"></div></div>`);
   const sh = document.getElementById('pfForm'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
-  const bind = (idv, fn) => { const e = document.getElementById(idv); if(e) e.addEventListener('input', fn); };
-  ['pfRem', 'pfTva', 'pfAcc'].forEach(k => bind(k, lire));
-  lignes(); lire();
+  etape();
 };
-function lire(){
-  const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }, f = PF.f; if(!f) return;
-  f.remise_pct = num(g('pfRem')); f.acompte_pct = num(g('pfAcc')); if(document.getElementById('pfTva')) f.tva_pct = num(g('pfTva'));
-  totaux();
+function etape(){
+  const head = document.getElementById('pfHead'), box = document.getElementById('pfStep'); if(!head || !box) return;
+  const k = PF.step;
+  head.innerHTML = `<div class="step">Étape ${k + 1} sur 4 · ${E(ETAPES[k])}</div><div class="prog"><i style="width:${(k + 1) * 25}%"></i></div>`;
+  box.innerHTML = [etClient, etPrestations, etConditions, etEnvoi][k]();
+  if(k === 1){ lignes(); totaux(); }
+  if(k === 2) condAuto();
+  if(k === 3) totaux();
+  const m = document.querySelector('#pfForm .modal'); if(m) m.scrollTop = 0;
 }
+const nav = (suivant, libelle) => `<div class="row" style="margin-top:16px">${PF.step > 0 ? '<button class="btn-ghost" style="min-height:52px;border-radius:16px" onclick="pfPrec()">‹ Retour</button>' : ''}${suivant ? `<button class="btn-primary" style="flex:1;min-height:52px;border-radius:16px;font-weight:700" onclick="pfSuiv()">${libelle || 'Continuer ›'}</button>` : ''}</div>`;
+const inp = (idv, label, val, ph, type) => `<label for="${idv}">${label}</label><input id="${idv}" type="${type || 'text'}" value="${E(val)}" placeholder="${E(ph || '')}">`;
+function etClient(){
+  const cl = PF.f.client || {}, p = PF.profil || {};
+  const clientsL = (typeof clients !== 'undefined' && Array.isArray(clients) ? clients : []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  return `<div class="help"><b>Pour qui est ce document ?</b> Écris le nom de la personne ou de l'entreprise qui t'a demandé la pro forma. Si c'est une entreprise, mets son nom complet.</div>
+    ${clientsL.length ? `<label for="pfCl">C'est un de mes clients ?</label><select id="pfCl" onchange="pfChoisirClient(this.value)"><option value="">Non, une autre personne ou entreprise</option>${clientsL.map(c => `<option value="${c.id}">${E(c.name)}</option>`).join('')}</select>` : ''}
+    ${inp('pfcNom', 'Nom du client ou de l\'entreprise *', cl.nom, 'Ex : SARL Awa Distribution')}
+    <details ${cl.adresse || cl.ncc || cl.contact ? 'open' : ''}><summary>Plus d'informations sur le client (facultatif)</summary>
+      <div class="ag-hint" style="margin:6px 0">Une entreprise te demande parfois d'écrire son adresse et son <b>NCC</b> (son numéro de compte contribuable). Demande-les-lui si besoin, sinon laisse vide.</div>
+      ${inp('pfcAdr', 'Adresse du client', cl.adresse, 'Ex : Abidjan, Cocody Riviera')}
+      ${inp('pfcNcc', 'NCC du client', cl.ncc, '')}
+      ${inp('pfcCont', 'Personne à qui écrire', cl.contact, 'Ex : Mme Awa Koné')}
+      <div class="row"><div style="flex:1 1 140px">${inp('pfcTel', 'Téléphone (pour WhatsApp)', cl.tel, '', 'tel')}</div><div style="flex:1 1 180px">${inp('pfcMail', 'E-mail', cl.email, '', 'email')}</div></div></details>
+    ${!p.adresse || !p.ncc ? `<div class="card2 warn" style="font-size:13.5px">Tes propres informations (adresse, NCC) ne sont pas toutes remplies. <a href="#" onclick="event.preventDefault();pfProfil()" style="color:inherit;text-decoration:underline">Les compléter</a> (tu peux aussi le faire après).</div>` : ''}
+    ${nav(true)}`;
+}
+function etPrestations(){
+  const f = PF.f, p = PF.profil || {};
+  const devis = (typeof PX !== 'undefined' && Array.isArray(PX.devis) ? PX.devis : []).slice(0, 25);
+  return `<div class="help"><b>Qu'est-ce que tu proposes ?</b> Écris chaque prestation sur une ligne, avec son prix. Exemple : « Reportage photo, 3 heures » à 150 000. Mets des <b>prix réels</b> : c'est ce que le client verra.</div>
+    ${inp('pfObjet', 'En une phrase, de quoi s\'agit-il ?', f.objet, 'Ex : Couverture photo de la conférence du 12 décembre')}
+    ${devis.length && !f.id ? `<label for="pfDevis">Tu as déjà fait un devis pour ce client ?</label><select id="pfDevis" onchange="pfDepuisDevis(this.value)"><option value="">Non, je remplis moi-même</option>${devis.map(d => `<option value="${d.id}">${E(dateFr(String(d.created_at).slice(0, 10)))} · ${E(d.client_name || 'Client')} · ${fmt(d.total)} F</option>`).join('')}</select><div class="ag-hint" style="margin:2px 0 4px">Choisis-le : les prestations se remplissent toutes seules.</div>` : ''}
+    <div style="margin-top:12px"><b>Les prestations</b> <span style="color:var(--muted)">(prix en FCFA${p.tva ? ', hors taxe' : ''})</span></div>
+    <div id="pfLignes"></div>
+    <button class="btn-ghost" style="margin-top:4px;min-height:44px" onclick="pfAjoutLigne()">+ Ajouter une ligne</button>
+    <details ${f.remise_pct ? 'open' : ''}><summary>Faire une remise (facultatif)</summary><div class="ag-hint" style="margin:6px 0">Un pourcentage retiré du total. Exemple : 10 pour 10 % de moins.</div>${inp('pfRem', 'Remise (%)', f.remise_pct || '', '0', 'number')}</details>
+    <div id="pfTots" class="tots"></div>
+    ${nav(true)}`;
+}
+function etConditions(){
+  const f = PF.f, p = PF.profil || {};
+  const acc = num(f.acompte_pct), jours = Math.round((new Date(f.validite + 'T12:00:00') - new Date(f.date_emission + 'T12:00:00')) / 864e5);
+  return `<div class="help"><b>Comment le client te paie ?</b> Beaucoup de photographes demandent un <b>acompte</b> : une partie payée à l'avance pour réserver la date. Le reste se paie après la prestation.</div>
+    <label>Acompte demandé à la commande</label>
+    <div class="chips" id="pfAccChips">${[[0, 'Aucun'], [30, '30 %'], [50, '50 %'], [100, '100 %']].map(([v, l]) => `<button type="button" class="${acc === v ? 'on' : ''}" onclick="pfAcc(${v})">${l}</button>`).join('')}</div>
+    <div class="ag-hint" style="margin:0 0 6px">50 % est courant : la moitié à la commande, la moitié à la livraison.</div>
+    <label>Jusqu'à quand cette proposition est valable ?</label>
+    <div class="chips" id="pfValChips">${[15, 30, 60].map(j => `<button type="button" class="${jours === j ? 'on' : ''}" onclick="pfVal(${j})">${j} jours</button>`).join('')}</div>
+    <div class="ag-hint" style="margin:0 0 6px">Après cette date, tes prix ne sont plus garantis. Valable jusqu'au : <b id="pfValTxt">${E(dateFr(f.validite))}</b></div>
+    ${p.tva ? `<div class="card2">TVA appliquée : ${inp('pfTva', 'Taux (%)', f.tva_pct, '18', 'number')}<div class="ag-hint" style="margin:2px 0 0">Ton activité est soumise à la TVA (d'après « Mes informations »).</div></div>` : `<div class="card2" style="font-size:13.5px">TVA : le document dira « <b>TVA non applicable</b> » (d'après « Mes informations »). Si ton activité est soumise à la TVA, change-le dans « Mes informations ».</div>`}
+    <label for="pfCond">Phrase sur le paiement (écrite sur le document)</label>
+    <textarea id="pfCond" rows="2" oninput="PF.autoCond=false">${E(f.conditions)}</textarea>
+    <details ${f.notes ? 'open' : ''}><summary>Ajouter une note (facultatif)</summary><div class="ag-hint" style="margin:6px 0">Par exemple le délai de livraison des photos, ou le lieu de la prestation.</div><textarea id="pfNotes" rows="2" placeholder="Ex : Livraison des photos sous 7 jours.">${E(f.notes)}</textarea></details>
+    ${nav(true)}`;
+}
+function condAuto(){
+  const f = PF.f; if(!PF.autoCond) return;
+  const a = num(f.acompte_pct), t = document.getElementById('pfCond'); if(!t) return;
+  f.conditions = t.value = a >= 100 ? 'Paiement de la totalité à la commande.' : a > 0 ? `${a} % à la commande, le solde à la livraison.` : 'Paiement à la livraison.';
+}
+window.pfAcc = function(v){ PF.f.acompte_pct = v; document.querySelectorAll('#pfAccChips button').forEach(b => b.classList.toggle('on', b.textContent.trim() === (v ? v + ' %' : 'Aucun'))); condAuto(); };
+window.pfVal = function(j){ PF.f.validite = addDays(PF.f.date_emission, j); document.querySelectorAll('#pfValChips button').forEach(b => b.classList.toggle('on', b.textContent.trim() === j + ' jours')); const t = document.getElementById('pfValTxt'); if(t) t.textContent = dateFr(PF.f.validite); };
+function etEnvoi(){
+  const f = PF.f, c = calc(f), cl = f.client;
+  return `<div class="help"><b>Vérifie bien avant d'envoyer.</b> Relis le client, les prix et le total. Tu pourras toujours modifier le document plus tard.</div>
+    <div class="card2"><b>${E(f.numero)}</b> · pour <b>${E(cl.nom)}</b>${f.objet ? `<div style="color:var(--muted);margin-top:2px">${E(f.objet)}</div>` : ''}
+      <div style="margin-top:8px">${c.L.map(l => `<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0"><span>${E(l.nom)} × ${Math.max(1, num(l.qte) || 1)}</span><b>${fmt((Math.max(1, num(l.qte) || 1)) * num(l.prix))} F</b></div>`).join('')}</div></div>
+    <div class="tots" id="pfTots"></div>
+    <div class="card2" style="font-size:13.5px">Valable jusqu'au <b>${E(dateFr(f.validite))}</b>${c.acompte ? ` · acompte de <b>${fmt(c.acompte)} F</b> à la commande` : ''}</div>
+    <button class="btn-primary pfb" onclick="pfEnregistrer('pdf')">Enregistrer et télécharger le PDF</button>
+    <button class="btn-ghost pfb" onclick="pfEnregistrer('whats')">Enregistrer et envoyer par WhatsApp</button>
+    <button class="btn-ghost pfb" style="min-height:44px;font-size:14px" onclick="pfEnregistrer('')">Enregistrer sans envoyer</button>
+    ${nav(false)}`;
+}
+// ----- Aller d'une étape à l'autre : on lit l'écran, on vérifie, puis on avance -----
+function lireEtape(){
+  const g = id => nd((document.getElementById(id) || {}).value), f = PF.f, k = PF.step;
+  if(k === 0){ f.client = { nom: g('pfcNom'), adresse: g('pfcAdr'), ncc: g('pfcNcc'), contact: g('pfcCont'), tel: g('pfcTel'), email: g('pfcMail') }; }
+  if(k === 1){ f.objet = g('pfObjet'); f.remise_pct = num(g('pfRem')); }
+  if(k === 2){ if(document.getElementById('pfTva')) f.tva_pct = num(g('pfTva')); f.conditions = String((document.getElementById('pfCond') || {}).value || '').trim(); f.notes = String((document.getElementById('pfNotes') || {}).value || '').trim(); }
+}
+window.pfSuiv = function(){
+  lireEtape(); const f = PF.f, k = PF.step;
+  if(k === 0 && !f.client.nom){ alert('Écris le nom du client ou de l\'entreprise pour continuer.'); return; }
+  if(k === 1 && !calc(f).L.length){ alert('Ajoute au moins une prestation avec son prix pour continuer.'); return; }
+  PF.step = Math.min(3, k + 1); etape();
+};
+window.pfPrec = function(){ lireEtape(); PF.step = Math.max(0, PF.step - 1); etape(); };
 function totaux(){
   const el = document.getElementById('pfTots'); if(!el || !PF.f) return;
   const c = calc(PF.f);
@@ -246,44 +340,40 @@ function totaux(){
 }
 function lignes(){
   const box = document.getElementById('pfLignes'); if(!box || !PF.f) return;
-  box.innerHTML = PF.f.lignes.map((l, i) => `<div class="l"><input class="nom" placeholder="Désignation (ex : Reportage photo, 3 heures)" value="${E(l.nom)}" oninput="pfLigne(${i},'nom',this.value)">
+  box.innerHTML = PF.f.lignes.map((l, i) => `<div class="l"><input class="nom" placeholder="Ce que tu proposes (ex : Reportage photo, 3 heures)" value="${E(l.nom)}" oninput="pfLigne(${i},'nom',this.value)">
     <input type="number" inputmode="decimal" min="0" placeholder="Qté" value="${E(l.qte)}" oninput="pfLigne(${i},'qte',this.value)" aria-label="Quantité">
-    <input type="number" inputmode="decimal" min="0" placeholder="Prix unitaire" value="${E(l.prix)}" oninput="pfLigne(${i},'prix',this.value)" aria-label="Prix unitaire">
+    <input type="number" inputmode="decimal" min="0" placeholder="Prix" value="${E(l.prix)}" oninput="pfLigne(${i},'prix',this.value)" aria-label="Prix pour une unité, en FCFA">
     <button class="btn-ghost" style="margin:0;padding:0;height:42px" onclick="pfSupprLigne(${i})" aria-label="Retirer cette ligne">✕</button>
-    <div class="tot" id="pfLt${i}">${l.prix ? 'Total : ' + fmt((num(l.qte) || 1) * num(l.prix)) + ' F' : ''}</div></div>`).join('');
+    <div class="tot" id="pfLt${i}">${l.prix ? 'Total de la ligne : ' + fmt((num(l.qte) || 1) * num(l.prix)) + ' F' : ''}</div></div>`).join('');
+  const r = document.getElementById('pfRem'); if(r) r.oninput = () => { PF.f.remise_pct = num(r.value); totaux(); };
 }
 window.pfLigne = function(i, k, v){
   const l = PF.f.lignes[i]; if(!l) return; l[k] = v;
-  const t = document.getElementById('pfLt' + i); if(t) t.textContent = num(l.prix) ? 'Total : ' + fmt((num(l.qte) || 1) * num(l.prix)) + ' F' : '';
+  const t = document.getElementById('pfLt' + i); if(t) t.textContent = num(l.prix) ? 'Total de la ligne : ' + fmt((num(l.qte) || 1) * num(l.prix)) + ' F' : '';
   totaux();
 };
-window.pfAjoutLigne = function(){ PF.f.lignes.push({ nom: '', qte: 1, prix: '' }); lignes(); };
+window.pfAjoutLigne = function(){ PF.f.lignes.push({ nom: '', qte: 1, prix: '' }); lignes(); const i = document.querySelectorAll('#pfLignes .nom'); if(i.length) i[i.length - 1].focus(); };
 window.pfSupprLigne = function(i){ PF.f.lignes.splice(i, 1); if(!PF.f.lignes.length) PF.f.lignes.push({ nom: '', qte: 1, prix: '' }); lignes(); totaux(); };
 window.pfChoisirClient = function(id){
   const c = (typeof clients !== 'undefined' ? clients : []).find(x => String(x.id) === String(id)); if(!c) return;
   const set = (k, v) => { const e = document.getElementById(k); if(e && v) e.value = v; };
   set('pfcNom', c.name); set('pfcTel', c.phone || c.tel); set('pfcMail', c.email); set('pfcAdr', c.address || c.adresse || c.city);
+  const d = document.querySelector('#pfStep details'); if(d && (c.phone || c.email || c.address)) d.open = true;
 };
 window.pfDepuisDevis = function(id){
   const d = (typeof PX !== 'undefined' ? PX.devis : []).find(x => String(x.id) === String(id)); if(!d || !PF.f) return;
   PF.f.lignes = (d.items || []).map(i => ({ nom: i.name, qte: i.qty || 1, prix: i.price })); if(!PF.f.lignes.length) PF.f.lignes = [{ nom: '', qte: 1, prix: '' }];
   PF.f.devis_id = d.id; const sub = num(d.subtotal), disc = num(d.discount);
-  const rem = document.getElementById('pfRem'); if(rem && sub) rem.value = disc ? Math.round(disc / sub * 10000) / 100 : '';
-  const n = document.getElementById('pfcNom'); if(n && !n.value) n.value = d.client_name || '';
-  if(d.client_id && document.getElementById('pfCl')){ document.getElementById('pfCl').value = d.client_id; pfChoisirClient(d.client_id); }
-  lignes(); lire();
+  PF.f.remise_pct = sub && disc ? Math.round(disc / sub * 10000) / 100 : 0;
+  const rem = document.getElementById('pfRem'); if(rem){ rem.value = PF.f.remise_pct || ''; if(PF.f.remise_pct && rem.closest('details')) rem.closest('details').open = true; }
+  if(d.client_name && !PF.f.client.nom) PF.f.client.nom = d.client_name;
+  lignes(); totaux();
 };
 
 // ---------- Enregistrer ----------
-window.pfEnregistrer = async function(avecPdf){
+window.pfEnregistrer = async function(action){
   const f = PF.f; if(!f) return;
-  const g = id => nd((document.getElementById(id) || {}).value);
-  f.client = { nom: g('pfcNom'), adresse: g('pfcAdr'), ncc: g('pfcNcc'), contact: g('pfcCont'), tel: g('pfcTel'), email: g('pfcMail') };
-  f.objet = g('pfObjet'); f.date_emission = g('pfDate') || today(); f.validite = g('pfVal') || null; f.conditions = String((document.getElementById('pfCond') || {}).value || '').trim(); f.notes = String((document.getElementById('pfNotes') || {}).value || '').trim();
-  lire();
-  if(!f.client.nom){ alert('Indique le nom de l\'entreprise ou du client.'); return; }
   const c = calc(f);
-  if(!c.L.length){ alert('Ajoute au moins une prestation avec son prix.'); return; }
   const row = { numero: f.numero, annee: f.annee, client: f.client, objet: f.objet || null, lignes: c.L.map(l => ({ nom: nd(l.nom), qte: Math.max(1, num(l.qte) || 1), prix: num(l.prix) })), remise_pct: num(f.remise_pct), tva_pct: c.tvaPct, acompte_pct: num(f.acompte_pct), total_ht: c.ht, total_tva: c.tva, total_ttc: c.ttc, date_emission: f.date_emission, validite: f.validite, conditions: f.conditions || null, notes: f.notes || null, statut: f.statut || 'envoyee', devis_id: f.devis_id || null, updated_at: new Date().toISOString() };
   if(!f.id) row.emetteur = Object.assign({}, PF.profil); // copie des informations de l'émetteur au moment de l'émission
   try {
@@ -297,16 +387,29 @@ window.pfEnregistrer = async function(avecPdf){
       }
       if(!saved) throw new Error('Numéro déjà pris, réessaie.');
     }
-    agCloseSheet('pfForm'); if(document.getElementById('pfSheet')) render(); toast('Pro forma enregistrée : ' + saved.numero);
-    if(avecPdf) pfPdf(saved.id);
+    if(document.getElementById('pfSheet')) render();
+    if(action === 'pdf') pfPdf(saved.id);
+    if(action === 'whats') pfWhats(saved.id);
+    apres(saved);
   } catch(e){ alert('Enregistrement impossible : ' + (e.message || e)); }
 };
+// L'écran « C'est fait » : et maintenant, que faire ?
+function apres(d){
+  const head = document.getElementById('pfHead'), box = document.getElementById('pfStep'); if(!head || !box) return;
+  head.innerHTML = '';
+  box.innerHTML = `<div class="ok"><div class="tick">✓</div><h3 style="margin:0">C'est fait !</h3><div style="color:var(--muted)">Ta pro forma <b>${E(d.numero)}</b> est enregistrée.</div></div>
+    <div class="help"><b>Et maintenant ?</b></div>
+    <ol class="tl"><li>Envoie le PDF à ton client (bouton ci-dessous).</li><li class="you">Attends sa réponse. S'il dit oui, reviens ici et change l'état en « Acceptée ».</li><li>Demande l'acompte si tu en as prévu un, puis fais la prestation.</li><li>Après la prestation, établis ta <b>facture définitive</b>.</li></ol>
+    <button class="btn-primary pfb" onclick="pfPdf(${d.id})">Télécharger le PDF</button>
+    <button class="btn-ghost pfb" onclick="pfWhats(${d.id})">Envoyer par WhatsApp</button>
+    <button class="btn-ghost pfb" style="min-height:44px;font-size:14px" onclick="agCloseSheet('pfForm')">Fermer</button>`;
+}
 window.pfStatut = async function(id, st){
-  try { const { error } = await sb.from('proformas').update({ statut: st, updated_at: new Date().toISOString() }).eq('id', id); if(error) throw error; const d = PF.list.find(x => x.id === id); if(d) d.statut = st; render(); } catch(e){ alert('Impossible : ' + (e.message || e)); }
+  try { const { error } = await sb.from('proformas').update({ statut: st, updated_at: new Date().toISOString() }).eq('id', id); if(error) throw error; const d = PF.list.find(x => x.id === id); if(d) d.statut = st; render(); if(st === 'acceptee') toast('Le client a dit oui : pense à demander l\'acompte'); } catch(e){ alert('Impossible : ' + (e.message || e)); }
 };
 window.pfSuppr = async function(id){
   const d = PF.list.find(x => x.id === id); if(!d) return;
-  const ok = typeof agConfirm === 'function' ? await agConfirm(`Supprimer la pro forma ${d.numero} ? Le numéro ne sera pas réutilisé automatiquement si une plus récente existe.`) : window.confirm('Supprimer ?');
+  const ok = typeof agConfirm === 'function' ? await agConfirm(`Supprimer la pro forma ${d.numero} ?`) : window.confirm('Supprimer ?');
   if(!ok) return;
   const { error } = await sb.from('proformas').delete().eq('id', id); if(error){ alert('Impossible : ' + error.message); return; }
   PF.list = PF.list.filter(x => x.id !== id); render();
@@ -393,15 +496,22 @@ window.pfPdf = function(id){
   const d = PF.list.find(x => x.id === id); if(!d) return;
   try { pdfDoc(d).save('Pro-forma-' + d.numero + '.pdf'); } catch(e){ alert('PDF impossible : ' + (e.message || e)); }
 };
-window.pfPartager = async function(id){
+// Envoyer : sur téléphone, le PDF part directement dans WhatsApp (ou une autre appli) ; sur ordinateur, on télécharge le PDF
+// et on ouvre WhatsApp avec le message déjà écrit (il ne reste qu'à joindre le PDF).
+window.pfWhats = async function(id){
   const d = PF.list.find(x => x.id === id); if(!d) return;
+  const em = Object.assign(profilDefaut(), d.emetteur && Object.keys(d.emetteur).length ? d.emetteur : PF.profil || {}), cl = d.client || {};
+  const texte = `Bonjour${cl.contact ? ' ' + cl.contact : ''},\nVoici la facture pro forma ${d.numero}${d.objet ? ' pour « ' + d.objet + ' »' : ''} : ${fmt(d.total_ttc)} FCFA${num(d.acompte_pct) ? ', avec un acompte de ' + fmt(Math.round(num(d.total_ttc) * num(d.acompte_pct) / 100)) + ' FCFA à la commande' : ''}.\n${d.validite ? 'Elle est valable jusqu\'au ' + dateFr(d.validite) + '.\n' : ''}Dès votre accord, je vous confirme la date.\nMerci !\n${em.nom || ''}`;
   try {
-    const doc = pdfDoc(d), blob = doc.output('blob'), name = 'Pro-forma-' + d.numero + '.pdf';
-    const file = new File([blob], name, { type: 'application/pdf' });
-    if(navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: 'Facture pro forma ' + d.numero, text: 'Facture pro forma ' + d.numero + ' - ' + fmt(d.total_ttc) + ' FCFA' }); return; }
-    doc.save(name); toast('PDF téléchargé : joins-le à ton message');
-  } catch(e){ if(e && e.name === 'AbortError') return; alert('Partage impossible : ' + (e.message || e)); }
+    const doc = pdfDoc(d), blob = doc.output('blob'), name = 'Pro-forma-' + d.numero + '.pdf', file = new File([blob], name, { type: 'application/pdf' });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: 'Facture pro forma ' + d.numero, text: texte }); return; }
+    doc.save(name);
+    const tel = String(cl.tel || '').replace(/\D/g, ''), n = tel.length === 10 ? '225' + tel : tel;
+    window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(texte), '_blank');
+    toast('PDF téléchargé : joins-le à ton message WhatsApp');
+  } catch(e){ if(e && e.name === 'AbortError') return; alert('Envoi impossible : ' + (e.message || e)); }
 };
+window.pfPartager = window.pfWhats;
 
 window.PF = PF; window.pfEnLettres = enLettres; window.pfPdfDoc = pdfDoc;
 if(window.CA_ITEMS) CA_ITEMS.push({ id: 'proforma', s: 'Argent', t: 'Facture pro forma', q: 'Crée une facture pro forma en PDF pour une entreprise : informations légales, prestations, remise, TVA si elle s\'applique, acompte, montant en lettres, numérotation automatique.', ou: 'Menu > Argent > Factures pro forma', m: 'facture pro forma proforma devis entreprise NCC RCCM', go: ['pfOuvrir', []] });
