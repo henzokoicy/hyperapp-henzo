@@ -52,7 +52,7 @@ async function prCharger(){
 }
 window.prCharger = prCharger;
 function prArr(v){ if(Array.isArray(v)) return v; if(typeof v === 'string'){ try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch(e){} } return []; }
-function prNorm(p){ return { ...p, items: prArr(p.items), rappels: prArr(p.rappels), bilan: p.bilan && typeof p.bilan === 'object' ? p.bilan : null }; }
+function prNorm(p){ return { ...p, items: prArr(p.items), rappels: prArr(p.rappels), bilan: p.bilan && typeof p.bilan === 'object' ? p.bilan : null, suivi: p.suivi && typeof p.suivi === 'object' ? p.suivi : {} }; }
 function prGet(id){ return PR.preps.find(x => x.id === id); }
 async function prMaj(p, data){
   const r = await dbUpdate('preparations', p.id, { ...data, updated_at: new Date().toISOString() });
@@ -139,7 +139,7 @@ function prCarte(p){
   const th = p.notes && p.notes.length < 60 ? p.notes : (PR_TYPES[p.type] || '');
   return `<div class="pr-card ck-card" onclick="prVoir(${p.id})"><div class="ck-ring sm ${niv}" style="--p:${S.pct}"><b>${S.pct}%</b></div>
     <div class="d"><b>${E(p.titre)}</b><span>${E(th)}${p.date_evt ? ' · ' + dateFr(p.date_evt, true) + ' (' + quand(j) + ')' : ''}${p.lieu ? ' · ' + E(p.lieu) : ''}</span>
-    <small>${S.pris}/${S.total} pris${S.pct === 100 && S.total ? ' · Prêt' : ''}${p.bilan ? ' · bilan fait' : ''}</small></div>${agIcon('chev', 16)}</div>`;
+    <small>${S.pris}/${S.total} pris${S.pct === 100 && S.total ? ' · Prêt' : ''}${p.bilan ? ' · bilan fait' : ''}${prSv(p).retour_at ? ' · retour fait' : prSv(p).fin_at ? ' · retour à vérifier' : ''}</small></div>${agIcon('chev', 16)}</div>`;
 }
 
 
@@ -217,6 +217,7 @@ window.prNouvelle = function(o){
     <div id="prNDetect" class="ck-detect"></div>
     <label for="prNTitre">Nom de la checklist</label><input id="prNTitre" value="${E(o.titre || '')}" placeholder="Ex : Baptême de mon neveu, Voyage à Abidjan" oninput="prThemeMaj()">
     <div class="pr-2"><div><label for="prNDate">Date</label><input id="prNDate" type="date" value="${E(o.date || '')}"></div><div><label for="prNHeure">Heure de départ</label><input id="prNHeure" type="time" value="${E(o.heure || '')}"></div></div>
+    <label for="prNFin">Heure de fin prévue (facultatif)</label><input id="prNFin" type="time" value="${E(o.heure_fin || '')}">
     <label for="prNLieu">Lieu (facultatif)</label><input id="prNLieu" value="${E(o.lieu || '')}" placeholder="Ex : Abidjan, Cocody">
     ${sh.length ? `<label for="prNShoot">Liée à une séance (facultatif)</label><select id="prNShoot"><option value="">Aucune</option>${sh.map(s => `<option value="${s.id}" ${o.shoot_id === s.id ? 'selected' : ''}>${E(dateFr(String(s.date).slice(0, 10)))} · ${E(nomCl(s))}</option>`).join('')}</select>` : ''}
     ${PR.kits.length ? `<div class="ag-hint" style="margin:10px 0 4px">Ajouter mes kits :</div><div class="ag-pills pr-kpick" id="prNKits">${PR.kits.map(k => `<button type="button" data-id="${k.id}" onclick="this.classList.toggle('on')">${E(k.nom)}${k.lieu ? ' · ' + E(k.lieu) : ''} <small>${k.items.length}</small></button>`).join('')}</div>` : ''}
@@ -252,7 +253,7 @@ window.prCreer = async function(){
     try { items = await prGenererIA({ theme, titre, lieu: lieuV, date: dateV }); } catch(e){ iaMsg = 'L\'IA n\'a pas pu créer la liste (' + (e.message || e) + '). Ta checklist est créée vide.'; }
   }
   document.querySelectorAll('#prNKits button.on').forEach(bt => { const k = PR.kits.find(x => x.id === Number(bt.dataset.id)); if(k) prItemsDuKit(k).forEach(i => items.push(i)); });
-  const data = { titre, type: th ? th.type : 'autre', notes: theme || null, date_evt: dateV || null, heure: document.getElementById('prNHeure').value || null, lieu: lieuV || null, shoot_id: Number((document.getElementById('prNShoot') || {}).value) || null, items, rappels: [], statut: 'prevue' };
+  const data = { titre, type: th ? th.type : 'autre', notes: theme || null, date_evt: dateV || null, heure: document.getElementById('prNHeure').value || null, lieu: lieuV || null, shoot_id: Number((document.getElementById('prNShoot') || {}).value) || null, items, rappels: [], statut: 'prevue', suivi: (document.getElementById('prNFin') || {}).value ? { heure_fin: document.getElementById('prNFin').value } : {} };
   const r = await dbInsert('preparations', data);
   if(b){ b.disabled = false; b.textContent = 'Créer la checklist'; }
   if(!r) return;
@@ -260,6 +261,7 @@ window.prCreer = async function(){
   agCloseSheet('prNew');
   prRender(); prMajAccueil();
   prVoir(p.id);
+  if(p.date_evt) prPlanJour(p);
   if(iaMsg) agToast(iaMsg);
   if(p.date_evt && jours(p.date_evt) >= 1) setTimeout(() => prRappels(p.id, true), 400);
 };
@@ -288,7 +290,7 @@ PR.vue = 'cat'; PR.open = null; PR.pret = {};
 const prVibre = m => { try { if(navigator.vibrate) navigator.vibrate(m); } catch(e){} };
 window.prVoir = function(id){
   const p = prGet(id); if(!p) return;
-  PR.open = null; PR.pret[id] = prScore(p).pct === 100 && p.items.length > 0;
+  PR.open = null; PR.depart = false; PR.pret[id] = prScore(p).pct === 100 && p.items.length > 0;
   agSheet('prVue', `<div id="prVueIn"></div>`);
   prVueMaj(id);
 };
@@ -305,7 +307,7 @@ function prGroupes(p){
 }
 const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.filter(i => i.pris).length, total: u.length }; };
 function prRowHtml(p, it){
-  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(it.lieu) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
+  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(it.lieu) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
   const sl = it.chef ? prSousDe(p, it) : [], badge = it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '';
   return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}">
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
@@ -317,12 +319,14 @@ function prRowHtml(p, it){
     <div class="ck-act">
       <input class="ck-ren" value="${E(it.nom)}" aria-label="Modifier le nom" onchange="prNom(${id},'${it.id}',this.value)">
       <div class="ck-qty"><button type="button" onclick="prQte(${id},'${it.id}',-1)" aria-label="Moins">−</button><b class="ck-qn">${Number(it.qte) || 1}</b><button type="button" onclick="prQte(${id},'${it.id}',1)" aria-label="Plus">+</button></div>
+      ${it.inutile ? '' : `<button type="button" class="ck-btn" onclick="prPose(${id},'${it.id}')">${agIcon('pin', 14)} ${it.pose ? 'Changer l\'endroit' : 'Je l\'ai posé à…'}</button>`}
       ${it.inutile ? `<button type="button" class="ck-btn" onclick="prRemettre(${id},'${it.id}')">${agIcon('refresh', 14)} Remettre dans la liste</button>` : `<button type="button" class="ck-btn" onclick="prPasBesoin(${id},'${it.id}')">Pas besoin cette fois</button>`}
       <button type="button" class="ck-btn dng" onclick="prRetirer(${id},'${it.id}')">Retirer</button>
     </div></div>`;
 }
 function prVueMaj(id){
   const p = prGet(id), el = document.getElementById('prVueIn'); if(!p || !el) return;
+  if(prSv(p).fin_at && !PR.depart){ el.innerHTML = prRetourHtml(p); return; }
   const S = prScore(p), j = jours(p.date_evt), niv = prNiveau(S.pct), fini = p.date_evt && j < 0;
   const G = prGroupes(p), aLieu = p.items.some(i => i.lieu), conseils = prConseils(p);
   const th = p.notes && !/^\s*$/.test(p.notes) && p.notes.length < 60 ? p.notes : (PR_TYPES[p.type] || '');
@@ -331,6 +335,8 @@ function prVueMaj(id){
     <div class="ck-hero ${niv}" id="ckHero"><div class="ck-ring" style="--p:${S.pct}"><b>${S.pct}%</b></div>
       <div class="ck-ht"><b class="ck-hn">${PR_NIV[niv]}</b><span class="ck-hs">${S.pris} sur ${S.total} pris</span><div class="ck-bar"><i style="width:${S.pct}%"></i></div></div>
       <div class="ck-burst" aria-hidden="true"></div></div>
+ ${prBandeau(p)}
+    ${prSv(p).fin_at ? `<button type="button" class="ck-big" onclick="prVoirDepart(${id})">Retour à la vérification du retour</button>` : ''}
     <div class="ck-ready" id="ckReady" ${PR.pret[id] ? '' : 'hidden'}>${agIcon('check', 16)} Prêt ! Tout est pris. Bon départ.</div>
     <div class="ck-acts">
       <button class="ck-big ok" id="ckQuizBtn" onclick="prQuiz(${id})" ${S.reste.length ? '' : 'hidden'}>As-tu pris ?<small id="ckQuizN">${S.reste.length} à vérifier</small></button>
@@ -349,6 +355,7 @@ function prVueMaj(id){
       <button type="button" onclick="prKitTemp(${id})">+ Kit temporaire pour cet événement</button>
       <button type="button" onclick="prIA(${id})">${agIcon('sparkles', 14)} Que me manque-t-il ? (IA)</button>
       <button type="button" onclick="prVersKit(${id})">Garder comme kit</button>
+      ${prSv(p).fin_at ? '' : `<button type="button" class="ck-big" onclick="prTermine(${id})">Événement terminé</button>`}
       <button type="button" onclick="prModifier(${id})">Modifier</button>
       <button type="button" class="dng" onclick="prSupprimer(${id})">Supprimer la checklist</button>
     </div>
@@ -494,6 +501,7 @@ window.prModifier = function(id){
   agSheet('prMod', `<h3>Modifier</h3>
     <label for="prMTitre">Nom</label><input id="prMTitre" value="${E(p.titre)}">
     <div class="pr-2"><div><label for="prMDate">Date</label><input id="prMDate" type="date" value="${E(p.date_evt || '')}"></div><div><label for="prMHeure">Heure</label><input id="prMHeure" type="time" value="${E(p.heure || '')}"></div></div>
+    <label for="prMFin">Heure de fin prévue</label><input id="prMFin" type="time" value="${E(prSv(p).heure_fin || '')}">
     <label for="prMLieu">Lieu</label><input id="prMLieu" value="${E(p.lieu || '')}">
     <button class="btn-primary" style="margin-top:12px" onclick="prModifierGo(${id})">Enregistrer</button>`);
 };
@@ -501,8 +509,9 @@ window.prModifierGo = async function(id){
   const p = prGet(id); if(!p) return;
   const titre = nd(document.getElementById('prMTitre').value.trim()) || p.titre;
   const d0 = p.date_evt;
-  const r = await prMaj(p, { titre, date_evt: document.getElementById('prMDate').value || null, heure: document.getElementById('prMHeure').value || null, lieu: nd(document.getElementById('prMLieu').value.trim()) || null });
+  const r = await prMaj(p, { titre, date_evt: document.getElementById('prMDate').value || null, heure: document.getElementById('prMHeure').value || null, lieu: nd(document.getElementById('prMLieu').value.trim()) || null, suivi: { ...prSv(p), heure_fin: document.getElementById('prMFin').value || null }, items: p.items });
   if(!r) return;
+  if(r.date_evt) prPlanJour(r);
   agCloseSheet('prMod'); prVueMaj(id); prRender(); prMajAccueil();
   if(r.date_evt !== d0 && r.rappels.length) agToast('La date a changé : refais les rappels', 'info');
 };
@@ -902,6 +911,223 @@ if(typeof agRenderDashMini === 'function'){
     return r;
   };
 }
+// ============================================================
+// SUIVI DU JOUR J, MATÉRIEL POSÉ, RETOUR
+// - « Je l'ai posé à… » : on note où est chaque chose pendant l'événement.
+// - « Événement terminé » : c'est toi qui décides (l'app demande doucement).
+// - Retour : liste « À récupérer sur place » par endroit + vérification de tout.
+// - Rappels sur le téléphone, même app fermée, jusqu'à ce que ce soit fait.
+// ============================================================
+const prSv = p => (p && p.suivi && typeof p.suivi === 'object' ? p.suivi : {});
+const hmMin = h => { const m = /^(\d{1,2}):(\d{2})/.exec(h || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const minHm = t => { t = ((t % 1440) + 1440) % 1440; return pad(Math.floor(t / 60)) + ':' + pad(t % 60); };
+async function prSuiviSave(p, patch){
+  const r = await prMaj(p, { suivi: { ...prSv(p), ...patch }, items: p.items });
+  return r;
+}
+// Les choses concernées par le retour : ce qui est parti (pris ou posé), sinon tout ce qui est utile
+function prElig(p){
+  const u = p.items.filter(i => !i.inutile);
+  const e = u.filter(i => i.pris || i.pose);
+  return e.length ? e : u;
+}
+const prRetStats = p => { const L = prElig(p); return { total: L.length, ok: L.filter(i => i.ret === true).length, manque: L.filter(i => i.ret === 'manque').length, reste: L.filter(i => i.ret !== true && i.ret !== 'manque') }; };
+const prARecup = p => p.items.filter(i => i.pose && !i.inutile && i.ret !== true && i.ret !== 'manque');
+
+// ----- Rappels sur le téléphone -----
+async function prRapSupprimer(p, cle){
+  const now = new Date().toISOString(), list = prSv(p)[cle] || [];
+  for(const r of list){
+    if(!r.id || r.due < now) continue;
+    try { if(await dbDelete('reminders', r.id) && typeof reminders !== 'undefined'){ const i = reminders.findIndex(x => x.id === r.id); if(i >= 0) reminders.splice(i, 1); } } catch(e){}
+  }
+}
+async function prRapCreer(items){
+  const out = [];
+  for(const [due, text] of items){
+    const d = new Date(due); if(d.getTime() <= Date.now() + 30000) continue;
+    const r = await dbInsert('reminders', { text, time: pad(d.getHours()) + ':' + pad(d.getMinutes()), type: 'Préparation', due_date: d.toISOString(), sent: false });
+    if(r){ out.push({ id: r.id, due: r.due_date || d.toISOString() }); if(typeof reminders !== 'undefined') reminders.push(r); }
+  }
+  return out;
+}
+const prAt = (dateStr, min) => new Date(dateStr + 'T' + minHm(min) + ':00');
+// Pendant et juste après l'événement : un rappel doux toutes les 2 h, puis le soir et le lendemain
+async function prPlanJour(p){
+  try {
+    if(!p || !p.date_evt || prSv(p).fin_at) return;
+    await prRapSupprimer(p, 'rap_jour');
+    const d0 = p.date_evt, debut = hmMin(p.heure) != null ? hmMin(p.heure) : 9 * 60, fin = hmMin(prSv(p).heure_fin) != null ? hmMin(prSv(p).heure_fin) : debut + 240;
+    const T = [];
+    for(let t = debut + 120; t < fin; t += 120) T.push([prAt(d0, t), `${p.titre} : pense à noter où tu poses ton matériel (Checklist, puis « Je l'ai posé à »).`]);
+    const q = `${p.titre} : ton événement est-il terminé ? Ouvre la checklist et fais la vérification du retour pour ne rien oublier.`;
+    T.push([prAt(d0, fin), q], [prAt(d0, fin + 120), q]);
+    if(fin + 120 < 20 * 60) T.push([prAt(d0, 20 * 60), q]);
+    const lend = new Date(d0 + 'T08:00:00'); lend.setDate(lend.getDate() + 1);
+    T.push([lend, `${p.titre} : tu n'as pas encore vérifié le retour. Ouvre la checklist : tout est-il bien rentré ?`]);
+    const cur = prGet(p.id) || p;
+    const out = await prRapCreer(T.sort((a, b) => a[0] - b[0]).slice(0, 8));
+    await prSuiviSave(cur, { rap_jour: out });
+  } catch(e){ console.warn('rappels jour J', e); }
+}
+window.prPlanJour = prPlanJour;
+async function prPlanRetour(p){
+  try {
+    await prRapSupprimer(p, 'rap_jour'); await prRapSupprimer(p, 'rap_retour');
+    const now = new Date(), T = [];
+    const st = prRetStats(p), rec = prARecup(p).length;
+    const txt = `${p.titre} : vérifie le retour${rec ? ` (${rec} chose${rec > 1 ? 's' : ''} à récupérer sur place)` : ` (${st.total} chose${st.total > 1 ? 's' : ''} à contrôler)`}. Ouvre la checklist.`;
+    T.push([new Date(now.getTime() + 60 * 60000), txt]);
+    const soir = new Date(ymd(now) + 'T20:00:00'); if(soir.getTime() > now.getTime() + 2 * 3600000) T.push([soir, txt]);
+    for(const n of [1, 2]){ const m = new Date(ymd(now) + 'T08:00:00'); m.setDate(m.getDate() + n); T.push([m, `${p.titre} : le retour n'est pas encore vérifié. Une minute suffit pour ne rien perdre.`]); }
+    return await prRapCreer(T);
+  } catch(e){ console.warn('rappels retour', e); return []; }
+}
+
+// ----- « Je l'ai posé à… » -----
+const PR_ENDROITS = ['Pied 1', 'Pied 2', 'Table de régie', 'Sac photo', 'Poche', 'Voiture', 'Scène', 'Prise murale'];
+window.prPose = function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  PR.pp = { id, iid, photo: (it.pose || {}).photo || null };
+  const vus = [...new Set(p.items.map(i => i.pose && i.pose.lieu).filter(Boolean).concat(PR_ENDROITS))];
+  agSheet('prPose', `<h3>Où est « ${E(it.nom)} » ?</h3>
+    <div class="ag-hint" style="margin-top:0">Note l'endroit : à la fin, l'app te dit quoi récupérer et où.</div>
+    <div class="ag-pills">${vus.slice(0, 14).map(v => `<button type="button" onclick="document.getElementById('prPoseL').value=this.textContent;prPoseGo()">${E(v)}</button>`).join('')}</div>
+    <label for="prPoseL">Ou écris l'endroit</label><input id="prPoseL" value="${E((it.pose || {}).lieu || '')}" placeholder="Ex : Pied 2 côté scène, branché prise du fond" autocomplete="off" onkeydown="if(event.key==='Enter')prPoseGo()">
+    <label>Photo de l'installation (facultatif)</label>
+    <div id="prPosePh">${PR.pp.photo ? `<img class="ck-ph" src="${E(PR.pp.photo)}" alt="Photo de l'endroit">` : ''}</div>
+    <input id="prPoseF" type="file" accept="image/*" capture="environment" onchange="prPosePhoto(this)">
+    <button class="ck-big ok" style="margin-top:12px" onclick="prPoseGo()">Enregistrer</button>
+    ${it.pose ? `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="prPoseOter()">Effacer l'endroit</button>` : ''}`);
+};
+window.prPosePhoto = function(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, 520 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); PR.pp.photo = c.toDataURL('image/jpeg', 0.6);
+    const b = document.getElementById('prPosePh'); if(b) b.innerHTML = `<img class="ck-ph" src="${PR.pp.photo}" alt="Photo de l'endroit">`;
+  }; im.src = rd.result; };
+  rd.readAsDataURL(f);
+};
+window.prPoseGo = function(){
+  const { id, iid } = PR.pp || {}; const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  const lieu = nd(document.getElementById('prPoseL').value.trim()); if(!lieu){ agToast('Écris ou choisis un endroit', 'info'); return; }
+  it.pose = { lieu, at: new Date().toISOString(), ...(PR.pp.photo ? { photo: PR.pp.photo } : {}) }; it.ret = undefined;
+  agCloseSheet('prPose'); PR.open = null; prRowMaj(p, it); prSauverItems(p); agToast('Noté : ' + lieu);
+};
+window.prPoseOter = function(){
+  const { id, iid } = PR.pp || {}; const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  delete it.pose; agCloseSheet('prPose'); prRowMaj(p, it); prSauverItems(p);
+};
+
+// ----- Événement terminé -----
+const prSnoozeLire = () => { try { return JSON.parse(localStorage.getItem('pr_snooze') || '{}'); } catch(e){ return {}; } };
+function prAFini(p){ // la date (et l'heure de fin) est passée mais tu n'as pas encore dit « terminé »
+  if(prSv(p).fin_at || p.statut === 'finie' || !p.date_evt) return false;
+  const j = jours(p.date_evt); if(j > 0) return false;
+  if(j === 0){ const f = hmMin(prSv(p).heure_fin); const n = new Date(); if(f == null || n.getHours() * 60 + n.getMinutes() < f) return false; }
+  const s = prSnoozeLire()[p.id]; return !(s && s > Date.now());
+}
+function prBandeau(p){
+  if(prAFini(p)) return `<div class="ck-ask"><b>Ton événement est-il terminé ?</b><span>Dis-le-moi : je te prépare la vérification du retour (ce qui est rentré, ce qu'il reste à récupérer).</span><div><button type="button" class="ck-big ok" onclick="prTermine(${p.id})">Oui, terminé</button><button type="button" class="ck-big" onclick="prPasEncore(${p.id})">Pas encore</button></div></div>`;
+  return '';
+}
+window.prPasEncore = function(id){ const o = prSnoozeLire(); o[id] = Date.now() + 2 * 3600000; try { localStorage.setItem('pr_snooze', JSON.stringify(o)); } catch(e){} prVueMaj(id); prMajAccueil(); agToast('Je te redemande plus tard'); };
+window.prTermine = async function(id){
+  const p = prGet(id); if(!p) return;
+  const rap = await prPlanRetour(p); const cur = prGet(id) || p;
+  const r = await prSuiviSave(cur, { fin_at: new Date().toISOString(), retour_at: null, rap_jour: [], rap_retour: rap });
+  if(!r) return;
+  PR.depart = false; PR.open = null; prVueMaj(id); prRender(); prMajAccueil(); agToast('Événement terminé : vérifie le retour');
+};
+window.prRouvrir = async function(id){
+  const p = prGet(id); if(!p) return;
+  if(!await prAsk('L\'événement n\'est pas fini ? Je remets la checklist en mode « en cours » et j\'arrête les rappels de retour.')) return;
+  await prRapSupprimer(p, 'rap_retour'); const cur = prGet(id) || p;
+  await prSuiviSave(cur, { fin_at: null, retour_at: null, rap_retour: [] }); prVueMaj(id); prRender(); prMajAccueil();
+};
+window.prVoirDepart = function(id){ PR.depart = !PR.depart; prVueMaj(id); };
+
+// ----- Vue « Retour » -----
+const prRetRow = (p, it) => {
+  const sub = [it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' ' + E(it.pose.lieu) : '', it.ret === 'manque' && it.ret_note ? 'Manque : ' + E(it.ret_note) : ''].filter(Boolean).join(' · ');
+  return `<div class="ck-it ${it.ret === true ? 'pris' : ''} ${it.ret === 'manque' ? 'manque' : ''}" data-iid="${it.id}">
+    <button type="button" class="ck-main" aria-pressed="${it.ret === true}" onclick="prRet(${p.id},'${it.id}')"><span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>${Number(it.qte) > 1 ? `<span class="ck-q">×${Number(it.qte)}</span>` : ''}</button>
+    ${it.pose && it.pose.photo ? `<img class="ck-th" src="${E(it.pose.photo)}" alt="" onclick="prPhotoVoir(${p.id},'${it.id}')">` : ''}
+    <button type="button" class="ck-more ck-mq" onclick="prRetManque(${p.id},'${it.id}')" aria-label="Marquer comme manquant" title="Manque">Manque</button></div>`;
+};
+window.prPhotoVoir = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(it && it.pose && it.pose.photo) agSheet('prPh', `<h3>${E(it.nom)}</h3><div class="ag-hint" style="margin-top:0">${E(it.pose.lieu)}</div><img class="ck-ph big" src="${E(it.pose.photo)}" alt="Photo de l'endroit">`); };
+function prRetourHtml(p){
+  const S = prRetStats(p), pct = S.total ? Math.round(S.ok / S.total * 100) : 0, fait = !!prSv(p).retour_at, niv = prNiveau(pct), rec = prARecup(p);
+  const L = prElig(p), grp = new Map();
+  rec.forEach(i => { const k = i.pose.lieu; if(!grp.has(k)) grp.set(k, []); grp.get(k).push(i); });
+  const autres = L.filter(i => !(i.pose && i.ret !== true && i.ret !== 'manque'));
+  const cats = new Map(); autres.forEach(i => { const k = i.cat || 'Essentiel'; if(!cats.has(k)) cats.set(k, []); cats.get(k).push(i); });
+  const mq = L.filter(i => i.ret === 'manque');
+  return `<h3>${E(p.titre)} : le retour</h3>
+    <div class="ag-hint" style="margin-top:0">${fait ? 'Retour terminé.' : 'L\'événement est terminé. Vérifie que tout est rentré.'}</div>
+    <div class="ck-hero ${niv}" id="ckHero"><div class="ck-ring" style="--p:${pct}"><b>${pct}%</b></div><div class="ck-ht"><b class="ck-hn">${fait ? (S.manque ? S.manque + ' manquant' + (S.manque > 1 ? 's' : '') : 'Tout est rentré') : (S.ok === S.total && S.total ? 'Tout est rentré' : 'Retour en cours')}</b><span class="ck-hs">${S.ok} sur ${S.total} rentrés${S.manque ? ' · ' + S.manque + ' manquant' + (S.manque > 1 ? 's' : '') : ''}</span><div class="ck-bar"><i style="width:${pct}%"></i></div></div></div>
+    ${rec.length ? `<div class="ck-alerte">${agIcon('pin', 16)} Il reste ${rec.length} chose${rec.length > 1 ? 's' : ''} à récupérer sur place.</div>` : ''}
+    ${grp.size ? `<div class="ck-sech">À récupérer sur place</div>${[...grp].map(([lieu, a]) => `<div class="ck-grp"><div class="ck-gt"><b>${agIcon('pin', 14)} ${E(lieu)}</b><span class="ck-gc">${a.length}</span></div></div>${a.map(i => prRetRow(p, i)).join('')}`).join('')}` : ''}
+    ${cats.size ? `<div class="ck-sech">${grp.size ? 'Le reste à vérifier' : 'À vérifier'}</div>${[...cats].map(([c, a]) => `<div class="ck-grp"><div class="ck-gt"><b>${E(c)}</b><span class="ck-gc">${a.filter(i => i.ret === true).length}/${a.length}</span></div></div>${a.map(i => prRetRow(p, i)).join('')}`).join('')}` : ''}
+    ${fait && mq.length ? `<div class="ck-sech">Manquants à régler</div>${mq.map(i => `<div class="ag-hint">${E(i.nom)}${i.ret_note ? ' : ' + E(i.ret_note) : ''}</div>`).join('')}` : ''}
+    <div class="ck-foot">
+      ${fait ? '' : `<button type="button" class="ck-big ok" onclick="prRetourFin(${p.id})">Terminer le retour</button>`}
+      ${(p.date_evt && jours(p.date_evt) < 0) || fait ? `<button type="button" onclick="prBilan(${p.id})">${p.bilan ? 'Voir le bilan' : 'Faire le bilan'}</button>` : ''}
+      <button type="button" onclick="prVoirDepart(${p.id})">Voir la liste de départ</button>
+      <button type="button" onclick="prRouvrir(${p.id})">L'événement continue</button>
+    </div>`;
+}
+window.prRet = function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  it.ret = it.ret === true ? undefined : true; delete it.ret_note;
+  prVibre(it.ret ? 25 : 10);
+  prSauverItems(p); prVueMaj(id);
+};
+window.prRetManque = async function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  const note = typeof agPrompt === 'function' ? await agPrompt(`« ${it.nom} » manque ?\nNote pourquoi (prêté au client, oublié sur place, cassé...)`, it.ret_note || '', { ok: 'Marquer manquant' }) : '';
+  if(note === null) return;
+  it.ret = 'manque'; it.ret_note = nd(String(note || '').trim()) || undefined; if(!it.ret_note) delete it.ret_note;
+  prSauverItems(p); prVueMaj(id);
+};
+window.prRetourFin = async function(id){
+  const p = prGet(id); if(!p) return;
+  const S = prRetStats(p);
+  if(S.reste.length){
+    if(!await prAsk(`Il reste ${S.reste.length} chose${S.reste.length > 1 ? 's' : ''} non vérifiée${S.reste.length > 1 ? 's' : ''} (${S.reste.slice(0, 4).map(i => i.nom).join(', ')}${S.reste.length > 4 ? '...' : ''}).\n\nLes marquer comme manquantes et terminer ?`)) return;
+    S.reste.forEach(i => { i.ret = 'manque'; });
+  }
+  await prRapSupprimer(p, 'rap_retour');
+  const cur = prGet(id) || p; cur.items = p.items;
+  const r = await prSuiviSave(cur, { retour_at: new Date().toISOString(), rap_retour: [] });
+  if(!r) return;
+  prVueMaj(id); prRender(); prMajAccueil(); agToast(S.manque + S.reste.length ? 'Retour terminé : il y a des manquants' : 'Retour terminé : tout est rentré');
+};
+// Carte sur l'accueil : « terminé ? » ou « retour à vérifier »
+function prRetoursAttente(){
+  return PR.preps.filter(p => { const s = prSv(p); return (s.fin_at && !s.retour_at) || prAFini(p); });
+}
+(function(){
+  if(typeof agRenderDashMini !== 'function') return;
+  const ap = agRenderDashMini;
+  agRenderDashMini = function(){
+    const r = ap.apply(this, arguments);
+    try {
+      const el = document.getElementById('agDashMini'); if(!el) return r;
+      const old = document.getElementById('prDashRet'); if(old) old.remove();
+      const L = prRetoursAttente(); if(!L.length) return r;
+      const p = L[0], s = prSv(p), rec = prARecup(p).length;
+      const d = document.createElement('div'); d.id = 'prDashRet'; d.className = 'crm-fete pr-dash debut'; d.onclick = () => prVoir(p.id);
+      d.innerHTML = `<div class="ic">${agIcon('pin')}</div><div class="d"><b>${s.fin_at ? 'Vérifie le retour : ' + E(p.titre) : E(p.titre) + ' : est-il terminé ?'}</b><span>${s.fin_at ? (rec ? `${rec} chose${rec > 1 ? 's' : ''} à récupérer sur place.` : 'Vérifie que tout est bien rentré.') : 'Dis-le-moi pour lancer la vérification du retour.'}</span></div>${agIcon('chev', 16)}`;
+      const ref = el.querySelector('.ag-hello'); if(ref && ref.nextSibling) el.insertBefore(d, ref.nextSibling); else el.insertBefore(d, el.firstChild);
+    } catch(e){ console.warn('prep retour dash', e); }
+    return r;
+  };
+})();
+
 setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.auth.getSession()).data : null; if(s && s.session){ await prCharger(); prMajAccueil(); if(document.getElementById('page-prep') && document.getElementById('page-prep').classList.contains('active')) prRender(); } } catch(e){} }, 1600);
 
 (function prCss(){
@@ -930,6 +1156,12 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .pr-sous{margin:0 0 10px 14px;padding-left:10px;border-left:2px solid var(--border)}.pr-it2{padding:4px 0}
 .pr-add2{margin-top:6px}.pr-idees{margin-top:6px}.pr-idees button{font-size:12px;padding:5px 10px}
 #prKitF .pr-add input#prKDet{flex:0 0 28%}
+.ck-ask{margin:10px 0;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 14%,var(--card2));border:1px solid var(--accent);display:flex;flex-direction:column;gap:6px}.ck-ask span{font-size:13px;color:var(--muted)}.ck-ask div{display:flex;gap:8px;margin-top:4px}.ck-ask .ck-big{flex:1}
+.ck-alerte{margin:10px 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,#f5a524 18%,var(--card2));border:1px solid #f5a524;font-weight:700;font-size:14px}.ck-alerte .ag-i{vertical-align:-3px}
+.ck-sech{margin:16px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:800}
+.ck-it.manque{border-color:#e5484d}.ck-it .ck-more.ck-mq{width:auto!important;height:auto!important;flex:none;padding:7px 11px;margin-right:8px;align-self:center;font-size:12px!important;font-weight:700;letter-spacing:0;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--muted)}
+.ck-s .ag-i,.ck-qs .ag-i,.ck-gt .ag-i,.ck-alerte .ag-i,.ck-ask .ag-i{display:inline-block!important;vertical-align:-2px}.ck-gt b{display:inline-flex;align-items:center;gap:6px}
+.ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
 .pr-it{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
