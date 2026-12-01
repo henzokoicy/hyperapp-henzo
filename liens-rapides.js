@@ -200,8 +200,8 @@ function style(){
 })();
 
 function cardHtml(l){
-  const k = kindOf(l.url), ic = (SRC[l.source] || [])[0] || (k === 'social' ? '📱' : k === 'media' ? '▶' : '🌐');
-  const meta = [fmtDay(l.createdAt), SRC[l.source] ? SRC[l.source][0] + ' ' + SRC[l.source][1] : '', l.note].filter(Boolean).map(E).join(' · ');
+  const k = kindOf(l.url), ic = lkI((SRC[l.source] || [])[0] || (k === 'social' ? 'phone' : k === 'media' ? 'play' : 'link'), 24);
+  const meta = [E(fmtDay(l.createdAt)), SRC[l.source] ? lkI(SRC[l.source][0], 13) + ' ' + E(SRC[l.source][1]) : '', E(l.note || '')].filter(Boolean).join(' · ');
   return `<div class="f${l.hidden ? ' off' : ''}" data-lid="${l.id}">
     <div class="th lk-th ${k === 'media' ? 'k-video' : ''}" onclick="lkOpenLink('${l.id}')" title="Ouvrir le lien">${ic}<small>${E(host(l.url))}</small></div>
     <div class="in" onclick="lkOpenLink('${l.id}')"><div class="n">${E(l.title || host(l.url))}</div><div class="d">${meta}</div></div>
@@ -213,12 +213,13 @@ function cardHtml(l){
       ${ib('trash', 'Supprimer', 'del', `lkDel('${l.id}')`)}
     </div></div>`;
 }
-const SRC = { note: ['📝', 'Note'], inspiration: ['💫', 'Inspiration'], coffre: ['🔑', 'Coffre-fort'], tarifs: ['💶', 'Tarifs'], promos: ['🎟', 'Promo'], moodref: ['🖼', 'Référence moodboard'], mood: ['🖼', 'Moodboard'], contrat: ['📄', 'Contrat'], equipe: ['👥', 'Équipe'], paiement: ['💳', 'Paiement'], galerie: ['📸', 'Galerie'], outils: ['🌐', 'Site Henzo'] };
+const lkI = (n, z) => (typeof agIcon === 'function' ? agIcon(n, z || 18) : '');
+const SRC = { note: ['note', 'Note'], inspiration: ['sparkles', 'Inspiration'], coffre: ['lock', 'Coffre-fort'], tarifs: ['cash', 'Tarifs'], promos: ['star', 'Promo'], moodref: ['image', 'Référence moodboard'], mood: ['image', 'Moodboard'], contrat: ['file', 'Contrat'], equipe: ['users', 'Équipe'], paiement: ['card', 'Paiement'], galerie: ['camera', 'Galerie'], outils: ['link', 'Site Henzo'] };
 const CLIENT_SRC = ['tarifs', 'promos', 'mood', 'contrat', 'equipe', 'paiement', 'galerie'];
 function pendCardHtml(x, i){
   return `<div class="f">
-    <div class="th lk-th" onclick="window.open('${E(x.url)}','_blank','noopener,noreferrer')" title="Ouvrir le lien">${(SRC[x.source] || SRC.note)[0]}<small>${E(host(x.url))}</small></div>
-    <div class="in"><div class="n">${E(x.title || autoTitle(x.url))}</div><div class="d">${(SRC[x.source] || SRC.note).join(' ')} « ${E(x.from)} »</div></div>
+    <div class="th lk-th" onclick="window.open('${E(x.url)}','_blank','noopener,noreferrer')" title="Ouvrir le lien">${lkI((SRC[x.source] || SRC.note)[0], 24)}<small>${E(host(x.url))}</small></div>
+    <div class="in"><div class="n">${E(x.title || autoTitle(x.url))}</div><div class="d">${lkI((SRC[x.source] || SRC.note)[0], 13)} ${E((SRC[x.source] || SRC.note)[1])} « ${E(x.from)} »</div></div>
     <div class="a"><button class="chip" type="button" onclick="lkNotesOne(${i})">+ Enregistrer</button></div></div>`;
 }
 function renderNav(){
@@ -229,7 +230,7 @@ function renderNav(){
     return `<button class="fm-item${LK.cat === k ? ' on' : ''}" type="button" onclick="lkCat('${k}')"><span>${E(l)}</span><small>${n}</small></button>`;
   }).join('');
   const np = pendingAll().length, imp = document.getElementById('lkImp');
-  if(imp){ imp.innerHTML = np || LK.cat === 'import' ? `<button class="fm-item${LK.cat === 'import' ? ' on' : ''}" type="button" onclick="lkCat('import')"><span>💡 À importer</span><small>${np}</small></button>` : ''; }
+  if(imp){ imp.innerHTML = np || LK.cat === 'import' ? `<button class="fm-item${LK.cat === 'import' ? ' on' : ''}" type="button" onclick="lkCat('import')"><span>À importer</span><small>${np}</small></button>` : ''; }
   const nw = document.getElementById('lkNavNow'); if(nw) nw.textContent = catLabel(LK.cat);
 }
 function renderList(){
@@ -271,12 +272,12 @@ async function detectState(){
 async function renderDetect(){
   const b = document.getElementById('lkDetect'); if(!b) return;
   const st = await detectState(), off = lsGet(LS_OFF) === '1';
-  let label, js = '', tip = '';
-  if(st === 'unsupported' || st === 'manual'){ label = '📋 Détection auto indisponible ici'; tip = 'Ce navigateur demande une confirmation à chaque lecture du presse-papiers : utilise « Coller ».'; }
-  else if(st === 'denied'){ label = '🚫 Détection bloquée'; tip = 'Autorise « Presse-papiers » pour ce site dans les réglages du navigateur.'; }
-  else if(st === 'prompt'){ label = '🔔 Activer la détection des liens copiés'; js = 'lkEnableDetect()'; tip = "Ton navigateur te demandera l'autorisation une seule fois."; }
-  else { label = off ? '🔕 Détection des liens copiés : coupée' : '🔔 Détection des liens copiés : activée'; js = `lkSetDetect(${off})`; tip = 'Quand tu copies un lien, la Super App te propose de l\'enregistrer.'; }
-  b.innerHTML = `<span>${E(label)}</span>`; b.title = tip;
+  let label, js = '', tip = '', ico = 'link';
+  if(st === 'unsupported' || st === 'manual'){ ico = 'copy'; label = 'Détection auto indisponible ici'; tip = 'Ce navigateur demande une confirmation à chaque lecture du presse-papiers : utilise « Coller ».'; }
+  else if(st === 'denied'){ ico = 'ban'; label = 'Détection bloquée'; tip = 'Autorise « Presse-papiers » pour ce site dans les réglages du navigateur.'; }
+  else if(st === 'prompt'){ ico = 'sparkles'; label = 'Activer la détection des liens copiés'; js = 'lkEnableDetect()'; tip = "Ton navigateur te demandera l'autorisation une seule fois."; }
+  else { ico = off ? 'pause' : 'sparkles'; label = off ? 'Détection des liens copiés : coupée' : 'Détection des liens copiés : activée'; js = `lkSetDetect(${off})`; tip = 'Quand tu copies un lien, la Super App te propose de l\'enregistrer.'; }
+  b.innerHTML = `<span>${lkI(ico, 15)} ${E(label)}</span>`; b.title = tip;
   if(js) b.setAttribute('onclick', js); else b.removeAttribute('onclick');
 }
 async function open(){
@@ -287,23 +288,23 @@ async function open(){
       <div class="nav-top">
         <button class="menu-btn" type="button" aria-label="Ouvrir le menu" onclick="lkNavToggle()">${BURGER}<span class="now"><b>Mes liens</b><small id="lkNavNow">Tous</small></span><span class="chev">▾</span></button>
         <button class="chip" type="button" onclick="lkAddFocus()">+ Ajouter</button>
-        <button class="ibtn" type="button" aria-label="Fermer" onclick="agCloseSheet('lkSheet')">✕</button>
+        <button class="ibtn" type="button" aria-label="Fermer" onclick="agCloseSheet('lkSheet')">${lkI('x', 16)}</button>
       </div>
       <div class="nav-brand"><h1>Mes liens</h1><span class="hint who">Les mêmes sur tous tes appareils</span></div>
       <div class="nav-body">
         <button class="fm-item" type="button" onclick="lkAddFocus()"><span>+ Ajouter un lien</span></button>
         <div class="fm-grp">Mes liens</div><div id="lkCats"></div><div id="lkImp"></div>
         <div class="fm-grp">Réglages</div>
-        <button class="fm-item" type="button" onclick="lkRestoreOff()" title="Remet les liens automatiques que tu avais supprimés"><span>↺ Réafficher les liens retirés</span></button>
+        <button class="fm-item" type="button" onclick="lkRestoreOff()" title="Remet les liens automatiques que tu avais supprimés"><span>${lkI('refresh', 15)} Réafficher les liens retirés</span></button>
         <button class="fm-item" id="lkDetect" type="button"><span>...</span></button>
-        <button class="fm-item" type="button" onclick="agCloseSheet('lkSheet')"><span>✕ Fermer</span></button>
+        <button class="fm-item" type="button" onclick="agCloseSheet('lkSheet')"><span>${lkI('x', 15)} Fermer</span></button>
       </div></aside>
     <main class="stage"><section class="card fm"><div class="fm-main">
       <div class="fm-bar"><strong id="lkTitle">Tous</strong><span id="lkCount" class="hint"></span>
         <button id="lkImportAll" class="chip hidden" type="button" onclick="lkNotesAll()">Tout enregistrer</button>
         <button class="chip" type="button" onclick="lkAddFocus()">+ Ajouter</button></div>
       <p class="fm-desc" id="lkDesc"></p>
-      <div class="lk-add"><input id="lkNew" type="url" placeholder="Colle un lien ici..." onkeydown="if(event.key==='Enter')lkAddFromInput()"><button class="chip" type="button" onclick="lkPasteBtn()">📋 Coller</button><button type="button" onclick="lkAddFromInput()">Enregistrer</button></div>
+      <div class="lk-add"><input id="lkNew" type="url" placeholder="Colle un lien ici..." onkeydown="if(event.key==='Enter')lkAddFromInput()"><button class="chip" type="button" onclick="lkPasteBtn()">${lkI('copy', 15)} Coller</button><button type="button" onclick="lkAddFromInput()">Enregistrer</button></div>
       <input class="hc-search" id="lkSearch" type="search" placeholder="Rechercher un lien..." value="${E(LK.q)}" oninput="lkSearch(this.value)">
       <div id="lkList"></div>
     </div></section>
@@ -361,7 +362,7 @@ window.lkEditSave = async id => {
 };
 async function saveUrl(url){
   const r = await addLink(url);
-  toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓');
+  toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens');
   renderList(); try { decorateNotes(); decorateInsp(); } catch(e){}
   return r;
 }
@@ -397,7 +398,7 @@ function banner(url, many, kind, meta){
   document.body.appendChild(b);
   const close = () => { clearTimeout(tm); b.remove(); };
   const tm = setTimeout(close, 20000);
-  b.querySelector('#lkBy').onclick = async () => { close(); if(many){ const n = await saveFromNotes(many.map(u => ({ url: u }))); toast(`${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓`); renderList(); decorateNotes(); } else { const r = await addLink(url, meta); toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓'); renderList(); try { decorateNotes(); } catch(e){} } };
+  b.querySelector('#lkBy').onclick = async () => { close(); if(many){ const n = await saveFromNotes(many.map(u => ({ url: u }))); toast(`${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`); renderList(); decorateNotes(); } else { const r = await addLink(url, meta); toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens'); renderList(); try { decorateNotes(); } catch(e){} } };
   b.querySelector('#lkBn').onclick = close;
 }
 let checking = false;
@@ -472,8 +473,8 @@ function renderNotesSection(){
   const box = document.getElementById('lkNotes'); if(!box) return;
   const p = pendingAll();
   box.innerHTML = p.length ? `<div class="item" style="flex-direction:column;align-items:stretch">
-    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
-    ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(x.title || autoTitle(x.url))}</a><small>${x.source === 'inspiration' ? '💫 inspiration' : '📝 note'} « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
+    <div class="row" style="justify-content:space-between"><b>${lkI('link', 16)} ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
+    ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(x.title || autoTitle(x.url))}</a><small>${x.source === 'inspiration' ? lkI('sparkles', 13) + ' inspiration' : lkI('note', 13) + ' note'} « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
     ${p.length > 8 ? `<small class="ag-hint">Et ${p.length - 8} autre(s)... touche « Tout enregistrer ».</small>` : ''}</div>` : '';
 }
 async function saveFromNotes(items){
@@ -489,14 +490,14 @@ async function saveFromNotes(items){
   });
   return added;
 }
-window.lkNotesAll = async () => { const n = await saveFromNotes(pendingAll()); toast(n ? `${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} ✓` : 'Rien de nouveau'); renderList(); decorateNotes(); };
-window.lkNotesOne = async i => { const x = pendingAll()[i]; if(!x) return; await saveFromNotes([x]); toast('Lien enregistré ✓'); renderList(); decorateNotes(); };
+window.lkNotesAll = async () => { const n = await saveFromNotes(pendingAll()); toast(n ? `${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}` : 'Rien de nouveau'); renderList(); decorateNotes(); };
+window.lkNotesOne = async i => { const x = pendingAll()[i]; if(!x) return; await saveFromNotes([x]); toast('Lien enregistré'); renderList(); decorateNotes(); };
 // Bouton « Mes liens » sur chaque note qui contient un lien, et liens cliquables dans le texte.
 window.lkNoteBtn = async id => {
   const n = noteList().find(x => x.id === id); if(!n) return;
   if(!LK.loaded) await refresh();
   const c = await saveFromNotes(allUrls((n.title || '') + ' ' + (n.content || '')).map(u => ({ url: u, noteId: id })));
-  toast(c ? `${c} lien${c > 1 ? 's' : ''} enregistré${c > 1 ? 's' : ''} dans Mes liens ✓` : 'Déjà dans Mes liens');
+  toast(c ? `${c} lien${c > 1 ? 's' : ''} enregistré${c > 1 ? 's' : ''} dans Mes liens` : 'Déjà dans Mes liens');
   decorateNotes();
 };
 function linkify(root){
@@ -527,7 +528,7 @@ function decorateNotes(){
     let b = acts.querySelector('.lk-note-btn');
     if(!b){ b = document.createElement('button'); b.className = 'lk-note-btn note-btn-edit'; acts.insertBefore(b, acts.firstChild); }
     const todo = urls.filter(u => !have.has(norm(u))).length;
-    b.textContent = todo ? `🔗 Mes liens (${todo})` : '🔗 Dans Mes liens ✓';
+    b.innerHTML = lkI('link', 15) + ' ' + (todo ? `Mes liens (${todo})` : 'Dans Mes liens');
     b.title = todo ? 'Enregistrer les liens de cette note dans Mes liens' : 'Tous les liens de cette note sont dans Mes liens';
     b.onclick = () => window.lkNoteBtn(n.id);
   });
@@ -542,12 +543,12 @@ function decorateInsp(){
     let b = acts.querySelector('.lk-insp-btn');
     if(!b){ b = document.createElement('button'); b.className = 'lk-insp-btn insp-btn-edit'; acts.insertBefore(b, acts.firstChild); }
     const done = have.has(norm(u));
-    b.textContent = done ? '🔗 Dans Mes liens ✓' : '🔗 Mes liens';
+    b.innerHTML = lkI('link', 15) + ' ' + (done ? 'Dans Mes liens' : 'Mes liens');
     b.title = done ? 'Le lien de cette inspiration est dans Mes liens' : 'Enregistrer le lien de cette inspiration dans Mes liens';
     b.onclick = async () => {
       if(!LK.loaded) await refresh();
       const r = await addLink(u, { title: i.name || autoTitle(u), note: [i.category, i.platform].filter(Boolean).join(' · '), source: 'inspiration', refId: i.id });
-      toast(r.dup ? 'Déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓'); renderList(); decorateInsp();
+      toast(r.dup ? 'Déjà dans Mes liens' : 'Lien enregistré dans Mes liens'); renderList(); decorateInsp();
     };
   });
 }
@@ -561,7 +562,7 @@ function decorateTarifs(root){
     b.onclick = () => window.lkTarifsAdd(); anchor.insertAdjacentElement('afterend', b);
   }
   const have = new Set(LK.list.map(l => norm(l.url))), n = tarifLinks().filter(x => !have.has(norm(x.url))).length;
-  b.textContent = n ? `🔗 Mettre à jour Mes liens (${n} nouveau${n > 1 ? 'x' : ''})` : '🔗 Dans Mes liens ✓ (automatique)';
+  b.innerHTML = lkI('link', 15) + ' ' + (n ? `Mettre à jour Mes liens (${n} nouveau${n > 1 ? 'x' : ''})` : 'Dans Mes liens (automatique)');
   b.title = 'Page de tarifs, collections, réservation en ligne et portfolio';
   if(!LK.loaded) refresh().then(() => decorateTarifs(root)).catch(() => {});
 }
@@ -575,7 +576,7 @@ function decorateGalerie(){
     q.insertAdjacentElement('beforebegin', b);
   }
   const have = new Set(LK.list.map(l => norm(l.url))), n = galerieLinks().filter(x => !have.has(norm(x.url))).length;
-  b.textContent = n ? `🔗 Mettre à jour Mes liens (${n} nouvelle${n > 1 ? 's' : ''} galerie${n > 1 ? 's' : ''})` : '🔗 Liens des galeries dans Mes liens ✓ (automatique)';
+  b.innerHTML = lkI('link', 15) + ' ' + (n ? `Mettre à jour Mes liens (${n} nouvelle${n > 1 ? 's' : ''} galerie${n > 1 ? 's' : ''})` : 'Liens des galeries dans Mes liens (automatique)');
   b.title = 'Les liens que tu envoies à tes clients pour leurs photos';
   if(!LK.loaded) refresh().then(() => decorateGalerie()).catch(() => {});
 }
@@ -855,7 +856,7 @@ setTimeout(() => autoSync(true), 12000); // un peu après le démarrage, pour ne
     if(await userId()){
       clearInterval(t);
       const r = await addLink(u, title && !/^https?:/i.test(title) ? { title: title.slice(0, 120) } : null);
-      toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens ✓');
+      toast(r.dup ? 'Ce lien est déjà dans Mes liens' : 'Lien enregistré dans Mes liens');
     } else if(++tries > 40) clearInterval(t);
   }, 1500);
 })();

@@ -26,27 +26,27 @@ const dateFr = iso => { try { return iso ? new Date(iso + 'T12:00:00').toLocaleD
 const PF = { list: [], loaded: false, profil: null, f: null, filtre: 'tous' };
 // ---------- Les types de documents ----------
 const TYPES = {
-  proforma: { nom: 'Pro forma', court: 'Le prix écrit AVANT que le client valide', pre: 'PF', ic: '📝', titre: 'FACTURE PRO FORMA',
+  proforma: { nom: 'Pro forma', court: 'Le prix écrit AVANT que le client valide', pre: 'PF', ic: 'note', titre: 'FACTURE PRO FORMA',
     quand: 'Le client te demande ton prix par écrit, ou une entreprise doit faire valider un budget. Il n\'a pas encore dit oui, ni payé.',
     exemple: 'Une entreprise veut te confier la couverture photo de sa conférence : tu lui envoies d\'abord une pro forma.',
     apres: ['Envoie le PDF au client.', 'Attends sa réponse.', 'S\'il dit oui : fais la facture d\'acompte (ou la facture finale si tu ne demandes pas d\'avance).'] },
-  acompte: { nom: 'Facture d\'acompte', court: 'Pour demander l\'avance, quand le client a dit oui', pre: 'FAC', ic: '💵', titre: 'FACTURE D\'ACOMPTE',
+  acompte: { nom: 'Facture d\'acompte', court: 'Pour demander l\'avance, quand le client a dit oui', pre: 'FAC', ic: 'cash', titre: 'FACTURE D\'ACOMPTE',
     quand: 'Le client a dit oui et tu demandes une avance pour réserver ta date (30 %, 50 %...).',
     exemple: 'Pro forma de 180 000 F, acompte de 50 % : la facture d\'acompte est de 90 000 F.',
     apres: ['Envoie la facture d\'acompte.', 'Quand le client paie : touche « J\'ai reçu le paiement » (le reçu se fait tout seul).', 'Fais ensuite la prestation.'] },
-  finale: { nom: 'Facture finale', court: 'Après la prestation : le reste à payer', pre: 'FAC', ic: '✅', titre: 'FACTURE', sous: 'Facture finale',
+  finale: { nom: 'Facture finale', court: 'Après la prestation : le reste à payer', pre: 'FAC', ic: 'check', titre: 'FACTURE', sous: 'Facture finale',
     quand: 'La prestation est faite ou livrée. Tu demandes le reste à payer, en déduisant l\'acompte déjà reçu.',
     exemple: 'Total 180 000 F, acompte déjà payé 90 000 F : la facture finale demande le reste, 90 000 F.',
     apres: ['Envoie la facture finale.', 'Quand le client paie le reste : touche « J\'ai reçu le paiement ».', 'Le dossier est terminé.'] },
-  simple: { nom: 'Facture simple', court: 'Une seule facture, payée en une fois', pre: 'FAC', ic: '📄', titre: 'FACTURE',
+  simple: { nom: 'Facture simple', court: 'Une seule facture, payée en une fois', pre: 'FAC', ic: 'file', titre: 'FACTURE',
     quand: 'Le client paie tout en une seule fois, sans avance (souvent un particulier, ou une petite prestation).',
     exemple: 'Séance photo à 25 000 F, payée à la fin de la séance.',
     apres: ['Envoie la facture.', 'Quand le client paie : touche « J\'ai reçu le paiement ».'] },
-  recu: { nom: 'Reçu de paiement', court: 'La preuve que le client a payé', pre: 'RC', ic: '🧾', titre: 'REÇU DE PAIEMENT',
+  recu: { nom: 'Reçu de paiement', court: 'La preuve que le client a payé', pre: 'RC', ic: 'receipt', titre: 'REÇU DE PAIEMENT',
     quand: 'Dès que le client paie (en entier ou en partie), pour qu\'il ait une preuve de son paiement.',
     exemple: 'Le client te paie 90 000 F par Wave : tu lui donnes un reçu de 90 000 F.',
     apres: ['Envoie le reçu au client.', 'Garde-le : il prouve que tu as bien reçu l\'argent.'] },
-  avoir: { nom: 'Avoir', court: 'Corrige ou rembourse tout ou une partie d\'une facture', pre: 'AV', ic: '↩️', titre: 'AVOIR',
+  avoir: { nom: 'Avoir', court: 'Corrige ou rembourse tout ou une partie d\'une facture', pre: 'AV', ic: 'undo', titre: 'AVOIR',
     quand: 'Tu as fait une erreur sur une facture, tu rembourses le client, ou tu annules une partie de la prestation.',
     exemple: 'Facture de 50 000 F dont 10 000 F à rembourser : tu fais un avoir de 10 000 F.',
     apres: ['Envoie l\'avoir au client.', 'Il réduit ce que le client te doit (ou ce que tu lui rends).'] }
@@ -210,7 +210,7 @@ function suiteDe(d){
     return { txt: r > 0 && d.statut === 'partielle' ? `Il reste ${fmt(r)} F à recevoir sur l'acompte.` : 'En attente du paiement de l\'acompte.', btn: ['J\'ai reçu le paiement', `fcPayer(${d.id})`] };
   }
   if(t === 'finale' || t === 'simple'){
-    if(d.statut === 'payee') return { txt: 'Payée. Terminé ✓' };
+    if(d.statut === 'payee') return { txt: 'Payée. Terminé' };
     if(d.statut === 'annulee') return { txt: 'Cette facture est annulée par un avoir.' };
     return { txt: d.statut === 'partielle' ? `Il reste ${fmt(r)} F à recevoir.` : 'En attente du paiement du client.', btn: ['J\'ai reçu le paiement', `fcPayer(${d.id})`] };
   }
@@ -241,7 +241,7 @@ function render(){
     <button class="btn-primary pfb" onclick="fcChoisir()">+ Créer un document</button>
     <div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="fcGuideTypes()">Quel document choisir ?</button><button class="btn-ghost" onclick="pfProfil()">Mes informations</button></div>
     ${PF.list.length ? `<div class="stats"><div><small>À encaisser</small><b>${fmt(aEnc)} F</b></div><div><small>Encaissé ce mois</small><b>${fmt(encaisse)} F</b></div><div><small>Documents</small><b>${PF.list.length}</b></div></div>` : ''}
-    ${manque ? `<div class="card2">💡 Ajoute ton <b>adresse</b> et ton <b>téléphone</b> pour que tes documents soient plus complets. <button class="btn-ghost" style="margin-top:8px" onclick="pfProfil()">Remplir mes informations</button></div>` : ''}
+    ${manque ? `<div class="card2">${agIcon('bulb', 16)} Ajoute ton <b>adresse</b> et ton <b>téléphone</b> pour que tes documents soient plus complets. <button class="btn-ghost" style="margin-top:8px" onclick="pfProfil()">Remplir mes informations</button></div>` : ''}
     ${guideHtml(!PF.list.length)}
     ${PF.list.length ? `<div class="chips" style="margin-top:12px">${FILTRES.map(([k, l]) => `<button type="button" class="${PF.filtre === k ? 'on' : ''}" onclick="fcFiltre('${k}')">${l}${k === 'encaisser' ? ' (' + PF.list.filter(d => dansFiltre(d, k)).length + ')' : ''}</button>`).join('')}</div>` : ''}
     <div id="pfList">${L.length ? L.map(item).join('') : `<div class="ag-empty" style="margin-top:14px">${PF.list.length ? 'Aucun document dans cette catégorie.' : 'Aucun document pour l\'instant. Touche « Créer un document » : on te demande où tu en es avec ton client.'}</div>`}</div>`;
@@ -250,7 +250,7 @@ window.fcFiltre = function(k){ PF.filtre = k; render(); };
 function item(d){
   const cl = d.client || {}, T = typeDe(d), s = suiteDe(d), fam = FAM(d.type), rt = d.parent_id ? numDe(d.parent_id) : '';
   const montant = fam === 'facture' && num(d.deja_paye) ? `${fmt(reste(d) + (d.statut === 'payee' ? 0 : 0))} F` : `${fmt(d.total_ttc)} F`;
-  return `<div class="it"><div class="d"><small style="margin:0">${T.ic} ${E(T.nom)}${rt ? ' · lié à ' + E(rt) : ''}</small><b>${E(d.numero)} · ${E(cl.nom || 'Client')}</b><small>${E(dateFr(d.date_emission))}${d.objet ? ' · ' + E(d.objet) : ''}</small>
+  return `<div class="it"><div class="d"><small style="margin:0">${agIcon(T.ic, 18)} ${E(T.nom)}${rt ? ' · lié à ' + E(rt) : ''}</small><b>${E(d.numero)} · ${E(cl.nom || 'Client')}</b><small>${E(dateFr(d.date_emission))}${d.objet ? ' · ' + E(d.objet) : ''}</small>
       <span class="st ${E(d.statut)}">${E(stLabel(d))}</span>${fam === 'facture' && ['emise', 'partielle'].includes(d.statut) ? `<span class="st" style="margin-left:6px">Reste ${fmt(reste(d))} F</span>` : ''}<div class="nx">${E(s.txt)}</div>
       <div class="acts">${s.btn ? `<button class="btn-primary" onclick="${s.btn[1]}">${E(s.btn[0])}</button>` : ''}<button class="btn-ghost" onclick="pfPdf(${d.id})">PDF</button><button class="btn-ghost" onclick="pfWhats(${d.id})">Envoyer</button></div>
       <details style="margin:8px 0 0;padding:6px 10px"><summary style="font-weight:600;font-size:13px">Plus</summary><div class="acts"><button class="btn-ghost" onclick="pfForm(${d.id})">Modifier</button><button class="btn-ghost" onclick="pfDupliquer(${d.id})">Dupliquer</button>${FAM(d.type) === 'facture' ? `<button class="btn-ghost" onclick="fcAvoir(${d.id})">Faire un avoir</button>` : ''}
@@ -271,7 +271,7 @@ window.fcChoisir = function(){
   ];
   agSheet('pfChoix', `<div class="pf"><h3>Où en es-tu avec ton client ?</h3>
     <div class="help">Choisis la situation qui ressemble à la tienne : on crée <b>le bon document</b>. Tu n'as pas à connaître leurs noms.</div>
-    ${ch.map(([k, q, T]) => `<button class="tcard" onclick="fcPicker('${k}')"><span class="ic">${T.ic}</span><span><b>${E(q)}</b><small>Document : ${E(T.nom)}. ${E(T.court)}.</small></span></button>`).join('')}
+    ${ch.map(([k, q, T]) => `<button class="tcard" onclick="fcPicker('${k}')"><span class="ic">${agIcon(T.ic, 22)}</span><span><b>${E(q)}</b><small>Document : ${E(T.nom)}. ${E(T.court)}.</small></span></button>`).join('')}
     <button class="btn-ghost" style="margin-top:10px" onclick="fcGuideTypes()">Voir l'explication de chaque document</button></div>`);
   const sh = document.getElementById('pfChoix'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
 };
@@ -287,7 +287,7 @@ window.fcPicker = function(type){
   const libre = { acompte: ['Sans pro forma (je remplis moi-même)', `fcNouveau('acompte')`], finale: ['Sans dossier (je remplis moi-même)', `fcNouveau('finale')`], recu: ['Il a payé sans facture (reçu libre)', `fcRecuLibre()`], avoir: null }[type];
   agSheet('pfChoix', `<div class="pf"><h3>${E(T.nom)}</h3>
     <div class="help"><b>${E(texte)}</b> ${E(T.quand)}</div>
-    ${src.length ? src.map(d => `<button class="tcard" onclick="${type === 'recu' ? `fcPayer(${d.id})` : type === 'avoir' ? `fcAvoir(${d.id})` : `fcNouveau('${type}',${d.id})`}"><span class="ic">${typeDe(d).ic}</span><span><b>${E(d.numero)} · ${E((d.client || {}).nom || 'Client')}</b><small>${E(d.objet || typeDe(d).nom)} · ${fmt(d.total_ttc)} F${FAM(d.type) === 'facture' ? ' · reste ' + fmt(reste(d)) + ' F' : ''}</small></span></button>`).join('') : '<div class="ag-empty">Aucun document de départ pour l\'instant.</div>'}
+    ${src.length ? src.map(d => `<button class="tcard" onclick="${type === 'recu' ? `fcPayer(${d.id})` : type === 'avoir' ? `fcAvoir(${d.id})` : `fcNouveau('${type}',${d.id})`}"><span class="ic">${agIcon(typeDe(d).ic, 22)}</span><span><b>${E(d.numero)} · ${E((d.client || {}).nom || 'Client')}</b><small>${E(d.objet || typeDe(d).nom)} · ${fmt(d.total_ttc)} F${FAM(d.type) === 'facture' ? ' · reste ' + fmt(reste(d)) + ' F' : ''}</small></span></button>`).join('') : '<div class="ag-empty">Aucun document de départ pour l\'instant.</div>'}
     ${libre ? `<button class="btn-ghost" style="margin-top:8px;min-height:48px" onclick="${libre[1]}">${E(libre[0])}</button>` : ''}
     <button class="btn-ghost" style="margin-top:6px" onclick="fcChoisir()">‹ Retour</button></div>`);
   const sh = document.getElementById('pfChoix'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
@@ -300,7 +300,7 @@ window.fcNouveau = async function(type, fromId){
 window.fcGuideTypes = function(){
   css();
   agSheet('pfTypes', `<div class="pf"><h3>Les documents, expliqués simplement</h3>
-    ${Object.entries(TYPES).map(([k, T]) => `<details ${k === 'proforma' ? 'open' : ''}><summary>${T.ic} ${E(T.nom)} <span style="color:var(--muted);font-weight:500">: ${E(T.court)}</span></summary>
+    ${Object.entries(TYPES).map(([k, T]) => `<details ${k === 'proforma' ? 'open' : ''}><summary>${agIcon(T.ic, 18)} ${E(T.nom)} <span style="color:var(--muted);font-weight:500">: ${E(T.court)}</span></summary>
       <p><b>Quand ?</b> ${E(T.quand)}</p><p><b>Exemple :</b> ${E(T.exemple)}</p><p><b>Ensuite :</b></p><ol class="tl">${T.apres.map(a => `<li>${E(a)}</li>`).join('')}</ol></details>`).join('')}
     <div class="card2" style="font-size:13.5px"><b>Important.</b> Ces documents t'aident à t'organiser et à informer tes clients. Si un client exige une facture « normalisée » officielle de l'administration, il faudra enregistrer ton activité et utiliser l'outil officiel : demande à ton comptable ou à tes impôts.</div></div>`);
   const sh = document.getElementById('pfTypes'); if(sh){ sh.style.zIndex = 100002; sh.setAttribute('data-iac-off', ''); }
@@ -383,7 +383,7 @@ window.pfForm = async function(id, copie, opts){
 function etape(){
   const head = document.getElementById('pfHead'), box = document.getElementById('pfStep'); if(!head || !box) return;
   const k = PF.step, T = TYPES[PF.f.type];
-  head.innerHTML = `<div class="step">${T.ic} ${E(T.nom)} · Étape ${k + 1} sur 4 · ${E(ETAPES[k])}</div><div class="prog"><i style="width:${(k + 1) * 25}%"></i></div>`;
+  head.innerHTML = `<div class="step">${agIcon(T.ic, 18)} ${E(T.nom)} · Étape ${k + 1} sur 4 · ${E(ETAPES[k])}</div><div class="prog"><i style="width:${(k + 1) * 25}%"></i></div>`;
   box.innerHTML = [etClient, etPrestations, etConditions, etEnvoi][k]();
   if(k === 1){ lignes(); totaux(); }
   if(k === 2) condAuto();
@@ -505,7 +505,7 @@ function lignes(){
   box.innerHTML = PF.f.lignes.map((l, i) => `<div class="l"><input class="nom" placeholder="Ce que tu proposes (ex : Reportage photo, 3 heures)" value="${E(l.nom)}" oninput="pfLigne(${i},'nom',this.value)">
     <input type="number" inputmode="decimal" min="0" placeholder="Qté" value="${E(l.qte)}" oninput="pfLigne(${i},'qte',this.value)" aria-label="Quantité">
     <input type="number" inputmode="decimal" min="0" placeholder="Prix" value="${E(l.prix)}" oninput="pfLigne(${i},'prix',this.value)" aria-label="Prix pour une unité, en FCFA">
-    <button class="btn-ghost" style="margin:0;padding:0;height:42px" onclick="pfSupprLigne(${i})" aria-label="Retirer cette ligne">✕</button>
+    <button class="btn-ghost" style="margin:0;padding:0;height:42px" onclick="pfSupprLigne(${i})" aria-label="Retirer cette ligne">${agIcon('x', 14)}</button>
     <div class="tot" id="pfLt${i}">${l.prix ? 'Total de la ligne : ' + fmt((num(l.qte) || 1) * num(l.prix)) + ' F' : ''}</div></div>`).join('');
   const r = document.getElementById('pfRem'); if(r) r.oninput = () => { PF.f.remise_pct = num(r.value); totaux(); };
 }
@@ -571,7 +571,7 @@ function apres(d, titre){
   const head = document.getElementById('pfHead'), box = document.getElementById('pfStep'); if(!head || !box) return;
   const T = typeDe(d), s = suiteDe(d);
   head.innerHTML = '';
-  box.innerHTML = `<div class="ok"><div class="tick">✓</div><h3 style="margin:0">${E(titre || 'C\'est fait !')}</h3><div style="color:var(--muted)">${E(T.nom)} <b>${E(d.numero)}</b> enregistré${d.type === 'recu' ? '' : 'e'}.</div></div>
+  box.innerHTML = `<div class="ok"><div class="tick">${agIcon('check', 30)}</div><h3 style="margin:0">${E(titre || 'C\'est fait !')}</h3><div style="color:var(--muted)">${E(T.nom)} <b>${E(d.numero)}</b> enregistré${d.type === 'recu' ? '' : 'e'}.</div></div>
     <div class="help"><b>Et maintenant ?</b></div>
     <ol class="tl">${T.apres.map((a, i) => `<li class="${i === 1 ? 'you' : ''}">${E(a)}</li>`).join('')}</ol>
     <button class="btn-primary pfb" onclick="pfPdf(${d.id})">Télécharger le PDF</button>
@@ -632,7 +632,7 @@ window.fcPayerGo = async function(){
     }
     if(document.getElementById('pfSheet')) render();
     if(recu){ const box = document.getElementById('pfStep'), head = document.getElementById('pfHead'); if(box){ if(head) head.innerHTML = ''; apres(recu, 'Paiement enregistré !'); } }
-    else { agCloseSheet('pfPay'); toast(rest <= 0 ? 'Facture payée ✓' : 'Paiement enregistré'); }
+    else { agCloseSheet('pfPay'); toast(rest <= 0 ? 'Facture payée' : 'Paiement enregistré'); }
   } catch(e){ alert('Enregistrement impossible : ' + (e.message || e)); }
 };
 // Un reçu sans facture (le client a payé directement)

@@ -139,7 +139,7 @@ function prCarte(p){
   const th = p.notes && p.notes.length < 60 ? p.notes : (PR_TYPES[p.type] || '');
   return `<div class="pr-card ck-card" onclick="prVoir(${p.id})"><div class="ck-ring sm ${niv}" style="--p:${S.pct}"><b>${S.pct}%</b></div>
     <div class="d"><b>${E(p.titre)}</b><span>${E(th)}${p.date_evt ? ' · ' + dateFr(p.date_evt, true) + ' (' + quand(j) + ')' : ''}${p.lieu ? ' · ' + E(p.lieu) : ''}</span>
-    <small>${S.pris}/${S.total} pris${S.pct === 100 && S.total ? ' · ✓ Prêt' : ''}${p.bilan ? ' · bilan fait' : ''}</small></div>${agIcon('chev', 16)}</div>`;
+    <small>${S.pris}/${S.total} pris${S.pct === 100 && S.total ? ' · Prêt' : ''}${p.bilan ? ' · bilan fait' : ''}</small></div>${agIcon('chev', 16)}</div>`;
 }
 
 
@@ -303,7 +303,7 @@ function prGroupes(p){
 }
 const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.filter(i => i.pris).length, total: u.length }; };
 function prRowHtml(p, it){
-  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.lieu && PR.vue !== 'lieu' ? '🎒 ' + E(it.lieu) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
+  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(it.lieu) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
   const sl = it.chef ? prSousDe(p, it) : [], badge = it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '';
   return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}">
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
@@ -315,7 +315,7 @@ function prRowHtml(p, it){
     <div class="ck-act">
       <input class="ck-ren" value="${E(it.nom)}" aria-label="Modifier le nom" onchange="prNom(${id},'${it.id}',this.value)">
       <div class="ck-qty"><button type="button" onclick="prQte(${id},'${it.id}',-1)" aria-label="Moins">−</button><b class="ck-qn">${Number(it.qte) || 1}</b><button type="button" onclick="prQte(${id},'${it.id}',1)" aria-label="Plus">+</button></div>
-      ${it.inutile ? `<button type="button" class="ck-btn" onclick="prRemettre(${id},'${it.id}')">↺ Remettre dans la liste</button>` : `<button type="button" class="ck-btn" onclick="prPasBesoin(${id},'${it.id}')">Pas besoin cette fois</button>`}
+      ${it.inutile ? `<button type="button" class="ck-btn" onclick="prRemettre(${id},'${it.id}')">${agIcon('refresh', 14)} Remettre dans la liste</button>` : `<button type="button" class="ck-btn" onclick="prPasBesoin(${id},'${it.id}')">Pas besoin cette fois</button>`}
       <button type="button" class="ck-btn dng" onclick="prRetirer(${id},'${it.id}')">Retirer</button>
     </div></div>`;
 }
@@ -329,16 +329,16 @@ function prVueMaj(id){
     <div class="ck-hero ${niv}" id="ckHero"><div class="ck-ring" style="--p:${S.pct}"><b>${S.pct}%</b></div>
       <div class="ck-ht"><b class="ck-hn">${PR_NIV[niv]}</b><span class="ck-hs">${S.pris} sur ${S.total} pris</span><div class="ck-bar"><i style="width:${S.pct}%"></i></div></div>
       <div class="ck-burst" aria-hidden="true"></div></div>
-    <div class="ck-ready" id="ckReady" ${PR.pret[id] ? '' : 'hidden'}>✓ Prêt ! Tout est pris. Bon départ.</div>
+    <div class="ck-ready" id="ckReady" ${PR.pret[id] ? '' : 'hidden'}>${agIcon('check', 16)} Prêt ! Tout est pris. Bon départ.</div>
     <div class="ck-acts">
       <button class="ck-big ok" id="ckQuizBtn" onclick="prQuiz(${id})" ${S.reste.length ? '' : 'hidden'}>As-tu pris ?<small id="ckQuizN">${S.reste.length} à vérifier</small></button>
       <button class="ck-big" onclick="prRappels(${id})">${agIcon('calendar', 18)} Rappels${p.rappels.filter(r => r.due >= new Date().toISOString()).length ? ` (${p.rappels.filter(r => r.due >= new Date().toISOString()).length})` : ''}</button>
       ${fini || p.statut === 'finie' ? `<button class="ck-big" onclick="prBilan(${id})">${p.bilan ? 'Voir le bilan' : 'Faire le bilan'}</button>` : ''}
     </div>
-    ${conseils.length ? `<details class="ck-tips"><summary>💡 Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
-    ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par catégorie</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">🎒 Par rangement</button></div>` : ''}
+    ${conseils.length ? `<details class="ck-tips"><summary>${agIcon('bulb', 14)} Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
+    ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par catégorie</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par rangement</button></div>` : ''}
     ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"><div class="ck-gt"><b>${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
-        <div class="ck-gb">${g.mode === 'lieu' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode === 'lieu' && g.nom !== 'Sans rangement' ? 'Tout est dedans ✓' : 'Tout prendre'}</button>` : ''}${g.kitId ? `<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>` : ''}</div></div>
+        <div class="ck-gb">${g.mode === 'lieu' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode === 'lieu' && g.nom !== 'Sans rangement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? `<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>` : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
     <div class="ck-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
       <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> <span>Juste pour cet événement <small>(disparaît après)</small></span></label></div>
@@ -521,15 +521,15 @@ window.prQuiz = function(id, k){
     const S = prScore(p), pret = S.pct === 100 && S.total > 0;
     agSheet('prQuiz', `<div class="ck-qz fin"><div class="ck-ring big ${prNiveau(S.pct)}" style="--p:${S.pct}"><b>${S.pct}%</b></div>
       <h3>${pret ? 'Prêt !' : PR_NIV[prNiveau(S.pct)]}</h3><p>${S.pris} sur ${S.total} pris.</p>
-      ${pret ? '<div class="ck-ready">✓ Tout est pris. Bon départ.</div>' : (S.reste.length ? `<div class="pr-cons">${prConseils(p).map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</div>` : '')}
+      ${pret ? `<div class="ck-ready">${agIcon('check', 16)} Tout est pris. Bon départ.</div>` : (S.reste.length ? `<div class="pr-cons">${prConseils(p).map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</div>` : '')}
       <button class="ck-big ok" onclick="agCloseSheet('prQuiz');prVoir(${id})">Voir la liste</button></div>`);
     if(pret) setTimeout(() => prVibre([30, 50, 70]), 150);
     return;
   }
   const it = L[k];
   agSheet('prQuiz', `<div class="ck-qz"><div class="ck-qbar"><i style="width:${Math.round(k / L.length * 100)}%"></i></div><small>${k + 1} / ${L.length} · ${E(p.titre)}</small>
-    <div class="ck-qcard" id="ckQCard"><em>As-tu pris</em><b>${E(it.nom)}</b>${Number(it.qte) > 1 ? `<span class="ck-qq">×${Number(it.qte)}</span>` : ''}${it.lieu ? `<span class="ck-qs">🎒 ${E(it.lieu)}</span>` : ''}</div>
-    <button class="ck-big ok" onclick="prQuizRep(${id},'${it.id}','oui',${k})">✓ Oui, c'est pris</button>
+    <div class="ck-qcard" id="ckQCard"><em>As-tu pris</em><b>${E(it.nom)}</b>${Number(it.qte) > 1 ? `<span class="ck-qq">×${Number(it.qte)}</span>` : ''}${it.lieu ? `<span class="ck-qs">${agIcon('bag', 13)} ${E(it.lieu)}</span>` : ''}</div>
+    <button class="ck-big ok" onclick="prQuizRep(${id},'${it.id}','oui',${k})">${agIcon('check', 16)} Oui, c'est pris</button>
     <button class="ck-big" onclick="prQuizRep(${id},'${it.id}','non',${k})">Pas encore</button>
     <button class="ck-link" onclick="prQuizRep(${id},'${it.id}','inutile',${k})">Pas besoin cette fois</button></div>`);
 };
@@ -738,7 +738,7 @@ window.prKits = async function(){
   agSheet('prKits', `<h3>Mes kits</h3>
     <div class="ag-hint" style="margin-top:0">Un kit, c'est un ensemble rangé au même endroit (un sac, un carton). Ex : « Appareil photo » dans le sac noir, avec ses piles et son chargeur. Tu l'ajoutes en un geste à une checklist.</div>
     <button class="ck-big ok" onclick="prKitForm()">+ Nouveau kit</button>
-    ${lieux.map(l => { const L = perm.filter(k => (k.lieu || '') === l); return `<div class="ck-grp"><div class="ck-gt"><b>${l ? '🎒 ' + E(l) : 'Sans rangement'}</b><span class="ck-gc">${L.length}</span></div></div>${L.map(carte).join('')}`; }).join('')}
+    ${lieux.map(l => { const L = perm.filter(k => (k.lieu || '') === l); return `<div class="ck-grp"><div class="ck-gt"><b>${l ? agIcon('bag', 14) + ' ' + E(l) : 'Sans rangement'}</b><span class="ck-gc">${L.length}</span></div></div>${L.map(carte).join('')}`; }).join('')}
     ${temp.length ? `<div class="ck-grp"><div class="ck-gt"><b>Temporaires (disparaissent après l'événement)</b><span class="ck-gc">${temp.length}</span></div></div>${temp.map(carte).join('')}` : ''}
     ${!PR.kits.length ? '<div class="ag-empty">Aucun kit pour l\'instant.</div>' : ''}`);
 };
@@ -997,7 +997,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-box svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;transition:stroke-dashoffset .35s .08s ease}
 .ck-nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ck-t{align-self:flex-start;font-size:16.5px;font-weight:600;line-height:1.3;word-break:break-word;background:linear-gradient(currentColor,currentColor) no-repeat 0 58%/0 2px;transition:background-size .4s ease,color .3s}
-.ck-s{font-size:12px;color:var(--muted)}
+.ck-s{font-size:12px;color:var(--muted)}.ck-s .ag-i,.ck-qs .ag-i,.ck-gt .ag-i,.ck-ready .ag-i,.ck-mode .ag-i,.ck-tips summary .ag-i{vertical-align:-2px;margin-right:2px}
 .ck-q{flex:none;font-weight:800;font-size:14px;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--border);color:var(--text)}
 .ck-it.pris{background:color-mix(in srgb,#34c759 14%,var(--card2));border-color:color-mix(in srgb,#34c759 45%,var(--border))}
 .ck-it.pris .ck-box{background:#34c759;border-color:#34c759}.ck-it.pris .ck-box svg{stroke-dashoffset:0}
