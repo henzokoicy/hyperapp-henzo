@@ -290,6 +290,7 @@ PR.vue = 'cat'; PR.open = null; PR.pret = {};
 const prVibre = m => { try { if(navigator.vibrate) navigator.vibrate(m); } catch(e){} };
 window.prVoir = function(id){
   const p = prGet(id); if(!p) return;
+  try { if(typeof agToolNote === 'function') agToolNote({ k: 'prvue', id }); } catch(e){}
   PR.open = null; PR.depart = false; PR.pret[id] = prScore(p).pct === 100 && p.items.length > 0;
   agSheet('prVue', `<div id="prVueIn"></div>`);
   prVueMaj(id);

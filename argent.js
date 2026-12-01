@@ -1461,8 +1461,37 @@ function agSideDo(k){
   }[k];
   let ok = false;
   try { ok = !!(run && run()); } catch(e){ ok = false; }
-  if(!ok){ try { agToast('Chargement en cours... réessaie dans un instant'); } catch(e){} }
+  if(ok) agToolNote({ k });
+  if(!ok && !agSideDo.silent){ try { agToast('Chargement en cours... réessaie dans un instant'); } catch(e){} }
 }
+// ---- On se souvient de l'outil ouvert (Fichiers, Mes liens, Coffre-fort, une checklist...) : au retour dans l'app, on le rouvre ----
+const AG_TOOLS = { files: '#hcSheet', liens: '#lkSheet', lecteur: '#lcSheet', coffre: '#cfWrap', notifs: '#otNt', data: '#otData', perso: '#nsApp', vision: '#hzVision', aide: '#caSheet', legende: '#lgSheet', proforma: '#pfSheet', prvue: '#prVue' };
+const AG_TOOL_KEY = 'ag_tool';
+let agToolSeen = false;
+function agToolRead(){ try { const o = JSON.parse(localStorage.getItem(AG_TOOL_KEY) || 'null'); return o && AG_TOOLS[o.k] ? o : null; } catch(e){ return null; } }
+function agToolNote(o){ try { localStorage.setItem(AG_TOOL_KEY, JSON.stringify({ ...o, t: Date.now() })); } catch(e){} agToolSeen = false; }
+function agToolForget(){ try { localStorage.removeItem(AG_TOOL_KEY); } catch(e){} agToolSeen = false; }
+window.agToolNote = agToolNote;
+new MutationObserver(() => {
+  const o = agToolRead(); if(!o) return;
+  const here = !!document.querySelector(AG_TOOLS[o.k]);
+  if(here) agToolSeen = true;
+  else if(agToolSeen || Date.now() - o.t > 20000) agToolForget(); // fermé : on n'y revient plus
+}).observe(document.body, { childList: true });
+// Au démarrage : on rouvre l'outil qui était ouvert (moins de 6 h), quand son fichier est prêt
+function agToolRestore(){
+  const o = agToolRead(); if(!o || Date.now() - o.t > 6 * 3600000) { if(o) agToolForget(); return; }
+  let n = 0;
+  const go = () => {
+    if(document.querySelector(AG_TOOLS[o.k])) { agToolSeen = true; return; }
+    if(++n > 25){ return; }
+    if(o.k === 'prvue'){ if(typeof window.prVoir === 'function' && window.PR && PR.charge && PR.preps.some(p => p.id === o.id)){ window.prVoir(o.id); agToolSeen = false; agToolNote(o); return; } }
+    else { agSideDo.silent = true; try { agSideDo(o.k); } finally { agSideDo.silent = false; } if(document.querySelector(AG_TOOLS[o.k])){ agToolNote(o); return; } }
+    setTimeout(go, 700);
+  };
+  setTimeout(go, 400);
+}
+window.agToolRestore = agToolRestore;
 // Petit menu du compte (photo / lettre en haut) : il ne garde que le profil, les préférences, l'à-propos et la déconnexion.
 // Tous les outils sont dans la barre de gauche (PC) et le menu du téléphone ; plusieurs fichiers essayaient encore
 // de les ajouter ici : on les retire dès qu'ils apparaissent.
@@ -1652,7 +1681,7 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'contexte-henzo.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'business-ia.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'extras.js?v=6'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=12'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=3'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=3', 'contrats.js?v=2', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=13'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=3'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=3', 'contrats.js?v=2', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'coach2.js?v=5'; sc.onload = () => { const fm = document.createElement('script'); fm.src = 'formation.js?v=1'; document.body.appendChild(fm); const n = document.createElement('script'); n.src = 'negociation-devis.js?v=1'; document.body.appendChild(n); const j = document.createElement('script'); j.src = 'journee.js?v=1'; j.onload = () => { const b = document.createElement('script'); b.src = 'bienetre.js?v=1'; document.body.appendChild(b); }; document.body.appendChild(j); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'equipe.js?v=4'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'messages.js?v=4'; document.body.appendChild(sc); })();
@@ -1724,6 +1753,7 @@ agSetupInstall();
     let saved = null;
     try { saved = localStorage.getItem('active_tab'); } catch(e){}
     showTab(saved || 'dash');
+    setTimeout(agToolRestore, 800);
   };
   setTimeout(tick, 600);
 })();
