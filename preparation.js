@@ -46,6 +46,7 @@ async function prCharger(){
     if(p && !p.error) PR.preps = (p.data || []).map(prNorm);
     if(k && !k.error) PR.kits = (k.data || []).map(x => ({ ...x, items: prArr(x.items) }));
   } catch(e){ console.warn('preparations', e); }
+  await prModelesCharger();
   PR.charge = true;
   prNettoyer().then(() => { prMajAccueil(); const pg = document.getElementById('page-prep'); if(pg && pg.classList.contains('active') && document.getElementById('prBody')) prRender(); });
 }
@@ -128,6 +129,7 @@ window.prRender = async function(){
   el.innerHTML = `<div class="pr-top">
       <button class="ck-big ok" style="margin:0" onclick="prNouvelle()">+ Nouvelle checklist</button>
       <button class="btn-ghost" onclick="prKits()">${agIcon('briefcase', 16)} Mes kits (${PR.kits.length})</button>
+      <button class="btn-ghost" onclick="prModeles()">${agIcon('note', 16)} Mes modèles</button>
     </div>
     <div class="ag-pills"><button type="button" class="${PR.onglet !== 'passees' ? 'on' : ''}" onclick="PR.onglet='avenir';prRender()">À venir (${avenir.length})</button><button type="button" class="${PR.onglet === 'passees' ? 'on' : ''}" onclick="PR.onglet='passees';prRender()">Passées (${passees.length})</button></div>
     <div class="pr-list">${L.length ? L.map(prCarte).join('') : `<div class="ag-empty">${PR.onglet === 'passees' ? 'Aucune checklist passée.' : 'Rien à préparer pour l\'instant. Un voyage, un mariage, une séance en extérieur ? Crée ta liste.'}</div>`}</div>`;
@@ -176,11 +178,18 @@ function prThemeDe(texte){
   return PR_THEMES.find(x => x.re.test(t)) || null;
 }
 // Les éléments d'un thème (avec leurs catégories) prêts à mettre dans une liste
-function prItemsTheme(th){
+// Le modèle d'origine d'un thème, sous forme de liste à plat
+function prModeleBase(th){
   const out = [];
-  if(th.cats) th.cats.forEach(([cat, L]) => L.forEach(([nom, qte, temp]) => out.push({ id: uid(), nom, qte: qte || 1, pris: false, cat, ...(temp ? { temp: true } : {}) })));
-  else if(th.modele) (PR_MODELES[th.modele] || []).forEach(([nom, qte]) => out.push({ id: uid(), nom, qte, pris: false, cat: 'Essentiel' }));
+  if(th.cats) th.cats.forEach(([cat, L]) => L.forEach(([nom, qte, temp]) => out.push({ cat, nom, qte: qte || 1, ...(temp ? { temp: true } : {}) })));
+  else if(th.modele) (PR_MODELES[th.modele] || []).forEach(([nom, qte]) => out.push({ cat: 'Essentiel', nom, qte: qte || 1 }));
   return out;
+}
+// Ton modèle (si tu l'as modifié) ou le modèle d'origine
+PR.modeles = {};
+const prModeleListe = th => Array.isArray(PR.modeles[th.k]) ? PR.modeles[th.k] : prModeleBase(th);
+function prItemsTheme(th){
+  return prModeleListe(th).map(x => ({ id: uid(), nom: x.nom, qte: Number(x.qte) || 1, pris: false, cat: x.cat || 'Essentiel', ...(x.temp ? { temp: true } : {}) }));
 }
 // L'IA propose toute une liste pour un thème inconnu
 async function prGenererIA(o){
@@ -221,7 +230,8 @@ window.prThemeMaj = function(){
   const txt = ((document.getElementById('prNTheme') || {}).value || '').trim();
   const keep = id => { const e = document.getElementById(id); return e ? e.checked : true; };
   if(th){
-    box.innerHTML = `<label class="ag-check"><input type="checkbox" id="prNModele" ${keep('prNModele') ? 'checked' : ''}> <span>Partir du modèle <b>${E(th.nom)}</b> <small>(${prItemsTheme(th).length} choses, tu modifies tout ensuite)</small></span></label>`;
+    box.innerHTML = `<label class="ag-check"><input type="checkbox" id="prNModele" ${keep('prNModele') ? 'checked' : ''}> <span>Partir de ${Array.isArray(PR.modeles[th.k]) ? 'ton modèle' : 'du modèle'} <b>${E(th.nom)}</b> <small>(${prItemsTheme(th).length} choses, tu modifies tout ensuite)</small></span></label>
+      <button type="button" class="ck-link" style="margin:2px 0 0;padding:6px" onclick="prModeleEdit('${th.k}')">Modifier ce modèle (ma liste de base)</button>`;
   } else if(txt){
     box.innerHTML = `<label class="ag-check"><input type="checkbox" id="prNIA" ${keep('prNIA') ? 'checked' : ''}> <span>Pas de modèle pour « ${E(txt)} » : <b>laisser l'IA créer la liste</b> <small>(il faut internet, tu modifies tout ensuite)</small></span></label>`;
   } else box.innerHTML = '<div class="ag-hint" style="margin:6px 0">Tape un thème : un modèle apparaît, ou l\'IA crée la liste pour toi.</div>';
@@ -620,6 +630,74 @@ window.prBilanGo = async function(id){
   if(kid && oublis.length){ const k = PR.kits.find(x => x.id === kid); if(k) await prKitSauver(k.id, k.nom, k.description, k.items.concat(oublis.filter(o => !k.items.some(i => i.nom.toLowerCase() === o.toLowerCase())).map(o => ({ nom: o, qte: 1 })))); }
   prBilan(id); prRender();
   agToast(`Bilan enregistré : ${score}/100`);
+};
+
+// ---------- Mes modèles : ta propre liste de base pour chaque thème ----------
+const PR_MOD_LS = 'pr_modeles';
+async function prModelesCharger(){
+  try { PR.modeles = JSON.parse(localStorage.getItem(PR_MOD_LS) || '{}') || {}; } catch(e){ PR.modeles = {}; }
+  try {
+    const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null;
+    if(u){
+      const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', u.id).maybeSingle();
+      const m = data && data.user_preferences && data.user_preferences.checklist_modeles;
+      if(m && typeof m === 'object'){ PR.modeles = m; try { localStorage.setItem(PR_MOD_LS, JSON.stringify(m)); } catch(e){} }
+    }
+  } catch(e){}
+}
+async function prModelesSauver(){
+  try { localStorage.setItem(PR_MOD_LS, JSON.stringify(PR.modeles)); } catch(e){}
+  try {
+    const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null; if(!u) return;
+    const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', u.id).maybeSingle();
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_modeles: PR.modeles });
+    if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
+    else await sb.from('user_settings').upsert({ user_id: u.id, user_preferences: prefs }, { onConflict: 'user_id' });
+  } catch(e){ console.warn('modèles', e); }
+}
+window.prModelesCharger = prModelesCharger;
+window.prModeles = function(){
+  agSheet('prMods', `<h3>Mes modèles</h3>
+    <div class="ag-hint" style="margin-top:0">Pour chaque thème, une liste de base. Modifie-la une fois (retire ce dont tu n'as jamais besoin, ajoute tes habitudes) : elle sera utilisée à chaque nouvelle checklist de ce thème. Tu peux toujours revenir au modèle d'origine.</div>
+    ${PR_THEMES.map(t => `<div class="pr-card" onclick="prModeleEdit('${t.k}')"><div class="ic">${agIcon('note', 18)}</div><div class="d"><b>${E(t.nom)}</b><span>${prModeleListe(t).length} chose${prModeleListe(t).length > 1 ? 's' : ''}${Array.isArray(PR.modeles[t.k]) ? ' · <b class="ck-tag">ta version</b>' : ' · modèle d\'origine'}</span></div>${agIcon('chev', 16)}</div>`).join('')}`);
+};
+window.prModeleEdit = function(k){
+  const th = PR_THEMES.find(x => x.k === k); if(!th) return;
+  PR.mm = { k, items: prModeleListe(th).map(x => ({ ...x })) };
+  const cats = [...new Set(PR.mm.items.map(x => x.cat))];
+  agSheet('prModEd', `<h3>Modèle : ${E(th.nom)}</h3>
+    <div class="ag-hint" style="margin-top:0">C'est la liste de départ de tes checklists « ${E(th.nom)} ». Retire, change les quantités ou ajoute.</div>
+    <div id="prMMList"></div>
+    <div class="ck-add"><input id="prMMNom" placeholder="Ajouter : ex Chargeur" onkeydown="if(event.key==='Enter')prModeleAjout()"><input id="prMMCat" list="prMMCats" placeholder="Catégorie" value="${E(cats[0] || 'Essentiel')}"><datalist id="prMMCats">${cats.map(c => `<option value="${E(c)}">`).join('')}</datalist><button class="ck-big ok" onclick="prModeleAjout()">Ajouter</button></div>
+    <button class="ck-big ok" style="margin-top:14px" onclick="prModeleSauver()">Enregistrer mon modèle</button>
+    <button class="ck-big" onclick="prModeleOrigine()">Revenir au modèle d'origine</button>`);
+  prModeleRender();
+};
+function prModeleRender(){
+  const el = document.getElementById('prMMList'); if(!el || !PR.mm) return;
+  const cats = []; PR.mm.items.forEach(x => { if(!cats.includes(x.cat)) cats.push(x.cat); });
+  el.innerHTML = cats.map(c => `<div class="ck-grp"><div class="ck-gt"><b>${E(c)}</b></div></div>${PR.mm.items.map((x, i) => x.cat !== c ? '' : `<div class="ck-it"><div class="ck-main" style="cursor:default"><span class="ck-nm"><span class="ck-t" style="background:none">${E(x.nom)}</span><span class="ck-s"><label style="margin:6px 0 0;cursor:pointer;display:flex;align-items:center;gap:8px"><input type="checkbox" style="width:20px;height:20px;margin:0;flex:none;accent-color:var(--accent)" ${x.temp ? 'checked' : ''} onchange="PR.mm.items[${i}].temp=this.checked||undefined"><span>Temporaire (disparaît après l'événement)</span></label></span></span></div>
+      <div class="ck-act" style="display:flex"><div class="ck-qty"><button type="button" onclick="prModeleQte(${i},-1)" aria-label="Moins">−</button><b>${Number(x.qte) || 1}</b><button type="button" onclick="prModeleQte(${i},1)" aria-label="Plus">+</button></div><button type="button" class="ck-btn dng" onclick="PR.mm.items.splice(${i},1);prModeleRender()">Retirer</button></div></div>`).join('')}`).join('') || '<div class="ag-empty">Modèle vide : ajoute des choses ci-dessous.</div>';
+}
+window.prModeleRender = prModeleRender;
+window.prModeleQte = function(i, d){ const x = PR.mm.items[i]; if(x){ x.qte = Math.max(1, (Number(x.qte) || 1) + d); prModeleRender(); } };
+window.prModeleAjout = function(){
+  const n = document.getElementById('prMMNom'), c = document.getElementById('prMMCat'); if(!n || !PR.mm) return;
+  const nom = nd(n.value.trim()); if(!nom) return;
+  PR.mm.items.push({ cat: nd((c && c.value.trim()) || 'Essentiel'), nom, qte: 1 });
+  n.value = ''; prModeleRender(); n.focus();
+};
+window.prModeleSauver = async function(){
+  if(!PR.mm) return;
+  PR.modeles[PR.mm.k] = PR.mm.items.map(x => ({ cat: x.cat, nom: x.nom, qte: Number(x.qte) || 1, ...(x.temp ? { temp: true } : {}) }));
+  await prModelesSauver();
+  agCloseSheet('prModEd'); if(document.getElementById('prMods')) prModeles(); prThemeMaj(); agToast('Ton modèle est enregistré');
+};
+window.prModeleOrigine = async function(){
+  if(!PR.mm) return;
+  if(!await prAsk('Revenir au modèle d\'origine ? Ta version modifiée de ce thème sera effacée (tes checklists déjà créées ne changent pas).')) return;
+  delete PR.modeles[PR.mm.k]; await prModelesSauver();
+  agCloseSheet('prModEd'); if(document.getElementById('prMods')) prModeles(); prThemeMaj(); agToast('Modèle d\'origine remis');
 };
 
 // ---------- Mes kits ----------
