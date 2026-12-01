@@ -808,24 +808,31 @@ window.prKitForm = function(id, o){
   prKitItems();
   prKitDraftOuvrir(kitBox);
 };
-const prMv = (up, down, canUp, canDown) => `<span class="pr-mv"><button type="button" onclick="${up}" aria-label="Monter" title="Monter" ${canUp ? '' : 'disabled'}>${agIcon('up', 13)}</button><button type="button" onclick="${down}" aria-label="Descendre" title="Descendre" ${canDown ? '' : 'disabled'}>${agIcon('down', 13)}</button></span>`;
+const prMv = (up, down, canUp, canDown) => `<span class="kc-mv"><button type="button" onclick="${up}" aria-label="Monter" title="Monter" ${canUp ? '' : 'disabled'}>${agIcon('up', 18)}</button><button type="button" onclick="${down}" aria-label="Descendre" title="Descendre" ${canDown ? '' : 'disabled'}>${agIcon('down', 18)}</button></span>`;
 const prSwap = (arr, i, j) => { if(i < 0 || j < 0 || i >= arr.length || j >= arr.length) return false; const t = arr[i]; arr[i] = arr[j]; arr[j] = t; return true; };
 window.prKitMove = function(k, d){ if(prSwap(PR.kf.items, k, k + d)) prKitItems(); };
 window.prSousMove = function(k, m, d){ const s = PR.kf.items[k] && PR.kf.items[k].sous; if(s && prSwap(s, m, m + d)) prKitItems(); };
 const PR_SOUS_IDEES = ['Batterie', 'Chargeur', 'Piles', 'Câble', 'Carte mémoire', 'Housse'];
+function prKitCard(k, m, t, haut, bas, sup, nomFn, qm, qp, extra){
+  // une grande carte douce : photo + nom + détail, puis quantité, déplacer et supprimer bien séparés
+  const q = Number(t.qte) || 1, sous = m >= 0;
+  return `<div class="kc ${sous ? 'kc2' : ''}">
+    <div class="kc-top">${prKitPh(k, m, t)}<div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${nomFn}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div></div>
+    <div class="kc-bar">
+      <div class="kc-qty"><button type="button" onclick="${qm}" aria-label="Moins">−</button><b>${q}</b><button type="button" onclick="${qp}" aria-label="Plus">+</button></div>
+      ${prMv(haut[0], bas[0], haut[1], bas[1])}
+      <button type="button" class="kc-del" onclick="${sup}" aria-label="Supprimer" title="Supprimer">${agIcon('trash', 18)}</button>
+    </div>${extra || ''}</div>`;
+}
 function prKitItems(){
   const el = document.getElementById('prKItems'); if(!el || !PR.kf) return;
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
   el.innerHTML = '<datalist id="prKMat">' + mat.map(m => `<option value="${E(m.nom)}">`).join('') + '</datalist>' + PR.kf.items.map((i, k) => {
-    const sous = prArr(i.sous);
-    return `<div class="pr-bloc"><div class="pr-it">${prKitPh(k, -1, i)}<div class="pr-nd"><input class="pr-nom" value="${E(i.nom)}" aria-label="Nom (modifiable)" onchange="prKitNom(${k},this.value)"><input class="pr-det" value="${E(i.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},-1,this.value)"></div>
-    <div class="pr-q"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">-</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div>
-    ${prMv(`prKitMove(${k},-1)`, `prKitMove(${k},1)`, k > 0, k < PR.kf.items.length - 1)}<button type="button" class="pr-x" onclick="PR.kf.items.splice(${k},1);prKitItems()" aria-label="Retirer">${agIcon('trash', 14)}</button></div>
-    <div class="pr-sous">${sous.map((x, m) => `<div class="pr-it pr-it2">${prKitPh(k, m, x)}<div class="pr-nd"><input class="pr-nom" value="${E(x.nom)}" aria-label="Nom de l'élément" onchange="prSousNom(${k},${m},this.value)"><input class="pr-det" value="${E(x.detail || '')}" placeholder="Détail (facultatif)" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div>
-      <div class="pr-q"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">-</button><b>${Number(x.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div>
-      ${prMv(`prSousMove(${k},${m},-1)`, `prSousMove(${k},${m},1)`, m > 0, m < sous.length - 1)}<button type="button" class="pr-x" onclick="prSousRetirer(${k},${m})" aria-label="Retirer">${agIcon('trash', 14)}</button></div>`).join('')}
-      <div class="pr-add pr-add2"><input id="prS${k}" list="prKMat" placeholder="+ Mettre dedans : ex. Batterie" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" class="btn-ghost" onclick="prSousAjout(${k})">+ Dedans</button></div>
-      <div class="ag-pills pr-idees">${PR_SOUS_IDEES.filter(n => !sous.some(x => x.nom.toLowerCase() === n.toLowerCase())).map(n => `<button type="button" onclick="prSousAjout(${k},'${n}')">${n}</button>`).join('')}</div></div></div>`;
+    const sous = prArr(i.sous), n = PR.kf.items.length;
+    const dedans = `<div class="kc-sous">${sous.map((x, m) => prKitCard(k, m, x, [`prSousMove(${k},${m},-1)`, m > 0], [`prSousMove(${k},${m},1)`, m < sous.length - 1], `prSousRetirer(${k},${m})`, `prSousNom(${k},${m},this.value)`, `prSousQte(${k},${m},-1)`, `prSousQte(${k},${m},1)`, '')).join('')}
+      <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre dedans : ex. Batterie" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
+      <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>`;
+    return `<div class="kb">${prKitCard(k, -1, i, [`prKitMove(${k},-1)`, k > 0], [`prKitMove(${k},1)`, k < n - 1], `PR.kf.items.splice(${k},1);prKitItems()`, `prKitNom(${k},this.value)`, `prKitQte(${k},-1)`, `prKitQte(${k},1)`, dedans)}</div>`;
   }).join('') || '<div class="ag-hint">Ajoute les choses de ce kit. Tu peux mettre des éléments « dedans » (ex. un flash avec sa batterie).</div>';
   prKitDraftSave();
 }
@@ -1275,6 +1282,28 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ph-btns{display:flex;flex-direction:column;gap:10px}.ph-btns .ck-big{display:flex;align-items:center;justify-content:center;gap:8px;margin:0}.ph-rm{background:none;border:0;color:var(--muted);padding:10px;font-size:13px;text-decoration:underline;cursor:pointer}
 .ph-file{display:none}
 .ph-row{display:flex;align-items:center;gap:12px;margin:6px 0}.ph-row .ck-big{flex:1;margin:0}.ph-mini{flex:none;width:64px;height:64px;border-radius:14px;border:1px dashed var(--border);background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--muted);overflow:hidden}.ph-mini img{width:100%;height:100%;object-fit:cover}
+.kb{margin:0 0 14px}
+.kc{background:var(--card2);border:1px solid var(--border);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.kc2{background:var(--card);border-radius:16px;padding:12px;margin:0 0 10px}
+.kc-top{display:flex;align-items:center;gap:12px}
+.kc-top .pr-ph,.kc-top .pr-phw .pr-ph{width:56px!important;height:56px;border-radius:14px}
+.kc2 .kc-top .pr-ph{width:48px!important;height:48px}
+.kc-nd{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.kc-nom{width:100%;background:transparent;border:0;border-bottom:1px solid transparent;border-radius:0;padding:6px 0;margin:0;font-size:17px;font-weight:700;color:var(--text)}
+.kc-nom:focus{outline:0;border-bottom-color:var(--accent)}
+.kc-det{width:100%;background:transparent;border:0;padding:4px 0;margin:0;font-size:14px;color:var(--muted)}.kc-det:focus{outline:0;color:var(--text)}
+.kc2 .kc-nom{font-size:16px}
+.kc-bar{display:flex;align-items:center;gap:10px}
+.kc-qty{display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:3px}.kc2 .kc-qty{background:var(--card2)}
+.kc-qty button{width:44px;height:44px;border-radius:11px;border:0;background:transparent;color:var(--text);font-size:22px;font-weight:600;cursor:pointer;padding:0;margin:0}.kc-qty button:active{background:var(--card2)}
+.kc-qty b{min-width:30px;text-align:center;font-size:18px;color:var(--text)}
+.kc-mv{display:flex;gap:6px;margin-left:auto}
+.kc-mv button{width:44px;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;margin:0}.kc2 .kc-mv button{background:var(--card2)}.kc-mv button:disabled{opacity:.25;cursor:default}.kc-mv button:not(:disabled):active{background:var(--card2)}
+.kc-del{flex:none;width:44px!important;height:44px;border-radius:13px;border:1px solid color-mix(in srgb,#e5484d 40%,var(--border));background:color-mix(in srgb,#e5484d 10%,transparent);color:#e5484d;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0 0 0 14px!important}
+.kc-sous{margin:4px 0 0 0;padding:14px 0 0 14px;border-left:3px solid var(--border);margin-left:8px}
+.kc-add{display:flex;gap:8px;margin:6px 0}.kc-add input{flex:1;min-width:0;height:48px;margin:0;border-radius:14px;padding:0 14px;font-size:15px}.kc-add button{flex:none;height:48px;padding:0 18px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:700;font-size:15px;cursor:pointer;width:auto!important;margin:0!important}
+.kc-idees{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}.kc-idees button{height:40px;padding:0 16px;border-radius:99px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:14px;cursor:pointer;width:auto!important;margin:0!important}
+#prKitF .pr-add input{height:50px;border-radius:14px;font-size:15px}#prKitF .pr-add .btn-primary{height:50px;padding:0 20px;border-radius:14px}
 .pr-mv{display:flex;flex-direction:column;gap:2px;flex:none}.pr-mv button{width:26px!important;height:20px;padding:0!important;margin:0!important;border-radius:6px;border:1px solid var(--border);background:var(--card2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer}.pr-mv button:disabled{opacity:.3;cursor:default}
 .ck-mv{display:flex;gap:8px;width:100%}.ck-mv .ck-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .ck-pic{flex:none;width:40px;height:40px;border-radius:10px;object-fit:cover;margin-right:2px}
