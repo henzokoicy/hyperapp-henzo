@@ -996,21 +996,27 @@ function prPhotoMini(file, taille, cb){
   }; im.onerror = () => agToast('Image illisible', 'info'); im.src = rd.result; };
   rd.readAsDataURL(file);
 }
+// Fenêtre unique pour les photos : prendre une photo OU choisir dans la galerie
+window.prPhotoSheet = function(o){
+  PR.ph = o;
+  agSheet('prPhC', `<h3>${E(o.titre)}</h3>
+    ${o.aide ? `<div class="ag-hint" style="margin-top:0">${E(o.aide)}</div>` : ''}
+    <div class="ph-zone ${o.courant ? 'has' : ''}" id="prPhZone">${o.courant ? `<img src="${E(o.courant)}" alt="Photo actuelle">` : `<div class="ph-vide">${agIcon('camera', 36)}<span>Pas encore de photo</span></div>`}</div>
+    <div class="ph-btns">
+      <button type="button" class="ck-big ok" onclick="document.getElementById('prPhCam').click()">${agIcon('camera', 18)} Prendre une photo</button>
+      <button type="button" class="ck-big" onclick="document.getElementById('prPhGal').click()">${agIcon('image', 18)} Choisir dans la galerie</button>
+      ${o.courant && o.onRemove ? `<button type="button" class="ph-rm" onclick="prPhRetirer()">Retirer la photo</button>` : ''}
+    </div>
+    <input id="prPhCam" class="ph-file" type="file" accept="image/*" capture="environment">
+    <input id="prPhGal" class="ph-file" type="file" accept="image/*">`);
+  ['prPhCam', 'prPhGal'].forEach(id => { const inp = document.getElementById(id); if(inp) inp.addEventListener('change', () => prPhotoMini(inp.files && inp.files[0], o.taille || 240, d => { agCloseSheet('prPhC'); if(PR.ph && PR.ph.onPick) PR.ph.onPick(d); })); });
+};
+window.prPhRetirer = function(){ const o = PR.ph; agCloseSheet('prPhC'); if(o && o.onRemove) o.onRemove(); };
 window.prImg = function(id, iid){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
-  agSheet('prImg', `<h3>Photo : ${E(it.nom)}</h3>
-    <div class="ag-hint" style="margin-top:0">Une petite photo pour reconnaître la chose d'un coup d'œil.</div>
-    ${it.photo ? `<img class="ck-ph" src="${E(it.photo)}" alt="Photo de ${E(it.nom)}">` : ''}
-    <input id="prImgF" type="file" accept="image/*" onchange="prImgGo(${id},'${iid}',this)">
-    ${it.photo ? `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="prImgOter(${id},'${iid}')">Retirer la photo</button>` : ''}`);
-};
-window.prImgGo = function(id, iid, inp){
-  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
-  prPhotoMini(inp.files && inp.files[0], 240, d => { it.photo = d; agCloseSheet('prImg'); PR.open = null; prRowMaj(p, it); prSauverItems(p); agToast('Photo ajoutée'); });
-};
-window.prImgOter = function(id, iid){
-  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
-  delete it.photo; agCloseSheet('prImg'); prRowMaj(p, it); prSauverItems(p);
+  prPhotoSheet({ titre: 'Photo : ' + it.nom, aide: 'Pour reconnaître la chose d\'un coup d\'œil.', courant: it.photo || null,
+    onPick: d => { it.photo = d; PR.open = null; prRowMaj(p, it); prSauverItems(p); agToast('Photo ajoutée'); },
+    onRemove: () => { delete it.photo; prRowMaj(p, it); prSauverItems(p); } });
 };
 window.prImgVoir = function(id, iid, ev){
   if(ev) ev.stopPropagation();
@@ -1019,9 +1025,9 @@ window.prImgVoir = function(id, iid, ev){
 // Photo d'une chose dans un kit (m = -1 : l'objet, sinon un élément dedans)
 const prKitCible = (k, m) => m < 0 ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
 window.prKitImg = function(k, m){
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
-  inp.onchange = () => prPhotoMini(inp.files && inp.files[0], 240, d => { const t = prKitCible(k, m); if(t){ t.photo = d; prKitItems(); } });
-  inp.click();
+  const t = prKitCible(k, m); if(!t) return;
+  prPhotoSheet({ titre: 'Photo : ' + (t.nom || 'cette chose'), aide: 'Elle suivra le kit quand tu l\'ajoutes à une checklist.', courant: t.photo || null,
+    onPick: d => { const c = prKitCible(k, m); if(c){ c.photo = d; prKitItems(); } }, onRemove: () => prKitImgOter(k, m) });
 };
 window.prKitImgOter = function(k, m){ const t = prKitCible(k, m); if(t){ delete t.photo; prKitItems(); } };
 const prKitPh = (k, m, t) => t.photo
@@ -1039,20 +1045,14 @@ window.prPose = function(id, iid){
     <div class="ag-pills">${vus.slice(0, 14).map(v => `<button type="button" onclick="document.getElementById('prPoseL').value=this.textContent;prPoseGo()">${E(v)}</button>`).join('')}</div>
     <label for="prPoseL">Ou écris l'endroit</label><input id="prPoseL" value="${E((it.pose || {}).lieu || '')}" placeholder="Ex : Pied 2 côté scène, branché prise du fond" autocomplete="off" onkeydown="if(event.key==='Enter')prPoseGo()">
     <label>Photo de l'installation (facultatif)</label>
-    <div id="prPosePh">${PR.pp.photo ? `<img class="ck-ph" src="${E(PR.pp.photo)}" alt="Photo de l'endroit">` : ''}</div>
-    <input id="prPoseF" type="file" accept="image/*" capture="environment" onchange="prPosePhoto(this)">
+    <div class="ph-row"><div id="prPosePh" class="ph-mini">${PR.pp.photo ? `<img src="${E(PR.pp.photo)}" alt="Photo de l'endroit">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prPosePhotoSheet()">${PR.pp.photo ? 'Changer la photo' : 'Ajouter une photo'}</button></div>
     <button class="ck-big ok" style="margin-top:12px" onclick="prPoseGo()">Enregistrer</button>
     ${it.pose ? `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="prPoseOter()">Effacer l'endroit</button>` : ''}`);
 };
-window.prPosePhoto = function(inp){
-  const f = inp.files && inp.files[0]; if(!f) return;
-  const rd = new FileReader();
-  rd.onload = () => { const im = new Image(); im.onload = () => {
-    const k = Math.min(1, 360 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); PR.pp.photo = c.toDataURL('image/jpeg', 0.55);
-    const b = document.getElementById('prPosePh'); if(b) b.innerHTML = `<img class="ck-ph" src="${PR.pp.photo}" alt="Photo de l'endroit">`;
-  }; im.src = rd.result; };
-  rd.readAsDataURL(f);
+window.prPosePhotoSheet = function(){
+  prPhotoSheet({ titre: 'Photo de l\'installation', aide: 'Pour retrouver l\'endroit exact au moment de récupérer.', courant: PR.pp.photo || null, taille: 360,
+    onPick: d => { PR.pp.photo = d; const b = document.getElementById('prPosePh'); if(b) b.innerHTML = `<img src="${d}" alt="Photo de l'endroit">`; },
+    onRemove: () => { PR.pp.photo = null; const b = document.getElementById('prPosePh'); if(b) b.innerHTML = agIcon('camera', 22); } });
 };
 window.prPoseGo = function(){
   const { id, iid } = PR.pp || {}; const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
@@ -1200,6 +1200,11 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .pr-sous{margin:0 0 10px 14px;padding-left:10px;border-left:2px solid var(--border)}.pr-it2{padding:4px 0}
 .pr-add2{margin-top:6px}.pr-idees{margin-top:6px}.pr-idees button{font-size:12px;padding:5px 10px}
 #prKitF .pr-add input#prKDet{flex:0 0 28%}
+.ph-zone{margin:12px 0;aspect-ratio:4/3;border-radius:18px;border:1px dashed var(--border);background:var(--card2);display:flex;align-items:center;justify-content:center;overflow:hidden}.ph-zone.has{border-style:solid}.ph-zone img{width:100%;height:100%;object-fit:cover;display:block}
+.ph-vide{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.ph-btns{display:flex;flex-direction:column;gap:10px}.ph-btns .ck-big{display:flex;align-items:center;justify-content:center;gap:8px;margin:0}.ph-rm{background:none;border:0;color:var(--muted);padding:10px;font-size:13px;text-decoration:underline;cursor:pointer}
+.ph-file{display:none}
+.ph-row{display:flex;align-items:center;gap:12px;margin:6px 0}.ph-row .ck-big{flex:1;margin:0}.ph-mini{flex:none;width:64px;height:64px;border-radius:14px;border:1px dashed var(--border);background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--muted);overflow:hidden}.ph-mini img{width:100%;height:100%;object-fit:cover}
 .ck-pic{flex:none;width:40px;height:40px;border-radius:10px;object-fit:cover;margin-right:2px}
 .pr-phw{position:relative;flex:none}.pr-ph{flex:none;width:36px!important;height:36px;padding:0!important;margin:0!important;border-radius:10px;border:1px dashed var(--border);background:var(--card2);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}.pr-ph img{width:100%;height:100%;object-fit:cover;display:block}
 .pr-phx{position:absolute;top:-5px;right:-5px;width:18px!important;height:18px;padding:0!important;margin:0!important;border-radius:50%;border:0;background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer}
