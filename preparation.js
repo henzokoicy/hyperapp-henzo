@@ -1174,7 +1174,7 @@ window.prKitImg = function(k, m){
 };
 window.prKitImgOter = function(k, m){ const t = prKitCible(k, m); if(t){ delete t.photo; prKitItems(); } };
 const prKitPh = (k, m, t) => t.photo
-  ? `<span class="pr-phw"><button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Voir la photo en grand" title="Voir la photo en grand"><img src="${E(t.photo)}" alt=""></button><button type="button" class="pr-phx" onclick="prKitImgOter(${k},${m})" aria-label="Retirer la photo">${agIcon('x', 11)}</button></span>`
+  ? `<span class="pr-phw"><button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Voir la photo en grand" title="Voir la photo en grand"><img src="${E(t.photo)}" alt=""></button></span>`
   : `<button type="button" class="pr-ph" onclick="prKitImg(${k},${m})" aria-label="Ajouter une photo" title="Ajouter une photo">${agIcon('camera', 16)}</button>`;
 
 // ----- « Je l'ai posé à… » -----
