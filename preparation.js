@@ -323,7 +323,7 @@ function prVueMaj(id){
         <div class="ck-gb">${g.mode === 'lieu' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode === 'lieu' && g.nom !== 'Sans rangement' ? 'Tout est dedans ✓' : 'Tout prendre'}</button>` : ''}${g.kitId ? `<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>` : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
     <div class="ck-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
-      <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> Juste pour cet événement <small>(disparaît après)</small></label></div>
+      <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> <span>Juste pour cet événement <small>(disparaît après)</small></span></label></div>
     ${PR.kits.length ? `<div class="ag-hint" style="margin:12px 0 4px">Ajouter un kit :</div><div class="ag-pills">${PR.kits.map(k => `<button type="button" onclick="prAjouterKit(${id},${k.id})">${E(k.nom)}${k.lieu ? ' · ' + E(k.lieu) : ''}</button>`).join('')}</div>` : ''}
     <div class="ck-foot">
       <button type="button" onclick="prKitTemp(${id})">+ Kit temporaire pour cet événement</button>
@@ -726,7 +726,7 @@ window.prKitForm = function(id, o){
     <label for="prKLieu">Rangé dans (sac, carton, valise...)</label><input id="prKLieu" list="prKLieux" value="${E(k ? k.lieu || '' : '')}" placeholder="Ex : Sac noir, Carton du placard" autocomplete="off">
     <datalist id="prKLieux">${lieux.map(l => `<option value="${E(l)}">`).join('')}</datalist>
     <label for="prKDesc">Description (facultatif)</label><input id="prKDesc" value="${E(k ? k.description || '' : '')}">
-    <label class="ck-tmp" style="margin:12px 0 0"><input type="checkbox" id="prKTemp" ${temp ? 'checked' : ''} onchange="document.getElementById('prKExp').disabled=!this.checked"> Kit temporaire <small>(pour un événement : il disparaît tout seul après)</small></label>
+    <label class="ck-tmp" style="margin:12px 0 0"><input type="checkbox" id="prKTemp" ${temp ? 'checked' : ''} onchange="document.getElementById('prKExp').disabled=!this.checked"> <span>Kit temporaire <small>(pour un événement : il disparaît tout seul après)</small></span></label>
     <div class="pr-2"><div><label for="prKExp">Disparaît après le</label><input id="prKExp" type="date" value="${E(exp)}" ${temp ? '' : 'disabled'}></div><div></div></div>
     <label>Ce qu'il contient</label>
     <div id="prKItems"></div>
@@ -937,6 +937,8 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-btn{min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 14px inherit;cursor:pointer;margin:0;width:auto!important}.ck-btn.dng{color:var(--red,#ff6b6b)}
 .ck-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px}.ck-add input:first-child{flex:1 1 180px;min-width:0}.ck-add input[type=number]{width:70px;flex:none}.ck-add .ck-big{width:auto;flex:1 1 100px;margin:0}
 .ck-tmp{display:flex;gap:8px;align-items:center;flex:1 1 100%;margin:2px 0 0;font-size:13.5px;color:var(--text);cursor:pointer}.ck-tmp small{color:var(--muted)}
+.ck-tmp input[type=checkbox]{width:22px!important;height:22px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--accent)}
+.ck-tmp>span{flex:1;min-width:0}
 .ck-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.ck-foot button{min-height:46px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);font:600 13.5px inherit;cursor:pointer;margin:0;width:auto!important;padding:0 10px}.ck-foot button.dng{color:var(--red,#ff6b6b);grid-column:1/-1}
 .ck-tag{color:var(--accent-2,var(--accent))!important;font-weight:600}
 .ck-qz{text-align:center}.ck-qz small{display:block;color:var(--muted);margin:8px 0}
