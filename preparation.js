@@ -790,7 +790,7 @@ window.prKitForm = function(id, o){
   const temp = k ? !!k.temporaire : !!o.temp, exp = k ? k.expire_le || '' : o.expire || '';
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
-  agSheet('prKitF', `<h3>${k ? 'Modifier le kit' : temp ? 'Nouveau kit temporaire' : 'Nouveau kit'}</h3>
+  const kitBox = agSheet('prKitF', `<h3>${k ? 'Modifier le kit' : temp ? 'Nouveau kit temporaire' : 'Nouveau kit'}</h3>
     <label for="prKNom">Nom du kit</label><input id="prKNom" value="${E(k ? k.nom : o.nom || '')}" placeholder="Ex : Appareil photo, Mini PC, Kit mariage">
     <label for="prKLieu">Rangé dans (sac, carton, valise...)</label><input id="prKLieu" list="prKLieux" value="${E(k ? k.lieu || '' : '')}" placeholder="Ex : Sac noir, Carton du placard" autocomplete="off">
     <datalist id="prKLieux">${lieux.map(l => `<option value="${E(l)}">`).join('')}</datalist>
@@ -804,7 +804,9 @@ window.prKitForm = function(id, o){
     ${PR.kits.filter(x => !k || x.id !== k.id).length ? `<div class="ag-hint" style="margin:10px 0 4px">Mettre un kit entier dedans (sous-kit) :</div><div class="ag-pills">${PR.kits.filter(x => !k || x.id !== k.id).map(x => `<button type="button" onclick="prSousKit(${x.id})">${E(x.nom)}</button>`).join('')}</div>` : ''}
     <button class="ck-big ok" id="prKBtn" style="margin-top:14px" onclick="prKitGo()">Enregistrer le kit</button>
     ${k ? `<button class="btn-danger" style="width:100%;margin-top:8px;padding:12px" onclick="prKitSuppr(${k.id})">Supprimer le kit</button>` : ''}`);
+  if(kitBox && kitBox.setAttribute) kitBox.setAttribute('data-no-draft', '');
   prKitItems();
+  prKitDraftOuvrir(kitBox);
 };
 const prMv = (up, down, canUp, canDown) => `<span class="pr-mv"><button type="button" onclick="${up}" aria-label="Monter" title="Monter" ${canUp ? '' : 'disabled'}>${agIcon('up', 13)}</button><button type="button" onclick="${down}" aria-label="Descendre" title="Descendre" ${canDown ? '' : 'disabled'}>${agIcon('down', 13)}</button></span>`;
 const prSwap = (arr, i, j) => { if(i < 0 || j < 0 || i >= arr.length || j >= arr.length) return false; const t = arr[i]; arr[i] = arr[j]; arr[j] = t; return true; };
@@ -825,6 +827,7 @@ function prKitItems(){
       <div class="pr-add pr-add2"><input id="prS${k}" list="prKMat" placeholder="+ Mettre dedans : ex. Batterie" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" class="btn-ghost" onclick="prSousAjout(${k})">+ Dedans</button></div>
       <div class="ag-pills pr-idees">${PR_SOUS_IDEES.filter(n => !sous.some(x => x.nom.toLowerCase() === n.toLowerCase())).map(n => `<button type="button" onclick="prSousAjout(${k},'${n}')">${n}</button>`).join('')}</div></div></div>`;
   }).join('') || '<div class="ag-hint">Ajoute les choses de ce kit. Tu peux mettre des éléments « dedans » (ex. un flash avec sa batterie).</div>';
+  prKitDraftSave();
 }
 window.prSousAjout = function(k, nom){
   const it = PR.kf.items[k]; if(!it) return;
@@ -847,6 +850,41 @@ window.prSousKit = function(kid){
   PR.kf.items.push({ nom: k.nom, qte: 1, sous }); prKitItems(); agToast(`« ${k.nom} » ajouté comme sous-kit`);
 };
 window.prKitItems = prKitItems;
+// ----- Brouillon du kit : nom, rangement, éléments, sous-éléments, photos... tout est gardé pendant que tu écris -----
+const PR_DK = 'pr_draft_kit';
+const prKitEtat = () => { const v = id => { const e = document.getElementById(id); return e ? e.value : ''; }; const c = document.getElementById('prKTemp'); return { kid: PR.kf ? PR.kf.id : null, items: PR.kf ? PR.kf.items : [], nom: v('prKNom'), lieu: v('prKLieu'), desc: v('prKDesc'), temp: c ? c.checked : false, exp: v('prKExp') }; };
+let prKdTimer = null;
+function prKitDraftSave(){
+  clearTimeout(prKdTimer);
+  prKdTimer = setTimeout(() => {
+    if(!PR.kf || !document.getElementById('prKitF')) return;
+    const e = prKitEtat();
+    try {
+      if(JSON.stringify({ ...e, kid: 0 }) === PR.kf0){ const o = JSON.parse(localStorage.getItem(PR_DK) || 'null'); if(o && o.kid === PR.kf.id) localStorage.removeItem(PR_DK); }
+      else localStorage.setItem(PR_DK, JSON.stringify({ ...e, t: Date.now() }));
+    } catch(x){}
+  }, 350);
+}
+function prKitDraftClear(){ clearTimeout(prKdTimer); try { localStorage.removeItem(PR_DK); } catch(e){} }
+function prKitDraftOuvrir(box){
+  if(!PR.kf || !box) return;
+  PR.kf0 = JSON.stringify({ ...prKitEtat(), kid: 0 });
+  let d = null; try { d = JSON.parse(localStorage.getItem(PR_DK) || 'null'); } catch(e){}
+  if(d && d.kid === PR.kf.id && Date.now() - d.t < 24 * 3600000 && JSON.stringify({ ...d, kid: 0, t: undefined }) !== PR.kf0){
+    PR.kf.items = Array.isArray(d.items) ? d.items : PR.kf.items;
+    const set = (id, v) => { const e = document.getElementById(id); if(e && v != null) e.value = v; };
+    set('prKNom', d.nom); set('prKLieu', d.lieu); set('prKDesc', d.desc); set('prKExp', d.exp);
+    const c = document.getElementById('prKTemp'); if(c){ c.checked = !!d.temp; const x = document.getElementById('prKExp'); if(x) x.disabled = !c.checked; }
+    prKitItems();
+    const host = box.querySelector('.modal-wrap') || box, b = document.createElement('div'); b.className = 'hz-draft';
+    b.innerHTML = '<span>Brouillon repris : ce que tu avais écrit est remis.</span><button type="button">Repartir de zéro</button>';
+    b.querySelector('button').onclick = () => { prKitDraftClear(); agCloseSheet('prKitF'); prKitForm(PR.kf.id || undefined); };
+    host.insertBefore(b, host.firstChild);
+  }
+  const save = () => prKitDraftSave();
+  box.addEventListener('input', save); box.addEventListener('change', save); box.addEventListener('click', () => setTimeout(save, 0));
+}
+
 window.prKitNom = function(k, v){ const i = PR.kf.items[k]; const n = nd(String(v).trim()); if(i && n) i.nom = n; prKitItems(); };
 window.prKitQte = function(k, d){ const i = PR.kf.items[k]; if(i){ i.qte = Math.max(1, (Number(i.qte) || 1) + d); prKitItems(); } };
 window.prKitAjout = function(depuisMat){
@@ -884,7 +922,7 @@ window.prKitGo = async function(){
   const r = await prKitSauver(PR.kf.id, nom, nd(document.getElementById('prKDesc').value.trim()), PR.kf.items, extra);
   if(b) b.disabled = false;
   if(!r) return;
-  agCloseSheet('prKitF'); if(document.getElementById('prKits')) prKits();
+  prKitDraftClear(); agCloseSheet('prKitF'); if(document.getElementById('prKits')) prKits();
   if(addTo && prGet(addTo)){ const p = prGet(addTo); if(!p.items.some(i => i.kit_id === r.id)){ p.items.push(...prItemsDuKit(r)); prSauverItems(p); } prVueMaj(addTo); }
   prRender(); agToast('Kit enregistré : ' + nom);
 };
@@ -893,7 +931,7 @@ window.prKitSuppr = async function(id){
   if(!await agConfirm(`Supprimer le kit "${k.nom}" ? Les checklists déjà faites gardent leur liste.`)) return;
   if(!await dbDelete('kits', id)) return;
   PR.kits = PR.kits.filter(x => x.id !== id);
-  agCloseSheet('prKitF'); prKits(); prRender();
+  prKitDraftClear(); agCloseSheet('prKitF'); prKits(); prRender();
 };
 // Après l'événement : les kits temporaires périmés et les choses temporaires des checklists passées disparaissent
 async function prNettoyer(){
