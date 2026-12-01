@@ -1424,7 +1424,8 @@ function agSideDo(k){
     data: () => typeof otOpenData === 'function' ? (otOpenData(), true) : false,
     perso: () => call(window.nsOuvrir),
     vision: () => call(window.visionOuvrir),
-    aide: () => call(window.caOuvrir)
+    aide: () => call(window.caOuvrir),
+    legende: () => call(window.legendeOuvrir)
   }[k];
   let ok = false;
   try { ok = !!(run && run()); } catch(e){ ok = false; }
@@ -1462,7 +1463,7 @@ function agBuildSide(){
       ${grp('reglages', 'Réglages et aide',
         tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('ns-side', 'palette', 'Personnaliser', 'perso') +
         `<button class="ag-side-it" onclick="agOpenThemes()"><span class="si">${agIcon('palette', 18)}</span><span class="sl">Thème</span></button>` +
-        tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('ca-side', 'info', 'Centre d\'aide', 'aide') +
+        tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('lg-side', 'bulb', 'Légende des boutons', 'legende') + tool('ca-side', 'info', 'Centre d\'aide', 'aide') +
         `<button class="ag-side-it" onclick="typeof openProfileModal==='function'&&openProfileModal()"><span class="si">${agIcon('user', 18)}</span><span class="sl">Mon profil</span></button>`, false)}
     </div>`;
   side.addEventListener('toggle', agSideSave, true);
@@ -1539,7 +1540,7 @@ function agFixDrawer(){
     // Même organisation que la barre de gauche du PC, construite ici en une seule fois :
     // onglets, outils (Fichiers, Mes liens...) et réglages, rangés en groupes repliables.
     // Les outils ajoutés plus tôt par d'autres fichiers sont retirés : ils sont remplacés par ceux-ci.
-    document.querySelectorAll('.side-drawer .drawer-nav.ag-theme-btn, .side-drawer .drawer-nav.hc-drawer, .side-drawer .drawer-nav.lk-drawer, .side-drawer .drawer-nav.cf-drawer, .side-drawer .drawer-nav.lc-drawer, .side-drawer .drawer-nav.ca-drawer, .side-drawer .drawer-nav.ns-drawer, .side-drawer .drawer-nav.hz-vision-btn, .side-drawer .drawer-nav.ot-nt-btn, .side-drawer .drawer-nav.ot-data-btn').forEach(x => x.remove());
+    document.querySelectorAll('.side-drawer .drawer-nav.lg-drawer, .side-drawer .drawer-nav.ag-theme-btn, .side-drawer .drawer-nav.hc-drawer, .side-drawer .drawer-nav.lk-drawer, .side-drawer .drawer-nav.cf-drawer, .side-drawer .drawer-nav.lc-drawer, .side-drawer .drawer-nav.ca-drawer, .side-drawer .drawer-nav.ns-drawer, .side-drawer .drawer-nav.hz-vision-btn, .side-drawer .drawer-nav.ot-nt-btn, .side-drawer .drawer-nav.ot-data-btn').forEach(x => x.remove());
     const saved = (() => { try { return JSON.parse(localStorage.getItem('ag_drawer_open') || 'null'); } catch(e){ return null; } })();
     const tab = t => `<button class="drawer-nav" data-tab="${t}" onclick="drawerNavigate('${t}')"><span class="nav-icon">${agIcon(AG_TAB_ICONS[t], 16)}</span><span>${AG_TAB_LABELS[t]}</span></button>`;
     const tool = (cls, ic, label, k) => `<button class="drawer-nav ${cls}" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agSideDo('${k}')"><span class="nav-icon">${agIcon(ic, 16)}</span><span>${label}</span></button>`;
@@ -1553,7 +1554,7 @@ function agFixDrawer(){
       + grp('reglages', 'Réglages et aide',
           tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('ns-drawer', 'palette', 'Personnaliser', 'perso')
           + `<button class="drawer-nav ag-theme-btn" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agOpenThemes()"><span class="nav-icon">${agIcon('palette', 16)}</span><span>Thème</span></button>`
-          + tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('ca-drawer', 'info', 'Centre d\'aide', 'aide'), false);
+          + tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('lg-drawer', 'bulb', 'Légende des boutons', 'legende') + tool('ca-drawer', 'info', 'Centre d\'aide', 'aide'), false);
     sec.addEventListener('toggle', () => {
       const st = {}; sec.querySelectorAll('details.drawer-grp').forEach(d => { st[d.dataset.g] = d.open; });
       try { localStorage.setItem('ag_drawer_open', JSON.stringify(st)); } catch(e){}
@@ -1627,6 +1628,8 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'suivi.js?v=1'; document.body.appendChild(sc); })();
 // Frais des opérateurs (Wave, Orange Money, MTN, Moov...) (fichier frais.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'frais.js?v=1'; document.body.appendChild(sc); })();
+// Légende des boutons : l'image de chaque bouton sans nom et ce qu'il fait (fichier legende.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Créations : affiches, stories, mosaïques, cadres, carrousels (fichier creations.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'creations.js?v=9'; sc.onload = () => { const a = document.createElement('script'); a.src = 'animations.js?v=8'; a.onload = () => { const b = document.createElement('script'); b.src = 'montage.js?v=7'; b.onload = () => { const c = document.createElement('script'); c.src = 'styles-montage.js?v=6'; c.onload = () => { const d = document.createElement('script'); d.src = 'video-plus.js?v=2'; d.onload = () => { const e = document.createElement('script'); e.src = 'rushs.js?v=2'; e.onload = () => { const m1 = document.createElement('script'); m1.src = 'montage-plus.js?v=1'; m1.onload = () => { const m2 = document.createElement('script'); m2.src = 'rythme.js?v=1'; m2.onload = () => { const m3 = document.createElement('script'); m3.src = 'musique-libre.js?v=1'; m3.onload = () => { const f = document.createElement('script'); f.src = 'crea-brouillons.js?v=5'; f.onload = () => { const h = document.createElement('script'); h.src = 'brouillons-ligne.js?v=1'; h.onload = () => { const g = document.createElement('script'); g.src = 'editeur.js?v=2'; g.onload = () => { const mp = document.createElement('script'); mp.src = 'montage-pro.js?v=1'; mp.onload = () => { const mb = document.createElement('script'); mb.src = 'montage-pistes.js?v=1'; mb.onload = () => { const mc = document.createElement('script'); mc.src = 'montage-medias.js?v=2'; mc.onload = () => { const md = document.createElement('script'); md.src = 'montage-reglages.js?v=1'; md.onload = () => { const me = document.createElement('script'); me.src = 'montage-securite.js?v=1'; me.onload = () => { const mf = document.createElement('script'); mf.src = 'montage-transitions.js?v=1'; document.body.appendChild(mf); }; document.body.appendChild(me); }; document.body.appendChild(md); }; document.body.appendChild(mc); }; document.body.appendChild(mb); }; document.body.appendChild(mp); }; document.body.appendChild(g); }; document.body.appendChild(h); }; document.body.appendChild(f); }; document.body.appendChild(m3); }; document.body.appendChild(m2); }; document.body.appendChild(m1); }; document.body.appendChild(e); }; document.body.appendChild(d); }; document.body.appendChild(c); }; document.body.appendChild(b); }; document.body.appendChild(a); }; document.body.appendChild(sc); })();
 
