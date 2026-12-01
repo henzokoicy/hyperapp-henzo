@@ -298,10 +298,10 @@ window.prVoir = function(id){
 };
 // Les choses regroupées par catégorie (ou par rangement : sac, carton...)
 function prGroupes(p){
-  const mode = PR.vue === 'lieu' && p.items.some(i => i.lieu) ? 'lieu' : 'cat';
+  const mode = (PR.vue === 'lieu' || PR.vue === 'grand') && p.items.some(i => i.lieu) ? PR.vue : 'cat';
   const g = [], idx = new Map();
   p.items.forEach(it => {
-    const nom = mode === 'lieu' ? (it.lieu || 'Sans rangement') : (it.cat || 'Essentiel');
+    const nom = mode === 'lieu' ? (it.lieu ? prChemin(it.lieu) : 'Sans rangement') : mode === 'grand' ? (it.lieu ? prGrand(it.lieu) : 'Sans rangement') : (it.cat || 'Essentiel');
     let x = idx.get(nom); if(!x){ x = { nom, items: [], kitId: null, mode }; idx.set(nom, x); g.push(x); }
     x.items.push(it); if(mode === 'cat' && it.kit_id) x.kitId = it.kit_id;
   });
@@ -309,7 +309,7 @@ function prGroupes(p){
 }
 const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.filter(i => i.pris).length, total: u.length }; };
 function prRowHtml(p, it){
-  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(it.lieu) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
+  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(PR.vue === 'grand' ? it.lieu : prChemin(it.lieu)) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
   const sl = it.chef ? prSousDe(p, it) : [], badge = it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '';
   return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}">
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
@@ -349,9 +349,9 @@ function prVueMaj(id){
       ${fini || p.statut === 'finie' ? `<button class="ck-big" onclick="prBilan(${id})">${p.bilan ? 'Voir le bilan' : 'Faire le bilan'}</button>` : ''}
     </div>
     ${conseils.length ? `<details class="ck-tips"><summary>${agIcon('bulb', 14)} Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
-    ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par catégorie</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par rangement</button></div>` : ''}
+    ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' && PR.vue !== 'grand' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par catégorie</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par rangement</button>${p.items.some(i => i.lieu && prChaine(i.lieu).length > 1) ? `<button type="button" class="${PR.vue === 'grand' ? 'on' : ''}" onclick="prMode(${id},'grand')">${agIcon('bag', 14)} Par grand sac</button>` : ''}</div>` : ''}
     ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"><div class="ck-gt"><b>${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
-        <div class="ck-gb">${g.mode === 'lieu' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode === 'lieu' && g.nom !== 'Sans rangement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? `<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>` : ''}</div></div>
+        <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? `<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>` : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
     <div class="ck-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
       <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> <span>Juste pour cet événement <small>(disparaît après)</small></span></label></div>
@@ -458,7 +458,7 @@ window.prMonter = function(id, iid, d){
     const sib = p.items.filter(x => x.sur_id === it.sur_id && !x.chef), i = sib.indexOf(it), o = sib[i + d]; if(!o) return;
     const a = p.items.indexOf(it), b = p.items.indexOf(o); p.items[a] = o; p.items[b] = it;
   } else {
-    const blocs = prBlocs(p), cle = b => (PR.vue === 'lieu' ? (b[0].lieu || '') : (b[0].cat || 'Essentiel'));
+    const blocs = prBlocs(p), cle = b => (PR.vue === 'lieu' ? (b[0].lieu || '') : PR.vue === 'grand' ? prGrand(b[0].lieu || '') : (b[0].cat || 'Essentiel'));
     const i = blocs.findIndex(b => b.includes(it)); let j = i + d;
     while(blocs[j] && cle(blocs[j]) !== cle(blocs[i])) j += d;
     if(!blocs[j]) return;
@@ -724,12 +724,31 @@ window.prBilanGo = async function(id){
 
 // ---------- Mes modèles : ta propre liste de base pour chaque thème ----------
 const PR_MOD_LS = 'pr_modeles';
+// ----- Un sac dans un autre sac : « Pochette flash » est rangée dans « Valise noire » -----
+const PR_LX_LS = 'pr_lieux';
+PR.lieuxDans = PR.lieuxDans || {};
+try { PR.lieuxDans = JSON.parse(localStorage.getItem(PR_LX_LS) || '{}') || {}; } catch(e){ PR.lieuxDans = {}; }
+const prChaine = l => { const o = []; let c = l; while(c && !o.includes(c) && o.length < 5){ o.push(c); c = PR.lieuxDans[c] || ''; } return o; };
+const prGrand = l => { const c = prChaine(l); return c[c.length - 1] || ''; };
+const prChemin = l => prChaine(l).join(' › ');
+async function prLieuxSauver(){
+  try { localStorage.setItem(PR_LX_LS, JSON.stringify(PR.lieuxDans)); } catch(e){}
+  try {
+    const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null; if(!u) return;
+    const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', u.id).maybeSingle();
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_lieux: PR.lieuxDans });
+    if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
+    else await sb.from('user_settings').upsert({ user_id: u.id, user_preferences: prefs }, { onConflict: 'user_id' });
+  } catch(e){ console.warn('lieux', e); }
+}
 async function prModelesCharger(){
   try { PR.modeles = JSON.parse(localStorage.getItem(PR_MOD_LS) || '{}') || {}; } catch(e){ PR.modeles = {}; }
   try {
     const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null;
     if(u){
       const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', u.id).maybeSingle();
+      const lx = data && data.user_preferences && data.user_preferences.checklist_lieux;
+      if(lx && typeof lx === 'object'){ PR.lieuxDans = lx; try { localStorage.setItem(PR_LX_LS, JSON.stringify(lx)); } catch(e){} }
       const m = data && data.user_preferences && data.user_preferences.checklist_modeles;
       if(m && typeof m === 'object'){ PR.modeles = m; try { localStorage.setItem(PR_MOD_LS, JSON.stringify(m)); } catch(e){} }
     }
@@ -836,11 +855,11 @@ window.prSousMove = function(k, m, d){ const s = PR.kf.items[k] && PR.kf.items[k
 const PR_SOUS_IDEES = ['Batterie', 'Chargeur', 'Piles', 'Câble', 'Carte mémoire', 'Housse'];
 // Où est rangée cette chose ? Par défaut : comme le kit (ou comme l'objet du dessus). Sinon : son propre endroit.
 function prLieuLabel(k, m, t){
-  if(t.lieu) return 'Rangé dans : ' + E(t.lieu);
+  if(t.lieu) return 'Rangé dans : ' + E(prChemin(t.lieu));
   const kit = (document.getElementById('prKLieu') || {}).value || '';
   const parent = m >= 0 ? PR.kf.items[k].lieu : '';
-  if(parent) return 'Comme l\'objet : ' + E(parent);
-  return kit ? 'Même endroit que le kit : ' + E(kit) : 'Choisir où c\'est rangé';
+  if(parent) return 'Comme l\'objet : ' + E(prChemin(parent));
+  return kit ? 'Même endroit que le kit : ' + E(prChemin(kit)) : 'Choisir où c\'est rangé';
 }
 window.prKitLieu = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
@@ -852,6 +871,7 @@ window.prKitLieu = function(k, m){
       <button type="button" class="ck-big ${t.lieu ? '' : 'ok'}" onclick="prKitLieuGo('')">Même endroit que le kit</button>
       ${connus.map(l => `<button type="button" class="ck-big ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${agIcon('bag', 16)} ${E(l)}</button>`).join('')}
     </div>
+    ${connus.filter(l => l in PR.lieuxDans || PR.lieuxDans[l]).length ? `<div class="ag-hint" style="margin:14px 0 4px">Un sac dans un autre sac :</div><div class="kc-rels">${connus.map(l => `<button type="button" onclick="prLieuDans(${E(JSON.stringify(l))})"><span>${E(l)}</span><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand sac'}</small>${agIcon('edit', 14)}</button>`).join('')}</div>` : ''}
     <label for="prKLieuN">Un autre endroit</label>
     <div class="kc-add"><input id="prKLieuN" data-iac-off placeholder="Ex : Pochette noire, Sac rouge" onkeydown="if(event.key==='Enter')prKitLieuGo(this.value)"><button type="button" onclick="prKitLieuGo(document.getElementById('prKLieuN').value)">Choisir</button></div>`);
 };
@@ -860,6 +880,28 @@ window.prKitLieuGo = function(v){
   v = nd(String(v || '').trim());
   if(v) t.lieu = v; else delete t.lieu;
   agCloseSheet('prKLieuS'); prKitItems();
+  if(v && !(v in PR.lieuxDans)) prLieuDans(v); // première fois : ce sac est-il dans un plus grand sac ?
+};
+// « Ce sac est lui-même rangé dans… » (ex. pochette flash dans la valise noire)
+window.prLieuDans = function(l){
+  PR.ld = l;
+  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat(Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans)))].filter(x => x && x !== l && !prChaine(x).includes(l));
+  const cur = PR.lieuxDans[l] || '';
+  agSheet('prKLieuD', `<h3>« ${E(l)} » est rangé dans quoi ?</h3>
+    <div class="ag-hint" style="margin-top:0">Si ce sac est lui-même dans un plus grand sac (une valise, un carton), dis-le : tu sauras où le trouver et tu pourras tout vérifier par grand sac.</div>
+    <div class="ph-btns">
+      <button type="button" class="ck-big ${cur ? '' : 'ok'}" onclick="prLieuDansGo('')">Dans rien : c'est le grand sac</button>
+      ${connus.map(x => `<button type="button" class="ck-big ${cur === x ? 'ok' : ''}" onclick="prLieuDansGo(${E(JSON.stringify(x))})">${agIcon('bag', 16)} ${E(x)}</button>`).join('')}
+    </div>
+    <label for="prLDN">Un autre grand sac</label>
+    <div class="kc-add"><input id="prLDN" data-iac-off placeholder="Ex : Valise noire, Carton du placard" onkeydown="if(event.key==='Enter')prLieuDansGo(this.value)"><button type="button" onclick="prLieuDansGo(document.getElementById('prLDN').value)">Choisir</button></div>`);
+};
+window.prLieuDansGo = function(v){
+  const l = PR.ld; if(!l) return;
+  v = nd(String(v || '').trim());
+  if(v && (v === l || prChaine(v).includes(l))){ agToast('Un sac ne peut pas être dans lui-même', 'info'); return; }
+  PR.lieuxDans[l] = v; prLieuxSauver();
+  agCloseSheet('prKLieuD'); prKitItems(); agToast(v ? `« ${l} » est dans « ${v} »` : `« ${l} » : grand sac`);
 };
 function prKitCard(k, m, t, haut, bas, sup, nomFn, qm, qp, extra){
   // une grande carte douce : photo + nom + détail, puis quantité, déplacer et supprimer bien séparés
@@ -1396,6 +1438,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kc2 .kc-nom{font-size:16px}
 .kc-dup{flex:none;width:44px!important;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}.kc2 .kc-dup{background:var(--card2)}
 .kc-new{animation:kcNew 1.4s ease}@keyframes kcNew{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+.kc-rels{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.kc-rels button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);cursor:pointer;text-align:left;margin:0;width:100%}.kc-rels button span{flex:1;font-weight:600}.kc-rels small{color:var(--muted);font-size:12px}
 .kc-lieu{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 14px;border-radius:13px;border:1px dashed var(--border);background:transparent;color:var(--muted);font-size:14px;text-align:left;cursor:pointer;margin:0}.kc-lieu span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kc-lieu.set{border-style:solid;color:var(--text);background:var(--card)}
 .kc-bar{display:flex;align-items:center;gap:10px}
 .kc-qty{display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:3px}.kc2 .kc-qty{background:var(--card2)}
