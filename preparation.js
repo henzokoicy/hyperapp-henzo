@@ -350,7 +350,7 @@ function prVueMaj(id){
     </div>
     ${conseils.length ? `<details class="ck-tips"><summary>${agIcon('bulb', 14)} Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
     ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' && PR.vue !== 'grand' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par catégorie</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par rangement</button>${p.items.some(i => i.lieu && prChaine(i.lieu).length > 1) ? `<button type="button" class="${PR.vue === 'grand' ? 'on' : ''}" onclick="prMode(${id},'grand')">${agIcon('bag', 14)} Par grand sac</button>` : ''}</div>` : ''}
-    ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"><div class="ck-gt"><b>${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom))},()=>prVueMaj(${id}))">${prLieuImg(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom, 30) || agIcon('camera', 15)}</span>` : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
+    ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"><div class="ck-gt"><b>${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? (g.mode === 'lieu' ? g.nom.split(' › ') : [g.nom]).map(n => `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(n))},()=>prVueMaj(${id}))" title="Photo : ${E(n)}">${prLieuImg(n, 30) || agIcon('camera', 15)}</span>`).join('') : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
         <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? `<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>` : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
     <div class="ck-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
@@ -914,11 +914,12 @@ window.prLieuDans = function(l){
     <div class="ph-row"><div class="ph-mini" id="prLDPh" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">${PR.lieuxPhotos[l] ? `<img src="${E(PR.lieuxPhotos[l])}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">Photo de « ${E(l)} »</button></div>
     <div class="ph-btns" style="margin-top:12px">
       <button type="button" class="ck-big ${cur ? '' : 'ok'}" onclick="prLieuDansGo('')">Dans rien : c'est le grand sac</button>
-      ${connus.map(x => `<button type="button" class="ck-big ${cur === x ? 'ok' : ''}" onclick="prLieuDansGo(${E(JSON.stringify(x))})">${agIcon('bag', 16)} ${E(x)}</button>`).join('')}
+      ${connus.map(x => `<div class="lx-r"><button type="button" class="ck-big lx-main ${cur === x ? 'ok' : ''}" onclick="prLieuDansGo(${E(JSON.stringify(x))})">${prLieuImg(x, 30) || agIcon('bag', 16)} ${E(x)}</button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(x))},prLDRef)" aria-label="Photo de ${E(x)}">${agIcon('camera', 18)}</button></div>`).join('')}
     </div>
     <label for="prLDN">Un autre grand sac</label>
     <div class="kc-add"><input id="prLDN" data-iac-off placeholder="Ex : Valise noire, Carton du placard" onkeydown="if(event.key==='Enter')prLieuDansGo(this.value)"><button type="button" onclick="prLieuDansGo(document.getElementById('prLDN').value)">Choisir</button></div>`);
 };
+window.prLDRef = function(){ if(PR.ld && document.getElementById('prKLieuD')) prLieuDans(PR.ld); prKLieuPhMaj(); };
 window.prLDPhMaj = function(){ const b = document.getElementById('prLDPh'), l = PR.ld; if(b) b.innerHTML = l && PR.lieuxPhotos[l] ? `<img src="${E(PR.lieuxPhotos[l])}" alt="">` : agIcon('camera', 22); };
 window.prLieuDansGo = function(v){
   const l = PR.ld; if(!l) return;
@@ -927,12 +928,19 @@ window.prLieuDansGo = function(v){
   PR.lieuxDans[l] = v; prLieuxSauver();
   agCloseSheet('prKLieuD'); prKitItems(); agToast(v ? `« ${l} » est dans « ${v} »` : `« ${l} » : grand sac`);
 };
+// Le sac de cette chose, et le grand sac qui le contient : une photo pour chacun
+function prLieuEff(k, m, t){ return t.lieu || (m >= 0 ? PR.kf.items[k].lieu : '') || nd(String((document.getElementById('prKLieu') || {}).value || '').trim()); }
+function prLieuxPhotosHtml(l){
+  const ch = prChaine(l); if(!ch.length) return '';
+  return `<div class="kc-lph">${ch.map(n => `<button type="button" class="kc-lp ${PR.lieuxPhotos[n] ? 'has' : ''}" onclick="prLieuPhoto(${E(JSON.stringify(n))},prKLieuPhMaj)" title="Photo : ${E(n)}">${prLieuImg(n, 34) || `<span class="kc-lpc">${agIcon('camera', 16)}</span>`}<span>${E(n)}</span></button>`).join('')}</div>`;
+}
 function prKitCard(k, m, t, haut, bas, sup, nomFn, qm, qp, extra){
   // une grande carte douce : photo + nom + détail, puis quantité, déplacer et supprimer bien séparés
   const q = Number(t.qte) || 1, sous = m >= 0;
   return `<div class="kc ${sous ? 'kc2' : ''}">
     <div class="kc-top">${prKitPh(k, m, t)}<div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${nomFn}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div><button type="button" class="kc-dup" onclick="prKitDup(${k},${m})" aria-label="Dupliquer" title="Dupliquer pour modifier la copie">${agIcon('copy', 18)}</button></div>
     <button type="button" class="kc-lieu ${t.lieu ? 'set' : ''}" onclick="prKitLieu(${k},${m})">${prLieuImg(t.lieu, 24) || agIcon('bag', 15)}<span>${prLieuLabel(k, m, t)}</span>${agIcon('chev', 14)}</button>
+    ${prLieuxPhotosHtml(prLieuEff(k, m, t))}
     <div class="kc-bar">
       <div class="kc-qty"><button type="button" onclick="${qm}" aria-label="Moins">−</button><b>${q}</b><button type="button" onclick="${qp}" aria-label="Plus">+</button></div>
       ${prMv(haut[0], bas[0], haut[1], bas[1])}
@@ -1463,6 +1471,8 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kc-dup{flex:none;width:44px!important;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}.kc2 .kc-dup{background:var(--card2)}
 .kc-new{animation:kcNew 1.4s ease}@keyframes kcNew{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 .lx-ph{border-radius:8px;object-fit:cover;flex:none;vertical-align:middle}.lx-hd{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:8px;border:1px dashed var(--border);color:var(--muted);margin-right:8px;cursor:pointer;overflow:hidden;vertical-align:middle}.lx-hd .lx-ph{border-radius:7px}
+.kc-lph{display:flex;flex-wrap:wrap;gap:8px}
+.kc-lp{display:flex;align-items:center;gap:8px;min-height:44px;padding:5px 12px 5px 5px;border-radius:13px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;margin:0;width:auto!important}.kc2 .kc-lp{background:var(--card2)}.kc-lp .lx-ph{border-radius:9px}.kc-lpc{width:34px;height:34px;border-radius:9px;border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .lx-r{display:flex;gap:8px;align-items:stretch}.lx-r .lx-main{flex:1;min-width:0;margin:0!important}
 .lx-cam{flex:none;width:52px!important;min-height:52px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}
 .ph-btns .lx-r .ck-big{display:flex;align-items:center;justify-content:center;gap:8px}
