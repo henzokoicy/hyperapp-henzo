@@ -738,11 +738,12 @@ window.prKitForm = function(id, o){
 };
 function prKitItems(){
   const el = document.getElementById('prKItems'); if(!el || !PR.kf) return;
-  el.innerHTML = PR.kf.items.map((i, k) => `<div class="pr-it"><label><span>${E(i.nom)}</span></label>
+  el.innerHTML = PR.kf.items.map((i, k) => `<div class="pr-it"><label><input class="pr-nom" value="${E(i.nom)}" aria-label="Nom (modifiable)" onchange="prKitNom(${k},this.value)"></label>
     <div class="pr-q"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">-</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div>
     <button type="button" class="pr-x" onclick="PR.kf.items.splice(${k},1);prKitItems()" aria-label="Retirer">${agIcon('trash', 14)}</button></div>`).join('') || '<div class="ag-hint">Ajoute les choses de ce kit.</div>';
 }
 window.prKitItems = prKitItems;
+window.prKitNom = function(k, v){ const i = PR.kf.items[k]; const n = nd(String(v).trim()); if(i && n) i.nom = n; prKitItems(); };
 window.prKitQte = function(k, d){ const i = PR.kf.items[k]; if(i){ i.qte = Math.max(1, (Number(i.qte) || 1) + d); prKitItems(); } };
 window.prKitAjout = function(depuisMat){
   const inp = document.getElementById('prKAdd');
@@ -937,6 +938,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-btn{min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 14px inherit;cursor:pointer;margin:0;width:auto!important}.ck-btn.dng{color:var(--red,#ff6b6b)}
 .ck-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px}.ck-add input:first-child{flex:1 1 180px;min-width:0}.ck-add input[type=number]{width:70px;flex:none}.ck-add .ck-big{width:auto;flex:1 1 100px;margin:0}
 .ck-tmp{display:flex;gap:8px;align-items:center;flex:1 1 100%;margin:2px 0 0;font-size:13.5px;color:var(--text);cursor:pointer}.ck-tmp small{color:var(--muted)}
+.pr-it input.pr-nom{flex:1;min-width:0;width:100%;background:transparent;border:0;border-bottom:1px dashed transparent;border-radius:0;padding:6px 0;margin:0;font-size:14px;color:var(--text)}.pr-it input.pr-nom:focus{outline:none;border-bottom-color:var(--accent)}
 .ck-tmp input[type=checkbox]{width:22px!important;height:22px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--accent)}
 .ck-tmp>span{flex:1;min-width:0}
 .ck-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.ck-foot button{min-height:46px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);font:600 13.5px inherit;cursor:pointer;margin:0;width:auto!important;padding:0 10px}.ck-foot button.dng{color:var(--red,#ff6b6b);grid-column:1/-1}
