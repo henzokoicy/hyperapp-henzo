@@ -132,18 +132,19 @@ const ib = (name, title, cls, js) => `<button class="ibtn ${cls || ''}" type="bu
 const SOCIAL_RE = /(instagram|facebook|fb\.com|tiktok|twitter|(^|\.)x\.com|linkedin|pinterest|snapchat|threads\.net|whatsapp|wa\.me|t\.me|telegram|behance|dribbble)/i;
 const MEDIA_RE = /(youtube|youtu\.be|vimeo|spotify|soundcloud|deezer|dailymotion|twitch)/i;
 const kindOf = u => { const h = host(u); return SOCIAL_RE.test(h) ? 'social' : MEDIA_RE.test(h) ? 'media' : 'other'; };
-const CATS = [['all', 'Tous'], ['social', 'Réseaux sociaux'], ['media', 'Vidéos et musique'], ['note', 'Notes'], ['insp', 'Inspirations'], ['coffre', 'Du coffre-fort'], ['tarifs', 'Tarifs'], ['other', 'Autres sites'], ['hidden', 'Cachés']];
+const CATS = [['all', 'Tous'], ['social', 'Réseaux sociaux'], ['media', 'Vidéos et musique'], ['note', 'Notes'], ['insp', 'Inspirations'], ['coffre', 'Du coffre-fort'], ['clients', 'Liens clients'], ['sites', 'Sites Henzo'], ['other', 'Autres sites'], ['hidden', 'Cachés']];
 const CAT_DESC = {
   all: 'Tous tes liens importants, les mêmes sur ton téléphone et ton PC. Touche une carte pour ouvrir le lien.',
   social: 'Instagram, Facebook, TikTok, LinkedIn...',
   media: 'YouTube, Vimeo, Spotify...',
   note: 'Les liens venus de ton bloc-notes.',
   insp: 'Les liens venus de tes inspirations.',
-  tarifs: 'Les liens de ta page de tarifs, de tes collections, de la réservation en ligne et de ton portfolio.',
+  clients: 'Ce que tu envoies à tes clients : page de tarifs, collections, réservation, promos, moodboards, contrats, paiements, galeries et espaces équipe. Ils se mettent à jour tout seuls.',
+  sites: 'Les sites de Henzo Studio : Henzo Cloud, galerie clients...',
   coffre: 'Les adresses que tu as choisi de rendre visibles depuis ton coffre-fort (jamais les mots de passe).',
   other: 'Les autres sites.',
   hidden: 'Les liens que tu as cachés : ils ne s\'affichent pas dans les autres catégories.',
-  import: 'Des liens trouvés dans tes notes, tes inspirations et tes tarifs, pas encore dans Mes liens.',
+  import: 'Des liens trouvés dans tes notes et tes inspirations, pas encore dans Mes liens.',
 };
 function inCat(l, k){
   if(k === 'hidden') return !!l.hidden;
@@ -152,7 +153,9 @@ function inCat(l, k){
   if(k === 'note') return l.source === 'note';
   if(k === 'insp') return l.source === 'inspiration';
   if(k === 'coffre') return l.source === 'coffre';
-  if(k === 'tarifs') return l.source === 'tarifs';
+  if(k === 'clients') return CLIENT_SRC.includes(l.source);
+  if(k === 'sites') return l.source === 'outils';
+  if(k === 'other') return !l.source && kindOf(l.url) === 'other'; // les liens venus d'une autre partie de la Super App ont leur propre catégorie
   return kindOf(l.url) === k;
 }
 const catLabel = k => k === 'import' ? 'À importer' : (CATS.find(c => c[0] === k) || CATS[0])[1];
@@ -210,7 +213,8 @@ function cardHtml(l){
       ${ib('trash', 'Supprimer', 'del', `lkDel('${l.id}')`)}
     </div></div>`;
 }
-const SRC = { note: ['📝', 'Note'], inspiration: ['💫', 'Inspiration'], coffre: ['🔑', 'Coffre-fort'], tarifs: ['💶', 'Tarifs'] };
+const SRC = { note: ['📝', 'Note'], inspiration: ['💫', 'Inspiration'], coffre: ['🔑', 'Coffre-fort'], tarifs: ['💶', 'Tarifs'], promos: ['🎟', 'Promo'], mood: ['🖼', 'Moodboard'], contrat: ['📄', 'Contrat'], equipe: ['👥', 'Équipe'], paiement: ['💳', 'Paiement'], galerie: ['📸', 'Galerie'], outils: ['🌐', 'Site Henzo'] };
+const CLIENT_SRC = ['tarifs', 'promos', 'mood', 'contrat', 'equipe', 'paiement', 'galerie'];
 function pendCardHtml(x, i){
   return `<div class="f">
     <div class="th lk-th" onclick="window.open('${E(x.url)}','_blank','noopener,noreferrer')" title="Ouvrir le lien">${(SRC[x.source] || SRC.note)[0]}<small>${E(host(x.url))}</small></div>
@@ -240,7 +244,7 @@ function renderList(){
     const p = pendingAll().filter(x => !q || (x.title + ' ' + x.url + ' ' + x.from).toLowerCase().includes(q));
     set('lkCount', e => { e.textContent = `${p.length} lien${p.length > 1 ? 's' : ''}`; });
     const all = pendingAll();
-    box.innerHTML = p.length ? `<div class="fm-grid">${p.map(x => pendCardHtml(x, all.indexOf(x))).join('')}</div>` : '<p class="hint">Rien à importer : tous les liens de tes notes, inspirations et tarifs sont déjà dans Mes liens.</p>';
+    box.innerHTML = p.length ? `<div class="fm-grid">${p.map(x => pendCardHtml(x, all.indexOf(x))).join('')}</div>` : '<p class="hint">Rien à importer : tous les liens de tes notes et inspirations sont déjà dans Mes liens.</p>';
     return;
   }
   const rows = LK.list.filter(l => (q ? !l.hidden || LK.cat === 'hidden' : inCat(l, LK.cat)) && (!q || (l.title + ' ' + l.url + ' ' + l.note).toLowerCase().includes(q)))
@@ -290,6 +294,7 @@ async function open(){
         <button class="fm-item" type="button" onclick="lkAddFocus()"><span>+ Ajouter un lien</span></button>
         <div class="fm-grp">Mes liens</div><div id="lkCats"></div><div id="lkImp"></div>
         <div class="fm-grp">Réglages</div>
+        <button class="fm-item" type="button" onclick="lkRestoreOff()" title="Remet les liens automatiques que tu avais supprimés"><span>↺ Réafficher les liens retirés</span></button>
         <button class="fm-item" id="lkDetect" type="button"><span>...</span></button>
         <button class="fm-item" type="button" onclick="agCloseSheet('lkSheet')"><span>✕ Fermer</span></button>
       </div></aside>
@@ -305,7 +310,7 @@ async function open(){
     <p class="hint" style="text-align:center"><button class="chip" type="button" onclick="lkRefreshBtn()">↻ Rafraîchir</button></p></main></div>`);
   const sh = document.getElementById('lkSheet'); if(sh){ sh.classList.add('hc-full'); sh.setAttribute('data-iac-off', ''); }
   renderDetect(); renderList();
-  refreshQuiet();
+  refreshQuiet().then(() => autoSync(true));
 }
 // Mise à jour en ligne en arrière-plan (sans écraser une modification en cours d'envoi).
 async function refreshQuiet(){
@@ -335,6 +340,7 @@ window.lkDel = async id => {
   const ok = typeof agConfirm === 'function' ? await agConfirm(`Supprimer « ${l.title || host(l.url)} » ?`) : window.confirm('Supprimer ce lien ?');
   if(!ok) return;
   gone.add(id);
+  if(l.auto && l.refId) offAdd(l.refId); // retiré par toi : la synchronisation automatique ne le remet pas
   await mutate(list => { const i = list.findIndex(x => x.id === id); if(i >= 0) list.splice(i, 1); });
   renderList();
 };
@@ -461,12 +467,12 @@ function pendingFromTarifs(){
   const have = new Set(LK.list.map(l => norm(l.url))), seen = new Set();
   return tarifLinks().filter(x => { const k = norm(x.url); if(have.has(k) || seen.has(k)) return false; seen.add(k); return true; });
 }
-const pendingAll = () => pendingFromNotes().concat(pendingFromInsp(), pendingFromTarifs());
+const pendingAll = () => pendingFromNotes().concat(pendingFromInsp()); // les autres sources se synchronisent toutes seules (voir autoSync)
 function renderNotesSection(){
   const box = document.getElementById('lkNotes'); if(!box) return;
   const p = pendingAll();
   box.innerHTML = p.length ? `<div class="item" style="flex-direction:column;align-items:stretch">
-    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes, inspirations et tarifs</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
+    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes et inspirations</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
     ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(x.title || autoTitle(x.url))}</a><small>${x.source === 'inspiration' ? '💫 inspiration' : '📝 note'} « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
     ${p.length > 8 ? `<small class="ag-hint">Et ${p.length - 8} autre(s)... touche « Tout enregistrer ».</small>` : ''}</div>` : '';
 }
@@ -546,13 +552,7 @@ function decorateInsp(){
   });
 }
 // Tarifs > Partager : un bouton pour mettre tous les liens publics (tarifs, collections, réservation, portfolio) dans Mes liens.
-window.lkTarifsAdd = async () => {
-  if(!LK.loaded) await refresh();
-  const n = await saveFromNotes(pendingFromTarifs());
-  toast(n ? `${n} lien${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} dans Mes liens ✓` : 'Déjà dans Mes liens');
-  try { renderList(); } catch(e){}
-  decorateTarifs();
-};
+window.lkTarifsAdd = async () => { await autoSync(true); toast('Mes liens est à jour'); decorateTarifs(); };
 function decorateTarifs(root){
   const anchor = (root || document).querySelector('button[onclick*="crmCopyGrille"]'); if(!anchor) return;
   let b = document.getElementById('lkTarBtn');
@@ -560,8 +560,8 @@ function decorateTarifs(root){
     b = document.createElement('button'); b.id = 'lkTarBtn'; b.type = 'button'; b.className = 'btn-secondary'; b.style.cssText = 'margin:0 0 6px;width:100%';
     b.onclick = () => window.lkTarifsAdd(); anchor.insertAdjacentElement('afterend', b);
   }
-  const n = pendingFromTarifs().length;
-  b.textContent = n ? `🔗 Ajouter ${n > 1 ? 'ces ' + n + ' liens' : 'ce lien'} à Mes liens` : '🔗 Dans Mes liens ✓';
+  const have = new Set(LK.list.map(l => norm(l.url))), n = tarifLinks().filter(x => !have.has(norm(x.url))).length;
+  b.textContent = n ? `🔗 Mettre à jour Mes liens (${n} nouveau${n > 1 ? 'x' : ''})` : '🔗 Dans Mes liens ✓ (automatique)';
   b.title = 'Page de tarifs, collections, réservation en ligne et portfolio';
   if(!LK.loaded) refresh().then(() => decorateTarifs(root)).catch(() => {});
 }
@@ -623,6 +623,143 @@ function decorateTarifs(root){
     window.saveNote.__lk = true;
   }
 })();
+
+
+// ---------- Les liens des autres parties de la Super App arrivent ici tout seuls ----------
+// Tarifs, promos, moodboards, contrats, paiements en attente, galeries, espaces équipe et sites Henzo.
+// Ce qui change (nouveau, modifié, terminé) est mis à jour ; ce que tu retires toi-même ne revient pas.
+const LS_OFFR = 'lk_off_refs', LS_PAYC = 'lk_pay_codes';
+const offLocal = () => { try { return JSON.parse(lsGet(LS_OFFR) || '[]'); } catch(e){ return []; } };
+async function savePref(key, val){
+  const id = await userId(); if(!id) return;
+  const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', id).maybeSingle();
+  const prefs = Object.assign({}, (data && data.user_preferences) || {}, { [key]: val });
+  if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
+  else await sb.from('user_settings').upsert({ user_id: id, user_preferences: prefs }, { onConflict: 'user_id' });
+}
+async function offLoad(){
+  let a = offLocal();
+  try {
+    const id = await userId();
+    if(id){ const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', id).maybeSingle(); const c = data && data.user_preferences && data.user_preferences.mes_liens_off; if(Array.isArray(c)) a = [...new Set(a.concat(c))]; }
+  } catch(e){}
+  lsSet(LS_OFFR, JSON.stringify(a)); return a;
+}
+async function offAdd(ref){ const a = new Set(await offLoad()); a.add(ref); const arr = [...a]; lsSet(LS_OFFR, JSON.stringify(arr)); try { await savePref('mes_liens_off', arr); } catch(e){} }
+window.lkRestoreOff = async () => { lsSet(LS_OFFR, '[]'); try { await savePref('mes_liens_off', []); } catch(e){} await autoSync(true); toast('Liens réaffichés'); renderList(); };
+
+async function ensureLoaded(){
+  const t = [];
+  try {
+    if(typeof PX !== 'undefined' && !PX.loaded && typeof pxLoad === 'function') t.push(pxLoad().catch(() => {}));
+    else if(typeof CRM !== 'undefined' && !CRM.loaded && typeof crmLoad === 'function') t.push(crmLoad().catch(() => {}));
+    if(typeof MB !== 'undefined' && !MB.loaded && typeof mbLoad === 'function') t.push(mbLoad().catch(() => {}));
+    if(typeof CT !== 'undefined' && !CT.charge && typeof ctCharger === 'function') t.push(ctCharger().catch(() => {}));
+  } catch(e){}
+  await Promise.all(t);
+}
+// Renvoie { wanted: [{ref,url,title,src}], ok: Set(sources dont les données sont bien chargées) }
+async function collectAuto(){
+  const wanted = [], ok = new Set();
+  const add = (src, key, url, title) => { const u = extractUrl(url); if(u) wanted.push({ ref: src + ':' + key, src, url: u, title: String(title || '').trim() || autoTitle(u) }); };
+  try { // Tarifs : page, collections, réservation, portfolio
+    if(typeof PX !== 'undefined' && PX.loaded){ ok.add('tarifs'); tarifLinks().forEach(x => add('tarifs', x.refId.replace(/^tarifs:/, ''), x.url, x.title)); }
+  } catch(e){}
+  try { // Promos actives : lien de réservation avec le code
+    if(typeof CRM !== 'undefined' && CRM.loaded && Array.isArray(CRM.promos) && typeof otResaLink === 'function'){
+      ok.add('promos');
+      CRM.promos.forEach(p => { const off = p.status === 'arrete' || (p.valid_until && new Date(p.valid_until + 'T23:59:59') < new Date()); if(!off && p.code){ const u = otResaLink(p.code); if(u) add('promos', p.id, u, 'Promo ' + p.code); } });
+    }
+  } catch(e){}
+  try { // Moodboards partagés
+    if(typeof MB !== 'undefined' && MB.loaded && typeof mbShareLink === 'function'){
+      ok.add('mood');
+      (MB.boards || []).forEach(b => { if(b.share_on && b.share_token) add('mood', b.id, mbShareLink(b), 'Moodboard : ' + (b.title || 'Sans titre')); });
+    }
+  } catch(e){}
+  try { // Contrats envoyés, en attente de signature
+    if(typeof CT !== 'undefined' && CT.charge && typeof ctLien === 'function'){
+      ok.add('contrat');
+      (CT.liste || []).forEach(c => { if(c.token && c.statut === 'envoye') add('contrat', c.id, ctLien(c), 'Contrat : ' + (c.titre || (c.donnees || {}).client || '')); });
+    }
+  } catch(e){}
+  try { // Espaces équipe actifs
+    if(typeof clients !== 'undefined' && Array.isArray(clients) && typeof eqPortOn === 'function' && typeof eqPortUrl === 'function'){
+      ok.add('equipe');
+      clients.forEach(c => { if(eqPortOn(c)) add('equipe', c.id, eqPortUrl(c), 'Espace équipe : ' + (c.name || '')); });
+    }
+  } catch(e){}
+  try { // Galeries clients (quand la galerie est connectée)
+    if(typeof galList !== 'undefined' && Array.isArray(galList) && galList.length && typeof galClientLink === 'function'){
+      ok.add('galerie');
+      galList.forEach(g => { if(g.code) add('galerie', g.id || g.code, galClientLink(g.code), 'Galerie : ' + (typeof galTitre === 'function' ? galTitre(g) : (g.nomClient || g.code))); });
+    }
+  } catch(e){}
+  try { // Paiements en attente (liens courts) : les 15 plus récents
+    if(typeof paymentLinks !== 'undefined' && Array.isArray(paymentLinks) && typeof codeLienCourt === 'function' && typeof CLIENT_URL !== 'undefined'){
+      ok.add('paiement');
+      let codes = {}; try { codes = JSON.parse(lsGet(LS_PAYC) || '{}'); } catch(e){}
+      const existing = new Map(LK.list.filter(l => l.source === 'paiement').map(l => [l.refId, l]));
+      for(const l of paymentLinks.filter(x => x.status === 'pending' && (typeof moyenEnLigne !== 'function' || moyenEnLigne(x.payment_method))).slice(0, 15)){
+        const ref = 'paiement:' + l.id, num = 'PL-' + String(l.id).padStart(4, '0');
+        let c = codes[l.id];
+        if(!c){ try { c = await codeLienCourt(l.id); } catch(e){ c = ''; } if(c){ codes[l.id] = c; lsSet(LS_PAYC, JSON.stringify(codes)); } }
+        const title = `Paiement ${num} : ${l.client_name || 'client'}${l.amount ? ' · ' + Number(l.amount).toLocaleString('fr-FR') + ' F' : ''}`;
+        if(c) add('paiement', l.id, `${CLIENT_URL}/p/${num}-${c}`, title);
+        else if(existing.has(ref)) wanted.push({ ref, src: 'paiement', url: existing.get(ref).url, title }); // code pas lu cette fois : on garde le lien
+      }
+    }
+  } catch(e){}
+  try { // Sites Henzo
+    ok.add('outils');
+    if(typeof HENZO_CLOUD_URL !== 'undefined') add('outils', 'cloud', HENZO_CLOUD_URL, 'Henzo Cloud');
+    if(typeof GALERIE_URL !== 'undefined') add('outils', 'galerie', GALERIE_URL, 'Galerie clients (administration)');
+  } catch(e){}
+  return { wanted, ok };
+}
+// Applique les changements sur une liste ; rend true s'il y en avait.
+function applyAuto(list, wanted, ok, off){
+  let changed = false;
+  const want = new Map(wanted.map(w => [w.ref, w]));
+  for(let i = list.length - 1; i >= 0; i--){
+    const l = list[i];
+    if(l.auto && l.refId && ok.has(l.source) && !want.has(l.refId)){ gone.add(l.id); list.splice(i, 1); changed = true; }
+  }
+  const byRef = new Map(list.filter(l => l.refId).map(l => [l.refId, l]));
+  const have = new Set(list.map(l => norm(l.url)));
+  const now = Date.now();
+  for(const w of wanted){
+    if(off.has(w.ref)) continue;
+    const ex = byRef.get(w.ref);
+    if(ex){
+      if(ex.url !== w.url){ ex.url = w.url; ex.updatedAt = now; changed = true; }
+      if(ex.autoTitle && ex.title === ex.autoTitle && ex.title !== w.title){ ex.title = ex.autoTitle = w.title; ex.updatedAt = now; changed = true; }
+      continue;
+    }
+    if(have.has(norm(w.url))) continue; // déjà là (ajouté à la main) : on ne le double pas
+    list.unshift({ id: newId(), url: w.url, title: w.title, autoTitle: w.title, note: '', hidden: false, source: w.src, refId: w.ref, auto: true, createdAt: now, updatedAt: now });
+    have.add(norm(w.url)); changed = true;
+  }
+  return changed;
+}
+let syncing = false, lastSync = 0;
+async function autoSync(force){
+  if(syncing || (!force && Date.now() - lastSync < 45000)) return;
+  syncing = true;
+  try {
+    if(!await userId()) return;
+    await ensureLoaded();
+    if(!LK.loaded){ try { LK.list = JSON.parse(lsGet(LS_LIST) || '[]'); } catch(e){ LK.list = []; } await refresh(); }
+    const { wanted, ok } = await collectAuto(), off = new Set(await offLoad());
+    if(!applyAuto(LK.list.map(x => Object.assign({}, x)), wanted, ok, off)) return; // rien de nouveau
+    await mutate(list => { applyAuto(list, wanted, ok, off); });
+    try { renderList(); decorateTarifs(); } catch(e){}
+  } catch(e){ console.warn('Mes liens : synchronisation', e); }
+  finally { syncing = false; lastSync = Date.now(); }
+}
+window.addEventListener('focus', () => setTimeout(() => autoSync(false), 1500));
+document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(() => autoSync(false), 1500); });
+setTimeout(() => autoSync(true), 12000); // un peu après le démarrage, pour ne pas ralentir l'ouverture
 
 // ---------- « Partager » depuis une autre appli (Android, app installée) ----------
 (function share(){
