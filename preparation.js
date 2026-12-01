@@ -321,6 +321,7 @@ function prRowHtml(p, it){
       <input class="ck-ren" value="${E(it.nom)}" aria-label="Modifier le nom" onchange="prNom(${id},'${it.id}',this.value)">
       <div class="ck-qty"><button type="button" onclick="prQte(${id},'${it.id}',-1)" aria-label="Moins">−</button><b class="ck-qn">${Number(it.qte) || 1}</b><button type="button" onclick="prQte(${id},'${it.id}',1)" aria-label="Plus">+</button></div>
       <span class="ck-mv"><button type="button" class="ck-btn" onclick="prMonter(${id},'${it.id}',-1)">${agIcon('up', 14)} Monter</button><button type="button" class="ck-btn" onclick="prMonter(${id},'${it.id}',1)">${agIcon('down', 14)} Descendre</button></span>
+      <button type="button" class="ck-btn" onclick="prDupliquer(${id},'${it.id}')">${agIcon('copy', 14)} Dupliquer</button>
       <button type="button" class="ck-btn" onclick="prImg(${id},'${it.id}')">${agIcon('camera', 14)} ${it.photo ? 'Changer la photo' : 'Ajouter une photo'}</button>
       ${it.inutile ? '' : `<button type="button" class="ck-btn" onclick="prPose(${id},'${it.id}')">${agIcon('pin', 14)} ${it.pose ? 'Changer l\'endroit' : 'Je l\'ai posé à…'}</button>`}
       ${it.inutile ? `<button type="button" class="ck-btn" onclick="prRemettre(${id},'${it.id}')">${agIcon('refresh', 14)} Remettre dans la liste</button>` : `<button type="button" class="ck-btn" onclick="prPasBesoin(${id},'${it.id}')">Pas besoin cette fois</button>`}
@@ -465,6 +466,25 @@ window.prMonter = function(id, iid, d){
   }
   PR.open = iid; prSauverItems(p); prVueMaj(id);
   const row = document.querySelector(`#prVueIn .ck-it[data-iid="${iid}"]`); if(row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
+// Dupliquer une chose (et ce qu'il y a dedans) pour modifier la copie
+window.prDupliquer = function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  const cp = x => { const c = { ...x, id: uid(), pris: false }; delete c.ret; delete c.ret_note; delete c.pose; delete c.inutile; return c; };
+  let clones, apres;
+  if(it.chef){
+    const blk = p.items.filter(x => x.sur_id === it.chef), sid = uid();
+    clones = blk.map(x => { const c = cp(x); c.sur_id = sid; if(x.chef) c.chef = sid; return c; });
+    apres = Math.max(...blk.map(x => p.items.indexOf(x)));
+  } else { clones = [cp(it)]; apres = p.items.indexOf(it); }
+  p.items.splice(apres + 1, 0, ...clones);
+  PR.open = clones[0].id; prSauverItems(p); prVueMaj(id);
+  setTimeout(() => {
+    const row = document.querySelector(`#prVueIn .ck-it[data-iid="${clones[0].id}"]`); if(!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const inp = row.querySelector('.ck-ren'); if(inp){ inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch(e){} }
+  }, 60);
+  agToast('Copie créée : change le nom');
 };
 window.prNom = function(id, iid, v){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
@@ -817,7 +837,7 @@ function prKitCard(k, m, t, haut, bas, sup, nomFn, qm, qp, extra){
   // une grande carte douce : photo + nom + détail, puis quantité, déplacer et supprimer bien séparés
   const q = Number(t.qte) || 1, sous = m >= 0;
   return `<div class="kc ${sous ? 'kc2' : ''}">
-    <div class="kc-top">${prKitPh(k, m, t)}<div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${nomFn}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div></div>
+    <div class="kc-top">${prKitPh(k, m, t)}<div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${nomFn}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div><button type="button" class="kc-dup" onclick="prKitDup(${k},${m})" aria-label="Dupliquer" title="Dupliquer pour modifier la copie">${agIcon('copy', 18)}</button></div>
     <div class="kc-bar">
       <div class="kc-qty"><button type="button" onclick="${qm}" aria-label="Moins">−</button><b>${q}</b><button type="button" onclick="${qp}" aria-label="Plus">+</button></div>
       ${prMv(haut[0], bas[0], haut[1], bas[1])}
@@ -836,6 +856,18 @@ function prKitItems(){
   }).join('') || '<div class="ag-hint">Ajoute les choses de ce kit. Tu peux mettre des éléments « dedans » (ex. un flash avec sa batterie).</div>';
   prKitDraftSave();
 }
+window.prKitDup = function(k, m){
+  if(!PR.kf) return;
+  const src = m < 0 ? PR.kf.items : PR.kf.items[k].sous, i = m < 0 ? k : m;
+  const c = JSON.parse(JSON.stringify(src[i])); src.splice(i + 1, 0, c);
+  prKitItems();
+  const box = document.querySelectorAll('#prKItems .kb')[m < 0 ? k + 1 : k];
+  const card = box && (m < 0 ? box.querySelector('.kc') : box.querySelectorAll('.kc2')[m + 1]);
+  const inp = card && card.querySelector('.kc-nom');
+  if(card){ card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.add('kc-new'); }
+  if(inp){ inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch(e){} }
+  agToast('Copie créée : change le nom ou le détail');
+};
 window.prSousAjout = function(k, nom){
   const it = PR.kf.items[k]; if(!it) return;
   const inp = document.getElementById('prS' + k), n = nd(String(nom || (inp ? inp.value : '')).trim()); if(!n) return;
@@ -1293,6 +1325,8 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kc-nom:focus{outline:0;border-bottom-color:var(--accent)}
 .kc-det{width:100%;background:transparent;border:0;padding:4px 0;margin:0;font-size:14px;color:var(--muted)}.kc-det:focus{outline:0;color:var(--text)}
 .kc2 .kc-nom{font-size:16px}
+.kc-dup{flex:none;width:44px!important;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}.kc2 .kc-dup{background:var(--card2)}
+.kc-new{animation:kcNew 1.4s ease}@keyframes kcNew{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 .kc-bar{display:flex;align-items:center;gap:10px}
 .kc-qty{display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:3px}.kc2 .kc-qty{background:var(--card2)}
 .kc-qty button{width:44px;height:44px;border-radius:11px;border:0;background:transparent;color:var(--text);font-size:22px;font-weight:600;cursor:pointer;padding:0;margin:0}.kc-qty button:active{background:var(--card2)}
