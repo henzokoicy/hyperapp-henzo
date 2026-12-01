@@ -32,3 +32,15 @@ drop policy if exists proformas_own on public.proformas;
 create policy proformas_own on public.proformas for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 revoke all on public.proformas from anon;
 grant select, insert, update, delete on public.proformas to authenticated;
+
+-- Migration Factures (types de documents, chaîne, paiements) — déjà appliquée
+alter table proformas add column if not exists type text default 'proforma';
+alter table proformas add column if not exists parent_id uuid;
+alter table proformas add column if not exists acompte_pct numeric;
+alter table proformas add column if not exists deja_paye numeric default 0;
+alter table proformas add column if not exists montant_paye numeric default 0;
+alter table proformas add column if not exists date_paiement date;
+alter table proformas add column if not exists mode_paiement text;
+alter table proformas add column if not exists shoot_id uuid;
+alter table proformas add column if not exists motif text;
+alter table proformas add column if not exists echeance date;

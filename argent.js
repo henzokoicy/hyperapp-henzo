@@ -1455,7 +1455,7 @@ function agBuildSide(){
   side.innerHTML = `
     <div class="ag-side-brand"><span class="lg">H</span><span><b>Henzo Studio</b><small>Super App</small></span></div>
     ${item('dash')}
-    ${tool('pf-side', 'card', 'Facture pro forma', 'proforma')}
+    ${tool('pf-side', 'card', 'Factures', 'proforma')}
     ${grp('outils', 'Fichiers et liens', tool('hc-side', 'cloud', 'Fichiers', 'files') + tool('lk-side', 'link', 'Mes liens', 'liens') + tool('lc-side', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-side', 'key', 'Coffre-fort', 'coffre'), true)}
     ${grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(item).join(''), false)}
     ${grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(item).join(''), false)}
@@ -1547,7 +1547,7 @@ function agFixDrawer(){
     const tab = t => `<button class="drawer-nav" data-tab="${t}" onclick="drawerNavigate('${t}')"><span class="nav-icon">${agIcon(AG_TAB_ICONS[t], 16)}</span><span>${AG_TAB_LABELS[t]}</span></button>`;
     const tool = (cls, ic, label, k) => `<button class="drawer-nav ${cls}" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agSideDo('${k}')"><span class="nav-icon">${agIcon(ic, 16)}</span><span>${label}</span></button>`;
     const grp = (id, label, body, dflt) => `<details class="drawer-grp" data-g="${id}"${(saved ? saved[id] : dflt) ? ' open' : ''}><summary class="drawer-section-title">${label}</summary>${body}</details>`;
-    sec.innerHTML = tab('dash') + tool('pf-drawer', 'card', 'Facture pro forma', 'proforma')
+    sec.innerHTML = tab('dash') + tool('pf-drawer', 'card', 'Factures', 'proforma')
       + grp('outils', 'Fichiers et liens', tool('hc-drawer', 'cloud', 'Fichiers', 'files') + tool('lk-drawer', 'link', 'Mes liens', 'liens') + tool('lc-drawer', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-drawer', 'key', 'Coffre-fort', 'coffre'), true)
       + grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(tab).join(''), false)
       + grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(tab).join(''), false)
@@ -1630,8 +1630,8 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'suivi.js?v=1'; document.body.appendChild(sc); })();
 // Frais des opérateurs (Wave, Orange Money, MTN, Moov...) (fichier frais.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'frais.js?v=1'; document.body.appendChild(sc); })();
-// Factures pro forma en PDF (fichier proforma.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'proforma.js?v=3'; document.body.appendChild(sc); })();
+// Factures : pro forma, acompte, facture finale, reçu, avoir, en PDF (fichier factures.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'factures.js?v=1'; document.body.appendChild(sc); })();
 // Légende des boutons : l'image de chaque bouton sans nom et ce qu'il fait (fichier legende.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Créations : affiches, stories, mosaïques, cadres, carrousels (fichier creations.js)
