@@ -269,10 +269,11 @@ function prItemsDuKit(k){
   const base = { pris: false, cat: k.nom, kit_id: k.id, ...(k.lieu ? { lieu: k.lieu } : {}) }, out = [];
   k.items.forEach(i => {
     const q = Number(i.qte) || 1, det = i.detail ? String(i.detail) : '', sous = prArr(i.sous).filter(x => x && x.nom);
-    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), ...base }); return; }
+    const lieuI = i.lieu || k.lieu || '';
+    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), ...base, ...(lieuI ? { lieu: lieuI } : {}) }); return; }
     const sid = uid();
-    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), chef: sid, sur_id: sid, ...base });
-    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), sur_id: sid, ...base }));
+    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), chef: sid, sur_id: sid, ...base, ...(lieuI ? { lieu: lieuI } : {}) });
+    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), sur_id: sid, ...base, ...((x.lieu || lieuI) ? { lieu: x.lieu || lieuI } : {}) }));
   });
   return out;
 }
@@ -818,7 +819,7 @@ window.prKitForm = function(id, o){
     <label class="ck-tmp" style="margin:12px 0 0"><input type="checkbox" id="prKTemp" ${temp ? 'checked' : ''} onchange="document.getElementById('prKExp').disabled=!this.checked"> <span>Kit temporaire <small>(pour un événement : il disparaît tout seul après)</small></span></label>
     <div class="pr-2"><div><label for="prKExp">Disparaît après le</label><input id="prKExp" type="date" value="${E(exp)}" ${temp ? '' : 'disabled'}></div><div></div></div>
     <label>Ce qu'il contient</label>
-    <div id="prKItems"></div>
+    <div id="prKItems" data-iac-off></div>
     <div class="pr-add"><input id="prKAdd" list="prKMat" placeholder="Ex : Flash AD200" onkeydown="if(event.key==='Enter')prKitAjout()"><input id="prKDet" placeholder="Détail" aria-label="Détail (version, taille...)"><input id="prKQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="btn-primary" onclick="prKitAjout()">Ajouter</button></div>
     ${mat.length ? `<div class="ag-hint" style="margin:10px 0 4px">Depuis Mon matériel :</div><div class="ag-pills">${mat.slice(0, 40).map(m => `<button type="button" onclick="prKitAjout(${JSON.stringify(m.nom).replace(/"/g, '&quot;')})">${E(m.nom)}</button>`).join('')}</div>` : ''}
     ${PR.kits.filter(x => !k || x.id !== k.id).length ? `<div class="ag-hint" style="margin:10px 0 4px">Mettre un kit entier dedans (sous-kit) :</div><div class="ag-pills">${PR.kits.filter(x => !k || x.id !== k.id).map(x => `<button type="button" onclick="prSousKit(${x.id})">${E(x.nom)}</button>`).join('')}</div>` : ''}
@@ -833,11 +834,39 @@ const prSwap = (arr, i, j) => { if(i < 0 || j < 0 || i >= arr.length || j >= arr
 window.prKitMove = function(k, d){ if(prSwap(PR.kf.items, k, k + d)) prKitItems(); };
 window.prSousMove = function(k, m, d){ const s = PR.kf.items[k] && PR.kf.items[k].sous; if(s && prSwap(s, m, m + d)) prKitItems(); };
 const PR_SOUS_IDEES = ['Batterie', 'Chargeur', 'Piles', 'Câble', 'Carte mémoire', 'Housse'];
+// Où est rangée cette chose ? Par défaut : comme le kit (ou comme l'objet du dessus). Sinon : son propre endroit.
+function prLieuLabel(k, m, t){
+  if(t.lieu) return 'Rangé dans : ' + E(t.lieu);
+  const kit = (document.getElementById('prKLieu') || {}).value || '';
+  const parent = m >= 0 ? PR.kf.items[k].lieu : '';
+  if(parent) return 'Comme l\'objet : ' + E(parent);
+  return kit ? 'Même endroit que le kit : ' + E(kit) : 'Choisir où c\'est rangé';
+}
+window.prKitLieu = function(k, m){
+  const t = prKitCible(k, m); if(!t) return;
+  PR.kl = { k, m };
+  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], PR.kf.items.concat(...PR.kf.items.map(i => prArr(i.sous))).map(i => i.lieu)).filter(Boolean))];
+  agSheet('prKLieuS', `<h3>Où est rangé « ${E(t.nom || 'cette chose')} » ?</h3>
+    <div class="ag-hint" style="margin-top:0">Par défaut, une chose est rangée au même endroit que son kit. Si elle est ailleurs (un autre sac, une poche), choisis-le ici.</div>
+    <div class="ph-btns">
+      <button type="button" class="ck-big ${t.lieu ? '' : 'ok'}" onclick="prKitLieuGo('')">Même endroit que le kit</button>
+      ${connus.map(l => `<button type="button" class="ck-big ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${agIcon('bag', 16)} ${E(l)}</button>`).join('')}
+    </div>
+    <label for="prKLieuN">Un autre endroit</label>
+    <div class="kc-add"><input id="prKLieuN" data-iac-off placeholder="Ex : Pochette noire, Sac rouge" onkeydown="if(event.key==='Enter')prKitLieuGo(this.value)"><button type="button" onclick="prKitLieuGo(document.getElementById('prKLieuN').value)">Choisir</button></div>`);
+};
+window.prKitLieuGo = function(v){
+  const o = PR.kl || {}, t = prKitCible(o.k, o.m); if(!t) return;
+  v = nd(String(v || '').trim());
+  if(v) t.lieu = v; else delete t.lieu;
+  agCloseSheet('prKLieuS'); prKitItems();
+};
 function prKitCard(k, m, t, haut, bas, sup, nomFn, qm, qp, extra){
   // une grande carte douce : photo + nom + détail, puis quantité, déplacer et supprimer bien séparés
   const q = Number(t.qte) || 1, sous = m >= 0;
   return `<div class="kc ${sous ? 'kc2' : ''}">
     <div class="kc-top">${prKitPh(k, m, t)}<div class="kc-nd"><input class="kc-nom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${nomFn}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div><button type="button" class="kc-dup" onclick="prKitDup(${k},${m})" aria-label="Dupliquer" title="Dupliquer pour modifier la copie">${agIcon('copy', 18)}</button></div>
+    <button type="button" class="kc-lieu ${t.lieu ? 'set' : ''}" onclick="prKitLieu(${k},${m})">${agIcon('bag', 15)}<span>${prLieuLabel(k, m, t)}</span>${agIcon('chev', 14)}</button>
     <div class="kc-bar">
       <div class="kc-qty"><button type="button" onclick="${qm}" aria-label="Moins">−</button><b>${q}</b><button type="button" onclick="${qp}" aria-label="Plus">+</button></div>
       ${prMv(haut[0], bas[0], haut[1], bas[1])}
@@ -885,7 +914,7 @@ window.prSousKit = function(kid){
   const k = PR.kits.find(x => x.id === kid); if(!k || !PR.kf) return;
   if(PR.kf.id === kid){ agToast('Un kit ne peut pas se contenir lui-même', 'info'); return; }
   const sous = [];
-  k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}) })); });
+  k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}), ...((i.lieu || k.lieu) ? { lieu: i.lieu || k.lieu } : {}) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...((x.lieu || i.lieu || k.lieu) ? { lieu: x.lieu || i.lieu || k.lieu } : {}) })); });
   PR.kf.items.push({ nom: k.nom, qte: 1, sous }); prKitItems(); agToast(`« ${k.nom} » ajouté comme sous-kit`);
 };
 window.prKitItems = prKitItems;
@@ -921,7 +950,7 @@ function prKitDraftOuvrir(box){
     host.insertBefore(b, host.firstChild);
   }
   const save = () => prKitDraftSave();
-  box.addEventListener('input', save); box.addEventListener('change', save); box.addEventListener('click', () => setTimeout(save, 0));
+  box.addEventListener('input', save); box.addEventListener('change', save); box.addEventListener('change', e => { if(e.target && e.target.id === 'prKLieu') prKitItems(); }); box.addEventListener('click', () => setTimeout(save, 0));
 }
 
 window.prKitNom = function(k, v){ const i = PR.kf.items[k]; const n = nd(String(v).trim()); if(i && n) i.nom = n; prKitItems(); };
@@ -990,8 +1019,8 @@ window.prVersKit = async function(id){
   const items = [];
   const ok = p.items.filter(i => !i.inutile && !i.temp);
   ok.filter(i => !i.sur_id || i.chef).forEach(i => {
-    const o = { nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}) };
-    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
+    const o = { nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}), ...(i.lieu ? { lieu: i.lieu } : {}) };
+    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...(x.lieu ? { lieu: x.lieu } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
     else if(!items.some(x => x.nom.toLowerCase() === o.nom.toLowerCase() && (x.detail || '') === (o.detail || ''))) items.push(o);
   });
   ok.filter(i => i.sur_id && !i.chef && !ok.some(c => c.chef === i.sur_id)).forEach(i => items.push({ nom: i.nom, qte: Number(i.qte) || 1 }));
@@ -1367,6 +1396,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kc2 .kc-nom{font-size:16px}
 .kc-dup{flex:none;width:44px!important;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}.kc2 .kc-dup{background:var(--card2)}
 .kc-new{animation:kcNew 1.4s ease}@keyframes kcNew{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+.kc-lieu{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 14px;border-radius:13px;border:1px dashed var(--border);background:transparent;color:var(--muted);font-size:14px;text-align:left;cursor:pointer;margin:0}.kc-lieu span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kc-lieu.set{border-style:solid;color:var(--text);background:var(--card)}
 .kc-bar{display:flex;align-items:center;gap:10px}
 .kc-qty{display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:3px}.kc2 .kc-qty{background:var(--card2)}
 .kc-qty button{width:44px;height:44px;border-radius:11px;border:0;background:transparent;color:var(--text);font-size:22px;font-weight:600;cursor:pointer;padding:0;margin:0}.kc-qty button:active{background:var(--card2)}
