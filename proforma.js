@@ -148,6 +148,9 @@ function guideHtml(ouvert){
     <p><b>Quand NE PAS en faire ?</b> Si la prestation est déjà faite ou déjà payée : là, c'est une <b>facture</b> qu'il te faut, pas une pro forma.</p>
     <p><b>Comment ça se passe :</b></p>
     <ol class="tl"><li>Tu fais la pro forma et tu l'envoies au client.</li><li>Le client la valide (il dit oui).</li><li>Il paie l'acompte, si tu en as prévu un.</li><li>Tu fais la prestation.</li><li>Tu établis la <b>facture définitive</b> (la pro forma ne la remplace pas).</li></ol>
+    <details style="margin:8px 0"><summary>Je n'ai pas de NCC, pas de RCCM, mon activité n'est pas enregistrée</summary>
+      <p><b>Tu peux quand même faire une pro forma.</b> Les numéros que tu ne remplis pas n'apparaissent simplement pas sur le document.</p>
+      <p><b>À savoir :</b> certaines entreprises (surtout les grandes, les banques, les administrations) ne peuvent payer que des fournisseurs enregistrés, avec ces numéros. <b>Demande à ton client ce dont il a besoin</b> avant de t'inquiéter. Si plusieurs clients te le demandent, pense à enregistrer ton activité : un comptable, le CEPICI ou ton centre des impôts t'expliqueront les démarches et ce qui convient à ton cas.</p></details>
     <p style="color:var(--muted)">Tu n'as rien à déclarer à l'État pour une pro forma : ce n'est pas une facture. Pour la facture définitive et ce qui s'applique à ton statut, demande à ton comptable ou à tes impôts.</p></details>`;
 }
 const SUITE = {
@@ -168,12 +171,12 @@ window.pfOuvrir = async function(){
 };
 function render(){
   const box = document.querySelector('#pfSheet .pf'); if(!box) return;
-  const p = PF.profil || profilDefaut(), manque = !p.adresse || !p.ncc;
+  const p = PF.profil || profilDefaut(), manque = !p.adresse && !p.tel;
   box.innerHTML = `<h3>Factures pro forma</h3>
     <div class="help">Une pro forma, c'est le <b>prix écrit noir sur blanc</b>, que tu donnes à un client <b>avant</b> qu'il valide ou paie. On te guide pas à pas : ça prend 2 minutes.</div>
     <button class="btn-primary pfb" onclick="pfNouvelle()">+ Faire une pro forma</button>
     ${guideHtml(!PF.list.length)}
-    ${manque ? `<div class="card2 warn">⚠ Pense à remplir <b>tes informations</b> (adresse, NCC...) : une entreprise te les demandera sur le document. <button class="btn-ghost" style="margin-top:8px" onclick="pfProfil()">Remplir mes informations</button></div>` : `<div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="pfProfil()">Mes informations</button></div>`}
+    ${manque ? `<div class="card2">💡 Ajoute ton <b>adresse</b> et ton <b>téléphone</b> pour que le document soit plus complet. <button class="btn-ghost" style="margin-top:8px" onclick="pfProfil()">Remplir mes informations</button></div>` : `<div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="pfProfil()">Mes informations</button></div>`}
     <div id="pfList">${PF.list.length ? '<div class="ag-hint" style="margin:14px 0 0"><b>Mes pro forma</b></div>' + PF.list.map(item).join('') : '<div class="ag-empty" style="margin-top:14px">Aucune pro forma pour l\'instant. Touche « Faire une pro forma » pour commencer.</div>'}</div>`;
 }
 function item(d){
@@ -191,15 +194,16 @@ window.pfProfil = function(){
   const p = PF.profil || profilDefaut();
   const f = (id, label, val, ph, aide, type) => `<label for="${id}">${label}</label><input id="${id}" type="${type || 'text'}" value="${E(val)}" placeholder="${E(ph || '')}">${aide ? `<div class="ag-hint" style="margin:2px 0 4px">${aide}</div>` : ''}`;
   agSheet('pfProf', `<div class="pf"><h3>Mes informations</h3>
-    <div class="help">Ce sont <b>tes</b> coordonnées : elles s'écrivent en haut de chaque pro forma. Tu ne les remplis qu'<b>une seule fois</b>. Rien n'est obligatoire pour commencer, mais une entreprise te demandera surtout l'adresse et le NCC.</div>
+    <div class="help">Ce sont <b>tes</b> coordonnées : elles s'écrivent en haut de chaque pro forma. Tu ne les remplis qu'<b>une seule fois</b>. <b>Rien n'est obligatoire.</b> Si tu n'as pas encore enregistré ton activité, remplis juste ton nom, ton téléphone et ton adresse.</div>
     ${f('pfpNom', 'Nom de ton entreprise ou ton nom commercial', p.nom, 'Ex : Henzo Studio')}
     ${f('pfpDir', 'Ton nom', p.dirigeant, 'Ex : Henzo Koicy')}
     ${f('pfpAdr', 'Ton adresse', p.adresse, 'Ex : Ahougnansou, Bouaké')}
     ${f('pfpVille', 'Ville et pays', p.ville, 'Ex : Bouaké, Côte d\'Ivoire')}
     <div class="row"><div style="flex:1 1 140px">${f('pfpTel', 'Téléphone', p.tel, '+225 ...', '', 'tel')}</div><div style="flex:1 1 180px">${f('pfpMail', 'E-mail', p.email, '', '', 'email')}</div></div>
-    ${f('pfpNcc', 'Ton NCC (numéro de compte contribuable)', p.ncc, 'Ex : 2012345 A', 'C\'est le numéro que les impôts t\'ont donné. Tu ne l\'as pas ? Laisse vide.')}
-    <details><summary>Autres informations (si tu en as)</summary>
-      ${f('pfpRccm', 'Numéro du registre du commerce (RCCM)', p.rccm, '', 'Seulement si ton entreprise est inscrite.')}
+    <details><summary>Informations officielles (seulement si ton activité est enregistrée)</summary>
+      <div class="ag-hint" style="margin:6px 0"><b>Tu n'as pas ces numéros ? Laisse tout vide</b> : ils n'apparaîtront pas sur le document. Tu pourras les ajouter le jour où tu auras enregistré ton activité.</div>
+      ${f('pfpNcc', 'NCC (numéro de compte contribuable)', p.ncc, 'Ex : 2012345 A', 'Le numéro que les impôts donnent à une entreprise enregistrée.')}
+      ${f('pfpRccm', 'RCCM (registre du commerce)', p.rccm, '', 'Seulement si ton entreprise est inscrite au registre du commerce.')}
       ${f('pfpStat', 'Statut de ton activité', p.statut, 'Ex : Entreprise individuelle, Entreprenant...', 'Comme sur tes papiers officiels.')}
       ${f('pfpReg', 'Régime d\'imposition', p.regime, '', 'Comme sur ton attestation des impôts. Dans le doute, laisse vide.')}
       <label class="ag-check" style="display:flex;gap:10px;align-items:center;margin:12px 0 4px"><input type="checkbox" id="pfpTva" ${p.tva ? 'checked' : ''} style="width:20px;height:20px;margin:0"> <span>Mon activité est soumise à la TVA</span></label>
@@ -266,7 +270,6 @@ function etClient(){
       ${inp('pfcNcc', 'NCC du client', cl.ncc, '')}
       ${inp('pfcCont', 'Personne à qui écrire', cl.contact, 'Ex : Mme Awa Koné')}
       <div class="row"><div style="flex:1 1 140px">${inp('pfcTel', 'Téléphone (pour WhatsApp)', cl.tel, '', 'tel')}</div><div style="flex:1 1 180px">${inp('pfcMail', 'E-mail', cl.email, '', 'email')}</div></div></details>
-    ${!p.adresse || !p.ncc ? `<div class="card2 warn" style="font-size:13.5px">Tes propres informations (adresse, NCC) ne sont pas toutes remplies. <a href="#" onclick="event.preventDefault();pfProfil()" style="color:inherit;text-decoration:underline">Les compléter</a> (tu peux aussi le faire après).</div>` : ''}
     ${nav(true)}`;
 }
 function etPrestations(){
