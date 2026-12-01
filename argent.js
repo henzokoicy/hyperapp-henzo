@@ -1301,6 +1301,7 @@ function agChoisirApparence(cle, v){
 const AG_EMOJI = /(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍|\p{Extended_Pictographic}|\p{Emoji_Modifier})*️?\s?/gu;
 const AG_SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'OPTION', 'svg', 'SVG']);
 function agStripNode(n){
+  if(window.__sansEmoji) return; // le nettoyage complet (avec icônes) est dans sans-emoji.js
   if(n.nodeType === 3){
     const v = n.nodeValue;
     if(!v || !AG_EMOJI.test(v)) { AG_EMOJI.lastIndex = 0; return; }
@@ -1575,7 +1576,7 @@ function agFixDrawer(){
     const ic = qmap[key]; if(!ic) return;
     const holder = b.querySelector('.nav-icon, .icon, span');
     const span = document.createElement('span'); span.className = 'nav-icon ag-ic'; span.innerHTML = agIcon(ic, 16);
-    if(holder && holder.hasAttribute('data-agx')){ holder.replaceWith(span); } else b.insertBefore(span, b.firstChild);
+    if(holder && (holder.hasAttribute('data-agx') || holder.classList.contains('quick-icon') || holder.classList.contains('nav-icon'))){ holder.replaceWith(span); } else b.insertBefore(span, b.firstChild);
   });
   const acc = document.querySelector('.side-drawer .drawer-nav[onclick*="profile"]');
   if(acc && !agIsInstalled() && !document.querySelector('.drawer-nav.ag-install-dr')){

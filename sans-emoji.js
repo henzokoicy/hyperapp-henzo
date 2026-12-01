@@ -15,12 +15,12 @@ const TEST = /(?![©®™])[\p{Extended_Pictographic}✓✕↺\u{1F1E6}-\u{1F1FF
 
 // emoji -> nom d'icône
 const GROUPS = {
-  check: '✅✔☑✓', x: '❌✖✕❎✗', alert: '⚠❗‼⛔🚫', info: 'ℹ❓❔💬🗨', cash: '💰💸💵💶💷🪙💲🤑', card: '💳', bank: '🏦🏛',
+  check: '✅✔☑✓', x: '❌✖✕❎✗', alert: '⚠❗‼⛔🚫🚨🛑🚩', info: 'ℹ❓❔💬🗨', cash: '💰💸💵💶💷🪙💲🤑', card: '💳', bank: '🏦🏛',
   target: '🎯', camera: '📸📷🎥📹🎞', image: '🖼🎨', calendar: '📅📆🗓⏰⏱🕐', note: '📝📓📒📔📖📚🗒', edit: '✏✎✍🖊🖋', lock: '🔒🔐🔑🗝', unlock: '🔓',
-  briefcase: '💼🧳', chart: '📊📈📉', bulb: '💡', sparkles: '🤖🧠✨💫🎉🎊🎁🚀🪄', star: '⭐🌟🏆👑💎🥇🏅🆕', shield: '🛡', plus: '➕', user: '👤🧑👨👩🙂😎',
-  users: '👥🤝', trash: '🗑', phone: '📞📱☎📲', save: '💾📥', pin: '📍📌🏠🏡', copy: '📋', refresh: '🔄🔁↺🔃', file: '📄📃📁📂📎', link: '🔗🌐',
-  bell: '🔔🔕', search: '🔍🔎', flame: '🔥💪⚡', heart: '❤💖💍💝💕', eye: '👁🙈👀', play: '▶▶️🎬🎵🎶', chev: '➡➜→', settings: '⚙🔧🛠', mail: '📧✉📩', music: '🎤🎧',
-  bag: '🎒', receipt: '🧾', undo: '↩↪'
+  briefcase: '💼🧳', chart: '📊📈📉', bulb: '💡', sparkles: '🤖🧠✨💫🎉🎊🎁🚀🪄', star: '⭐🌟🏆👑💎🥇🏅🆕🏷🎓', shield: '🛡', plus: '➕', user: '👤🧑👨👩🙂😎',
+  users: '👥🤝', trash: '🗑', phone: '📞📱☎📲', save: '💾📥', pin: '📍📌🏠🏡', copy: '📋', refresh: '🔄🔁↺🔃', file: '📄📃📁📂📎📜📘📏📐', link: '🔗🌐',
+  bell: '🔔🔕', search: '🔍🔎', flame: '🔥💪⚡', heart: '❤💖💍💝💕💙💚', eye: '👁🙈👀', play: '▶▶️🎬🎵🎶', chev: '➡➜→', settings: '⚙🔧🛠', mail: '📧✉📩', music: '🎤🎧',
+  bag: '🎒🛒👜📦', receipt: '🧾', undo: '↩↪'
 };
 const MAP = {}; Object.keys(GROUPS).forEach(n => { for(const ch of GROUPS[n]) MAP[ch] = n; });
 const DOTS = { '🔴': '#e5484d', '🟠': '#f5a524', '🟡': '#f5d90a', '🟢': '#30a46c', '🔵': '#3e63dd', '🟣': '#8e4ec6', '⚪': '#bbb', '⚫': '#444', '🟤': '#8b5e3c' };
@@ -65,7 +65,9 @@ function texte(node){
   while((m = RUN.exec(t))){
     any = true;
     html += esc(t.slice(last, m.index));
-    const ic = iconFor(m[0]);
+    let ic = iconFor(m[0]);
+    // un bouton ou une pastille qui ne contenait QUE cet emoji ne doit pas rester vide
+    if(!ic && t.trim() === m[0].trim() && (par.textContent || '').trim() === t.trim() && !par.querySelector('svg')) ic = svg('sparkles');
     html += ic;
     last = m.index + m[0].length;
     // pas d'espace en trop quand il n'y a pas d'icône
