@@ -296,6 +296,7 @@ function prRowHtml(p, it){
     </button>
     <button type="button" class="ck-more" onclick="prPlus(${id},'${it.id}')" aria-label="Options de cette ligne" title="Options : quantité, pas besoin, retirer">⋯</button>
     <div class="ck-act">
+      <input class="ck-ren" value="${E(it.nom)}" aria-label="Modifier le nom" onchange="prNom(${id},'${it.id}',this.value)">
       <div class="ck-qty"><button type="button" onclick="prQte(${id},'${it.id}',-1)" aria-label="Moins">−</button><b class="ck-qn">${Number(it.qte) || 1}</b><button type="button" onclick="prQte(${id},'${it.id}',1)" aria-label="Plus">+</button></div>
       ${it.inutile ? `<button type="button" class="ck-btn" onclick="prRemettre(${id},'${it.id}')">↺ Remettre dans la liste</button>` : `<button type="button" class="ck-btn" onclick="prPasBesoin(${id},'${it.id}')">Pas besoin cette fois</button>`}
       <button type="button" class="ck-btn dng" onclick="prRetirer(${id},'${it.id}')">Retirer</button>
@@ -403,6 +404,11 @@ window.prToutCocher = function(id, btn){
 window.prPlus = function(id, iid){
   PR.open = PR.open === iid ? null : iid;
   document.querySelectorAll('#prVueIn .ck-it').forEach(r => r.classList.toggle('open', r.dataset.iid === PR.open));
+};
+window.prNom = function(id, iid, v){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  const n = nd(String(v).trim()); if(!n){ prRowMaj(p, it); return; }
+  it.nom = n; PR.open = it.id; prRowMaj(p, it); prSauverItems(p);
 };
 window.prQte = function(id, iid, d){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
@@ -938,6 +944,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-btn{min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 14px inherit;cursor:pointer;margin:0;width:auto!important}.ck-btn.dng{color:var(--red,#ff6b6b)}
 .ck-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px}.ck-add input:first-child{flex:1 1 180px;min-width:0}.ck-add input[type=number]{width:70px;flex:none}.ck-add .ck-big{width:auto;flex:1 1 100px;margin:0}
 .ck-tmp{display:flex;gap:8px;align-items:center;flex:1 1 100%;margin:2px 0 0;font-size:13.5px;color:var(--text);cursor:pointer}.ck-tmp small{color:var(--muted)}
+.ck-act input.ck-ren{flex:1 1 100%;width:100%;margin:0 0 4px;padding:10px 12px;font-size:14px}
 .pr-it input.pr-nom{flex:1;min-width:0;width:100%;background:transparent;border:0;border-bottom:1px dashed transparent;border-radius:0;padding:6px 0;margin:0;font-size:14px;color:var(--text)}.pr-it input.pr-nom:focus{outline:none;border-bottom-color:var(--accent)}
 .ck-tmp input[type=checkbox]{width:22px!important;height:22px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--accent)}
 .ck-tmp>span{flex:1;min-width:0}
