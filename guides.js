@@ -74,7 +74,7 @@ const GUIDES = [
     sources: [] },
   { id: 'posture', titre: 'Ta posture de professionnel', resume: 'Être pris au sérieux : ponctuel, clair sur tes règles, et calme avec les clients difficiles.',
     parties: [
-      { t: 'Être pro', p: ['Arrive 15 minutes avant, matériel prêt et batteries chargées (l\'onglet Préparer t\'aide).', 'Une tenue propre et simple, un ton calme, un sourire.', 'Écris tes règles une fois pour toutes (acompte, retard, livraison) et envoie-les toujours de la même façon. Un contrat les rend officielles.'] },
+      { t: 'Être pro', p: ['Arrive 15 minutes avant, matériel prêt et batteries chargées (l\'onglet Checklist t\'aide).', 'Une tenue propre et simple, un ton calme, un sourire.', 'Écris tes règles une fois pour toutes (acompte, retard, livraison) et envoie-les toujours de la même façon. Un contrat les rend officielles.'] },
       { t: 'Dire non poliment', p: ['« Je comprends. Malheureusement, je ne bloque pas de date sans acompte, c\'est la règle pour tous mes clients. »', 'Ne te justifie pas trop : une phrase claire et polie suffit.'] },
       { t: 'Les clients difficiles', p: ['Reste calme et écris plutôt que d\'appeler quand ça chauffe : tu gardes une trace.', 'Reviens toujours à ce qui était prévu (le devis, le contrat).', 'Si un client ne respecte rien, tu as le droit de refuser de travailler avec lui.'] }
     ],
