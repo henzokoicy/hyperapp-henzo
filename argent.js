@@ -1425,7 +1425,8 @@ function agSideDo(k){
     perso: () => call(window.nsOuvrir),
     vision: () => call(window.visionOuvrir),
     aide: () => call(window.caOuvrir),
-    legende: () => call(window.legendeOuvrir)
+    legende: () => call(window.legendeOuvrir),
+    proforma: () => call(window.pfOuvrir)
   }[k];
   let ok = false;
   try { ok = !!(run && run()); } catch(e){ ok = false; }
@@ -1455,7 +1456,7 @@ function agBuildSide(){
     <div class="ag-side-brand"><span class="lg">H</span><span><b>Henzo Studio</b><small>Super App</small></span></div>
     ${item('dash')}
     ${grp('outils', 'Fichiers et liens', tool('hc-side', 'cloud', 'Fichiers', 'files') + tool('lk-side', 'link', 'Mes liens', 'liens') + tool('lc-side', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-side', 'key', 'Coffre-fort', 'coffre'), true)}
-    ${grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(item).join(''), false)}
+    ${grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(item).join('') + tool('pf-side', 'card', 'Factures pro forma', 'proforma'), false)}
     ${grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(item).join(''), false)}
     ${grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(item).join(''), false)}
     ${item('ia')}
@@ -1547,7 +1548,7 @@ function agFixDrawer(){
     const grp = (id, label, body, dflt) => `<details class="drawer-grp" data-g="${id}"${(saved ? saved[id] : dflt) ? ' open' : ''}><summary class="drawer-section-title">${label}</summary>${body}</details>`;
     sec.innerHTML = tab('dash')
       + grp('outils', 'Fichiers et liens', tool('hc-drawer', 'cloud', 'Fichiers', 'files') + tool('lk-drawer', 'link', 'Mes liens', 'liens') + tool('lc-drawer', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-drawer', 'key', 'Coffre-fort', 'coffre'), true)
-      + grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(tab).join(''), false)
+      + grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(tab).join('') + tool('pf-drawer', 'card', 'Factures pro forma', 'proforma'), false)
       + grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(tab).join(''), false)
       + grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(tab).join(''), false)
       + tab('ia')
@@ -1609,7 +1610,7 @@ agSetupInstall();
 // Galerie clients integree (fichier galerie.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie.js?v=8'; document.body.appendChild(sc); })();
 // Clients, relances, promos et tarifs (fichier crm.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=39'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=40'; document.body.appendChild(sc); })();
 // Moodboard : idees de seance (fichier mood.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'mood.js?v=5'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'marketing.js?v=16'; document.body.appendChild(sc); })();
@@ -1628,6 +1629,8 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'suivi.js?v=1'; document.body.appendChild(sc); })();
 // Frais des opérateurs (Wave, Orange Money, MTN, Moov...) (fichier frais.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'frais.js?v=1'; document.body.appendChild(sc); })();
+// Factures pro forma en PDF (fichier proforma.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'proforma.js?v=1'; document.body.appendChild(sc); })();
 // Légende des boutons : l'image de chaque bouton sans nom et ce qu'il fait (fichier legende.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Créations : affiches, stories, mosaïques, cadres, carrousels (fichier creations.js)

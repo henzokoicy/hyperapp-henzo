@@ -215,7 +215,7 @@ async function otRefresh(force){
   OT.busy = false;
 }
 // Nouvelle version du site publiee ? On recharge tout seul.
-const OT_FILES = ['index.html', 'config.js', 'app.js', 'modules.js', 'ia.js', 'coach.js', 'argent.js', 'crm.js', 'prix.js', 'outils.js', 'mood.js', 'galerie.js', 'extras.js', 'coach2.js', 'journee.js', 'bienetre.js', 'marketing.js', 'suivi.js', 'budget.js', 'voix.js', 'equipe.js', 'patron.js', 'studio.js', 'messages.js', 'frais.js', 'argent-clair.js', 'objectifs-charges.js', 'argent-travaille.js', 'preparation.js', 'centre-aide.js', 'tarifs-vente.js', 'comment-reserver.js', 'argent-precis.js', 'personnaliser.js', 'historiques.js', 'prereglages.js', 'ecriture.js', 'contrat-commun.js', 'contrats.js', 'guides.js', 'creations.js', 'animations.js', 'montage.js', 'styles-montage.js', 'video-plus.js', 'rushs.js', 'montage-plus.js', 'rythme.js', 'musique-libre.js', 'crea-brouillons.js', 'brouillons-ligne.js', 'editeur.js', 'montage-pro.js', 'montage-pistes.js', 'montage-medias.js', 'montage-reglages.js', 'montage-securite.js', 'montage-transitions.js', 'ia-champs.js', 'negociation-devis.js', 'henzo-cloud.js', 'henzo-vault.js', 'coffre.js', 'liens-rapides.js', 'legende.js', 'partage.html', 'henzo-miniatures.js', 'henzo-office.js', 'mp4-muxer.esm.js', 'gifenc.esm.js', 'theme.css'];
+const OT_FILES = ['index.html', 'config.js', 'app.js', 'modules.js', 'ia.js', 'coach.js', 'argent.js', 'crm.js', 'prix.js', 'outils.js', 'mood.js', 'galerie.js', 'extras.js', 'coach2.js', 'journee.js', 'bienetre.js', 'marketing.js', 'suivi.js', 'budget.js', 'voix.js', 'equipe.js', 'patron.js', 'studio.js', 'messages.js', 'frais.js', 'argent-clair.js', 'objectifs-charges.js', 'argent-travaille.js', 'preparation.js', 'centre-aide.js', 'tarifs-vente.js', 'comment-reserver.js', 'argent-precis.js', 'personnaliser.js', 'historiques.js', 'prereglages.js', 'ecriture.js', 'contrat-commun.js', 'contrats.js', 'guides.js', 'creations.js', 'animations.js', 'montage.js', 'styles-montage.js', 'video-plus.js', 'rushs.js', 'montage-plus.js', 'rythme.js', 'musique-libre.js', 'crea-brouillons.js', 'brouillons-ligne.js', 'editeur.js', 'montage-pro.js', 'montage-pistes.js', 'montage-medias.js', 'montage-reglages.js', 'montage-securite.js', 'montage-transitions.js', 'ia-champs.js', 'negociation-devis.js', 'henzo-cloud.js', 'henzo-vault.js', 'coffre.js', 'liens-rapides.js', 'legende.js', 'proforma.js', 'partage.html', 'henzo-miniatures.js', 'henzo-office.js', 'mp4-muxer.esm.js', 'gifenc.esm.js', 'theme.css'];
 async function otCheckVersion(){
   let changed = false;
   for(const f of OT_FILES){
@@ -258,7 +258,7 @@ const OT_GROUPS = [
   { k: 'notes', n: 'Notes et rappels', t: ['notes', 'reminders'] },
   { k: 'idees', n: 'Idées et inspirations', t: ['saved_ideas', 'inspirations'] },
   { k: 'promos', n: 'Promos et bons', t: ['promos'] },
-  { k: 'tarifs', n: 'Tarifs, devis, page de tarifs', t: ['devis', 'tarifs', 'tarif_collections', 'tarif_page'] },
+  { k: 'tarifs', n: 'Tarifs, devis, page de tarifs', t: ['devis', 'proformas', 'tarifs', 'tarif_collections', 'tarif_page'] },
   { k: 'mood', n: 'Moodboards', t: ['mood_feedback', 'mood_images', 'mood_boards'], d: 'Tableaux, images et choix des clients' },
   { k: 'materiel', n: 'Matériel', t: ['materiel'], d: 'Ton matériel et son usure' },
   { k: 'creations', n: 'Créations', t: ['creations'], d: 'Tes styles de visuels gardés et tes dernières créations' },
@@ -268,7 +268,7 @@ const OT_GROUPS = [
   { k: 'coach', n: 'Coach', t: ['ecole_progres', 'negociations', 'coach_journal', 'coach_plans'], d: 'Plans d\'action, journal, négociations, école de la vente' },
   { k: 'reglages', n: 'Réglages', t: ['user_settings'], d: 'Notifications, préférences, thème, messages' }
 ];
-const OT_ORDER = ['accounts', 'goals', 'goal_reminders', 'clients', 'shoots', 'client_suivi', 'transactions', 'manquants', 'budgets', 'charges_fixes', 'charges_paiements', 'payment_links', 'notes', 'reminders', 'saved_ideas', 'inspirations', 'client_messages', 'promos', 'tarifs', 'tarif_collections', 'devis', 'tarif_page', 'reservations', 'equipe_evals', 'messages_programmes', 'equipe_taches', 'equipe_defis', 'equipe_defis_suivi', 'equipe_bonus', 'coach_plans', 'coach_journal', 'negociations', 'ecole_progres', 'mood_boards', 'mood_images', 'mood_feedback', 'materiel', 'creations', 'projets_argent', 'preparations', 'kits', 'contrats', 'user_settings'];
+const OT_ORDER = ['accounts', 'goals', 'goal_reminders', 'clients', 'shoots', 'client_suivi', 'transactions', 'manquants', 'budgets', 'charges_fixes', 'charges_paiements', 'payment_links', 'notes', 'reminders', 'saved_ideas', 'inspirations', 'client_messages', 'promos', 'tarifs', 'tarif_collections', 'devis', 'proformas', 'tarif_page', 'reservations', 'equipe_evals', 'messages_programmes', 'equipe_taches', 'equipe_defis', 'equipe_defis_suivi', 'equipe_bonus', 'coach_plans', 'coach_journal', 'negociations', 'ecole_progres', 'mood_boards', 'mood_images', 'mood_feedback', 'materiel', 'creations', 'projets_argent', 'preparations', 'kits', 'contrats', 'user_settings'];
 
 // La cle IA et le mot de passe galerie ne partent jamais dans une sauvegarde
 const OT_SECRETS = ['ai_config', 'galerie_admin_pwd'];
@@ -431,7 +431,7 @@ async function otImportRun(){
     // 2. Mode Remplacer : on enleve seulement ce qui n'existait pas dans la sauvegarde
     //    (les plus "dependants" d'abord). Les clients ne sont jamais effaces.
     if(mode === 'replace'){
-      const order = ['projets_argent', 'preparations', 'kits', 'contrats', 'manquants', 'equipe_bonus', 'equipe_defis_suivi', 'equipe_defis', 'equipe_taches', 'messages_programmes', 'equipe_evals', 'charges_paiements', 'ecole_progres', 'negociations', 'coach_journal', 'coach_plans', 'transactions', 'client_suivi', 'client_messages', 'reservations', 'devis', 'shoots', 'goal_reminders', 'payment_links', 'notes', 'reminders', 'saved_ideas', 'inspirations', 'promos', 'tarifs', 'tarif_collections', 'mood_feedback', 'mood_images', 'mood_boards', 'materiel', 'creations', 'charges_fixes', 'budgets', 'goals', 'accounts'];
+      const order = ['projets_argent', 'preparations', 'kits', 'contrats', 'manquants', 'equipe_bonus', 'equipe_defis_suivi', 'equipe_defis', 'equipe_taches', 'messages_programmes', 'equipe_evals', 'charges_paiements', 'ecole_progres', 'negociations', 'coach_journal', 'coach_plans', 'transactions', 'client_suivi', 'client_messages', 'reservations', 'devis', 'proformas', 'shoots', 'goal_reminders', 'payment_links', 'notes', 'reminders', 'saved_ideas', 'inspirations', 'promos', 'tarifs', 'tarif_collections', 'mood_feedback', 'mood_images', 'mood_boards', 'materiel', 'creations', 'charges_fixes', 'budgets', 'goals', 'accounts'];
       for(const t of order.filter(x => tables.includes(x))){
         const ids = (snap.tables[t] || []).map(r => r.id).filter(v => v != null);
         let q = sb.from(t).delete().eq('user_id', uid);
@@ -466,7 +466,7 @@ async function otAutoBackup(){
 setTimeout(otAutoBackup, 20000);
 
 async function otWipe(tables, uid){
-  const order = ['projets_argent', 'preparations', 'kits', 'contrats', 'manquants', 'equipe_bonus', 'equipe_defis_suivi', 'equipe_defis', 'equipe_taches', 'messages_programmes', 'equipe_evals', 'charges_paiements', 'ecole_progres', 'negociations', 'coach_journal', 'coach_plans', 'transactions', 'client_suivi', 'client_messages', 'reservations', 'devis', 'shoots', 'goal_reminders', 'payment_links', 'notes', 'reminders', 'saved_ideas', 'inspirations', 'promos', 'tarifs', 'tarif_collections', 'tarif_page', 'mood_feedback', 'mood_images', 'mood_boards', 'materiel', 'creations', 'charges_fixes', 'budgets', 'clients', 'goals', 'accounts'];
+  const order = ['projets_argent', 'preparations', 'kits', 'contrats', 'manquants', 'equipe_bonus', 'equipe_defis_suivi', 'equipe_defis', 'equipe_taches', 'messages_programmes', 'equipe_evals', 'charges_paiements', 'ecole_progres', 'negociations', 'coach_journal', 'coach_plans', 'transactions', 'client_suivi', 'client_messages', 'reservations', 'devis', 'proformas', 'shoots', 'goal_reminders', 'payment_links', 'notes', 'reminders', 'saved_ideas', 'inspirations', 'promos', 'tarifs', 'tarif_collections', 'tarif_page', 'mood_feedback', 'mood_images', 'mood_boards', 'materiel', 'creations', 'charges_fixes', 'budgets', 'clients', 'goals', 'accounts'];
   for(const t of order.filter(x => tables.includes(x))){
     const { error } = await sb.from(t).delete().eq('user_id', uid);
     if(error) throw new Error(t + ' : ' + error.message);
