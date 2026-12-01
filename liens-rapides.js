@@ -138,20 +138,20 @@ const CAT_DESC = {
   social: 'Instagram, Facebook, TikTok, LinkedIn...',
   media: 'YouTube, Vimeo, Spotify...',
   note: 'Les liens venus de ton bloc-notes.',
-  insp: 'Les liens venus de tes inspirations.',
+  insp: 'Les liens de tes inspirations et les références de tes moodboards. Ils se mettent à jour tout seuls.',
   clients: 'Ce que tu envoies à tes clients : page de tarifs, collections, réservation, promos, moodboards, contrats, paiements, galeries et espaces équipe. Ils se mettent à jour tout seuls.',
-  sites: 'Les sites de Henzo Studio : Henzo Cloud, galerie clients...',
+  sites: 'Les sites et liens de Henzo Studio : Henzo Cloud, galerie, WhatsApp, Wave, Super App.',
   coffre: 'Les adresses que tu as choisi de rendre visibles depuis ton coffre-fort (jamais les mots de passe).',
   other: 'Les autres sites.',
   hidden: 'Les liens que tu as cachés : ils ne s\'affichent pas dans les autres catégories.',
-  import: 'Des liens trouvés dans tes notes et tes inspirations, pas encore dans Mes liens.',
+  import: 'Des liens trouvés dans tes notes, pas encore dans Mes liens.',
 };
 function inCat(l, k){
   if(k === 'hidden') return !!l.hidden;
   if(l.hidden) return false;
   if(k === 'all') return true;
   if(k === 'note') return l.source === 'note';
-  if(k === 'insp') return l.source === 'inspiration';
+  if(k === 'insp') return l.source === 'inspiration' || l.source === 'moodref';
   if(k === 'coffre') return l.source === 'coffre';
   if(k === 'clients') return CLIENT_SRC.includes(l.source);
   if(k === 'sites') return l.source === 'outils';
@@ -213,7 +213,7 @@ function cardHtml(l){
       ${ib('trash', 'Supprimer', 'del', `lkDel('${l.id}')`)}
     </div></div>`;
 }
-const SRC = { note: ['📝', 'Note'], inspiration: ['💫', 'Inspiration'], coffre: ['🔑', 'Coffre-fort'], tarifs: ['💶', 'Tarifs'], promos: ['🎟', 'Promo'], mood: ['🖼', 'Moodboard'], contrat: ['📄', 'Contrat'], equipe: ['👥', 'Équipe'], paiement: ['💳', 'Paiement'], galerie: ['📸', 'Galerie'], outils: ['🌐', 'Site Henzo'] };
+const SRC = { note: ['📝', 'Note'], inspiration: ['💫', 'Inspiration'], coffre: ['🔑', 'Coffre-fort'], tarifs: ['💶', 'Tarifs'], promos: ['🎟', 'Promo'], moodref: ['🖼', 'Référence moodboard'], mood: ['🖼', 'Moodboard'], contrat: ['📄', 'Contrat'], equipe: ['👥', 'Équipe'], paiement: ['💳', 'Paiement'], galerie: ['📸', 'Galerie'], outils: ['🌐', 'Site Henzo'] };
 const CLIENT_SRC = ['tarifs', 'promos', 'mood', 'contrat', 'equipe', 'paiement', 'galerie'];
 function pendCardHtml(x, i){
   return `<div class="f">
@@ -244,7 +244,7 @@ function renderList(){
     const p = pendingAll().filter(x => !q || (x.title + ' ' + x.url + ' ' + x.from).toLowerCase().includes(q));
     set('lkCount', e => { e.textContent = `${p.length} lien${p.length > 1 ? 's' : ''}`; });
     const all = pendingAll();
-    box.innerHTML = p.length ? `<div class="fm-grid">${p.map(x => pendCardHtml(x, all.indexOf(x))).join('')}</div>` : '<p class="hint">Rien à importer : tous les liens de tes notes et inspirations sont déjà dans Mes liens.</p>';
+    box.innerHTML = p.length ? `<div class="fm-grid">${p.map(x => pendCardHtml(x, all.indexOf(x))).join('')}</div>` : '<p class="hint">Rien à importer : tous les liens de tes notes sont déjà dans Mes liens.</p>';
     return;
   }
   const rows = LK.list.filter(l => (q ? !l.hidden || LK.cat === 'hidden' : inCat(l, LK.cat)) && (!q || (l.title + ' ' + l.url + ' ' + l.note).toLowerCase().includes(q)))
@@ -467,12 +467,12 @@ function pendingFromTarifs(){
   const have = new Set(LK.list.map(l => norm(l.url))), seen = new Set();
   return tarifLinks().filter(x => { const k = norm(x.url); if(have.has(k) || seen.has(k)) return false; seen.add(k); return true; });
 }
-const pendingAll = () => pendingFromNotes().concat(pendingFromInsp()); // les autres sources se synchronisent toutes seules (voir autoSync)
+const pendingAll = () => pendingFromNotes(); // les autres sources (dont les inspirations) se synchronisent toutes seules (voir autoSync)
 function renderNotesSection(){
   const box = document.getElementById('lkNotes'); if(!box) return;
   const p = pendingAll();
   box.innerHTML = p.length ? `<div class="item" style="flex-direction:column;align-items:stretch">
-    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes et inspirations</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
+    <div class="row" style="justify-content:space-between"><b>🔗 ${p.length} lien${p.length > 1 ? 's' : ''} trouvé${p.length > 1 ? 's' : ''} dans tes notes</b><button onclick="lkNotesAll()">Tout enregistrer</button></div>
     ${p.slice(0, 8).map((x, i) => `<div class="row" style="margin-top:8px"><div class="txt" style="flex:1;min-width:0"><a href="${E(x.url)}" target="_blank" rel="noopener noreferrer">${E(x.title || autoTitle(x.url))}</a><small>${x.source === 'inspiration' ? '💫 inspiration' : '📝 note'} « ${E(x.from)} »</small></div><button class="btn-ghost" style="padding:6px 10px;font-size:12px" onclick="lkNotesOne(${i})">Enregistrer</button></div>`).join('')}
     ${p.length > 8 ? `<small class="ag-hint">Et ${p.length - 8} autre(s)... touche « Tout enregistrer ».</small>` : ''}</div>` : '';
 }
@@ -718,9 +718,13 @@ async function ensureLoaded(){
 // Renvoie { wanted: [{ref,url,title,src}], ok: Set(sources dont les données sont bien chargées) }
 async function collectAuto(){
   const wanted = [], ok = new Set();
-  const add = (src, key, url, title) => { const u = extractUrl(url); if(u) wanted.push({ ref: src + ':' + key, src, url: u, title: String(title || '').trim() || autoTitle(u) }); };
+  const add = (src, key, url, title, note) => { const u = extractUrl(url); if(u) wanted.push({ ref: src + ':' + key, src, url: u, title: String(title || '').trim() || autoTitle(u), note: note || '' }); };
   try { // Tarifs : page, collections, réservation, portfolio
-    if(typeof PX !== 'undefined' && PX.loaded){ ok.add('tarifs'); tarifLinks().forEach(x => add('tarifs', x.refId.replace(/^tarifs:/, ''), x.url, x.title)); }
+    if(typeof PX !== 'undefined' && PX.loaded){
+      ok.add('tarifs'); tarifLinks().forEach(x => add('tarifs', x.refId.replace(/^tarifs:/, ''), x.url, x.title));
+      const ig = PX.page && String(PX.page.instagram || '').trim().replace(/^@/, '');
+      if(ig) add('tarifs', 'instagram', /^https?:/i.test(ig) ? ig : 'https://www.instagram.com/' + encodeURIComponent(ig) + '/', 'Mon Instagram');
+    }
   } catch(e){}
   try { // Promos actives : lien de réservation avec le code
     if(typeof CRM !== 'undefined' && CRM.loaded && Array.isArray(CRM.promos) && typeof otResaLink === 'function'){
@@ -767,10 +771,29 @@ async function collectAuto(){
       }
     }
   } catch(e){}
+  try { // Inspirations : le lien de leur page
+    if(typeof inspirations !== 'undefined' && Array.isArray(inspirations)){
+      ok.add('inspiration');
+      inspirations.forEach(i => { const u = inspUrl(i); if(u) add('inspiration', i.id, u, i.name, [i.category, i.platform].filter(Boolean).join(' · ')); });
+    }
+  } catch(e){}
+  try { // Moodboards : les liens d'où viennent les images de référence (les 40 plus récentes)
+    if(typeof MB !== 'undefined' && MB.loaded && Array.isArray(MB.imgs)){
+      ok.add('moodref');
+      const titre = id => ((MB.boards || []).find(b => b.id === id) || {}).title || 'Moodboard';
+      MB.imgs.filter(x => x.source_url && extractUrl(x.source_url)).slice(0, 40).forEach(x => add('moodref', x.id, x.source_url, 'Référence : ' + titre(x.board_id)));
+    }
+  } catch(e){}
   try { // Sites Henzo
     ok.add('outils');
     if(typeof HENZO_CLOUD_URL !== 'undefined') add('outils', 'cloud', HENZO_CLOUD_URL, 'Henzo Cloud');
     if(typeof GALERIE_URL !== 'undefined') add('outils', 'galerie', GALERIE_URL, 'Galerie clients (administration)');
+    if(typeof GALERIE_ORIGIN !== 'undefined') add('outils', 'galerie-clients', GALERIE_ORIGIN, 'Galerie clients (accès pour tes clients)');
+    if(/^https:/.test(location.origin)) add('outils', 'superapp', location.origin, 'Super App Henzo Studio');
+    if(typeof BRAND !== 'undefined'){
+      if(BRAND.whatsapp) add('outils', 'whatsapp', 'https://wa.me/' + String(BRAND.whatsapp).replace(/\D/g, ''), 'Mon WhatsApp');
+      if(BRAND.waveId) add('outils', 'wave', 'https://pay.wave.com/m/' + encodeURIComponent(BRAND.waveId) + '/c/ci/', 'Mon lien Wave (recevoir un paiement)');
+    }
   } catch(e){}
   return { wanted, ok };
 }
@@ -794,7 +817,7 @@ function applyAuto(list, wanted, ok, off){
       continue;
     }
     if(have.has(norm(w.url))) continue; // déjà là (ajouté à la main) : on ne le double pas
-    list.unshift({ id: newId(), url: w.url, title: w.title, autoTitle: w.title, note: '', hidden: false, source: w.src, refId: w.ref, auto: true, createdAt: now, updatedAt: now });
+    list.unshift({ id: newId(), url: w.url, title: w.title, autoTitle: w.title, note: w.note || '', hidden: false, source: w.src, refId: w.ref, auto: true, createdAt: now, updatedAt: now });
     have.add(norm(w.url)); changed = true;
   }
   return changed;
