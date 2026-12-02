@@ -25,7 +25,8 @@ const ROLES_DEFAUT = [
   { nom: 'Vidéaste', droits: { checklist: 'voir', kits: 'voir' } }
 ];
 const STATUTS = { en_attente: 'En attente', accepte: 'Accepté', refuse: 'Refusé', retire: 'Accès retiré' };
-const ACTIONS = { demande: 'A demandé l\'accès', membre_modifie: 'Accès ou droits modifiés', acces_donne: 'Séance partagée', acces_retire: 'Séance retirée', coche: 'A coché un élément' };
+const ACTIONS = { demande: 'A demandé l\'accès', membre_modifie: 'Accès ou droits modifiés', acces_donne: 'Séance partagée', acces_modifie: 'Niveau sur une séance modifié', acces_retire: 'Séance retirée', coche: 'A coché un élément',
+  kit_partage: 'Kit partagé', kit_retire: 'Kit retiré', tache_donnee: 'Tâche donnée', tache_faite: 'A fait une tâche', tache_validee: 'Tâche validée', tache_rouverte: 'Tâche rouverte' };
 
 const ST = { uid: null, roles: [], membres: [], draft: {}, roleId: null };
 
@@ -152,10 +153,13 @@ async function ficheMembre(id){
     <select id="paRoleSel" class="pa-sel"><option value="">Sans rôle</option>${ST.roles.map(r => `<option value="${r.id}" ${r.id === m.role_id ? 'selected' : ''}>${E(r.nom)}</option>`).join('')}</select>
     <div class="pa-sec">Droits de base</div><div id="paWid">${widget(ST.draft)}</div>
     <p class="pa-p small">Le partage d'une séance précise se règle séance par séance.</p>
+    ${actif ? `<div class="pa-row"><button type="button" class="pa-b" data-act="kits">Kits partagés</button><button type="button" class="pa-b" data-act="taches">Tâches</button></div>` : ''}
     <button type="button" class="pa-b ok wide" data-act="save">Enregistrer</button>
     ${actif ? '<button type="button" class="pa-b no wide" data-act="retirer">Retirer tout l\'accès</button>' : `<button type="button" class="pa-b wide" data-act="retablir">${m.statut === 'retire' ? 'Rétablir l\'accès' : 'Accepter finalement'}</button>`}
     <div class="pa-sec">Dernières actions</div><div id="paJ" class="ag-empty">Chargement...</div>`,
   async act => {
+    if(act === 'kits') return paKits(m.membre_id, nomDe(m));
+    if(act === 'taches') return paTaches(m.membre_id, nomDe(m));
     const maj = async champs => {
       const { error } = await sb.from('portail_membres').update(Object.assign({ updated_at: new Date().toISOString() }, champs)).eq('id', id);
       if(error){ toast('Impossible d\'enregistrer', 'error'); return false; } return true;
@@ -250,6 +254,66 @@ async function paPartager(prepId){
 }
 window.portailPartager = paPartager;
 
+// ---------- Kits partagés avec un membre (lecture seule) ----------
+// Le membre ne lit que le nom, la description, le lieu et les éléments du kit (jamais de prix, de client ni de téléphone).
+async function paKits(mid, nom){
+  ouvrir('paKits', `<h3>Kits de ${E(nom)}</h3><div class="ag-empty">Chargement...</div>`);
+  let kits = [], part = new Set();
+  try {
+    const a = await sb.from('kits').select('id,nom,lieu').order('nom');
+    const b = await sb.from('portail_kits').select('kit_id').eq('membre_id', mid);
+    if(a.error || b.error) throw (a.error || b.error);
+    kits = a.data || []; part = new Set((b.data || []).map(x => x.kit_id));
+  } catch(e){ agCloseSheet('paKits'); toast('Impossible de charger les kits', 'error'); return; }
+  ouvrir('paKits', `<h3>Kits de ${E(nom)}</h3><p class="pa-p">Choisis les kits que cette personne peut <b>voir</b>, en lecture seule. « Non partagé » retire l'accès tout de suite.</p>
+    ${kits.length ? kits.map(k => `<div class="pa-dr"><b>${E(k.nom)}${k.lieu ? ' <small class="pa-sm">' + E(k.lieu) + '</small>' : ''}</b><div class="pa-lvs" data-k="${k.id}"><button type="button" data-act="ks" data-v="" class="${part.has(k.id) ? '' : 'on'}">Non partagé</button><button type="button" data-act="ks" data-v="1" class="${part.has(k.id) ? 'on' : ''}">Partagé</button></div></div>`).join('') : '<div class="ag-empty">Tu n\'as pas encore de kit.</div>'}`,
+  async (act, el) => {
+    if(act !== 'ks' || el.classList.contains('on')) return;
+    const g = el.parentElement, kid = Number(g.dataset.k);
+    let error;
+    if(el.dataset.v) ({ error } = await sb.from('portail_kits').upsert({ membre_id: mid, kit_id: kid }, { onConflict: 'membre_id,kit_id' }));
+    else ({ error } = await sb.from('portail_kits').delete().eq('membre_id', mid).eq('kit_id', kid));
+    if(error){ toast('Impossible d\'enregistrer', 'error'); return; }
+    Array.prototype.forEach.call(g.children, b => b.classList.toggle('on', b === el));
+    toast(el.dataset.v ? 'Kit partagé' : 'Accès au kit retiré');
+  });
+}
+
+// ---------- Tâches données à un membre ----------
+const TACHE_FR = { a_faire: 'À faire', fait: 'Faite : à valider', valide: 'Validée' };
+async function paTaches(mid, nom){
+  const charge = async () => {
+    const r = await sb.from('portail_taches').select('*').eq('membre_id', mid).order('id', { ascending: false });
+    if(r.error) throw r.error;
+    const L = r.data || [];
+    ouvrir('paTaches', `<h3>Tâches de ${E(nom)}</h3>
+      <div class="pa-box"><b>Nouvelle tâche</b><input id="paTT" class="pa-in" maxlength="200" placeholder="Ex : recharger les batteries"><input id="paTD" class="pa-in" maxlength="500" placeholder="Détail (facultatif)"><label class="pa-lab" for="paTE">Pour le (facultatif)</label><input id="paTE" class="pa-in" type="date"><button type="button" class="pa-b ok wide" data-act="add">Donner la tâche</button></div>
+      <div class="pa-sec">Tâches (${L.length})</div>
+      ${L.length ? L.map(t => `<div class="pa-att"><span class="pa-d"><b>${E(t.titre)}</b><small>${E(TACHE_FR[t.statut] || t.statut)}${t.echeance ? ' - pour le ' + E(t.echeance) : ''}${t.fait_le ? ' - faite le ' + E(quand(t.fait_le)) : ''}</small>${t.detail ? `<small>${E(t.detail)}</small>` : ''}${t.commentaire ? `<small>Commentaire : ${E(t.commentaire)}</small>` : ''}</span>
+        <span class="pa-row">${t.statut === 'fait' ? `<button type="button" class="pa-b ok" data-act="valider" data-id="${t.id}">Valider</button>` : ''}${t.statut !== 'a_faire' ? `<button type="button" class="pa-b" data-act="rouvrir" data-id="${t.id}">Rouvrir</button>` : ''}<button type="button" class="pa-b no" data-act="suppr" data-id="${t.id}">Supprimer</button></span></div>`).join('') : '<div class="ag-empty">Aucune tâche.</div>'}`,
+    async (act, el) => {
+      const id = Number(el.dataset.id);
+      let error;
+      if(act === 'add'){
+        const titre = document.getElementById('paTT').value.trim();
+        if(!titre){ toast('Écris la tâche', 'info'); return; }
+        ({ error } = await sb.from('portail_taches').insert({ membre_id: mid, titre, detail: document.getElementById('paTD').value.trim() || null, echeance: document.getElementById('paTE').value || null }));
+        if(!error) toast('Tâche donnée');
+      } else if(act === 'valider'){
+        ({ error } = await sb.from('portail_taches').update({ statut: 'valide', valide_le: new Date().toISOString() }).eq('id', id));
+      } else if(act === 'rouvrir'){
+        ({ error } = await sb.from('portail_taches').update({ statut: 'a_faire', fait_le: null, valide_le: null }).eq('id', id));
+      } else if(act === 'suppr'){
+        if(!await agConfirm('Supprimer cette tâche ?', { ok: 'Supprimer' })) return;
+        ({ error } = await sb.from('portail_taches').delete().eq('id', id));
+      } else return;
+      if(error){ toast('Impossible d\'enregistrer', 'error'); return; }
+      await charge().catch(() => {});
+    });
+  };
+  try { await charge(); } catch(e){ toast('Impossible de charger les tâches', 'error'); }
+}
+
 // ---------- Suivi en direct d'UNE séance : qui a vérifié quoi ----------
 // L'écran se remet à jour tout seul toutes les 15 secondes tant qu'il est ouvert, et avec « Actualiser ».
 const ETAT_FR = { pris: 'a coché', pas_pris: 'a décoché', manque: 'signale un problème sur' };
@@ -311,7 +375,7 @@ async function paJournal(){
     const nomM = mid => { const m = ST.membres.find(x => x.membre_id === mid); return m ? nomDe(m) : 'Un membre'; };
     const L = r.data || [];
     ouvrir('paJournal', `<h3>Journal du portail</h3><p class="pa-p">Les 60 dernières actions : demandes, acceptations, séances partagées, coches.</p>
-      ${L.length ? L.map(x => `<div class="pa-j"><span>${E(nomM(x.membre_id))} - ${E(ACTIONS[x.action] || x.action)}${x.detail && x.detail.note ? ' : ' + E(x.detail.note) : ''}</span><small>${E(quand(x.created_at))}</small></div>`).join('') : '<div class="ag-empty">Rien pour l\'instant.</div>'}`);
+      ${L.length ? L.map(x => `<div class="pa-j"><span>${E(nomM(x.membre_id))} - ${E(ACTIONS[x.action] || x.action)}${x.detail && (x.detail.titre || x.detail.note) ? ' : ' + E(x.detail.titre || x.detail.note) : ''}</span><small>${E(quand(x.created_at))}</small></div>`).join('') : '<div class="ag-empty">Rien pour l\'instant.</div>'}`);
   } catch(e){ agCloseSheet('paJournal'); toast('Impossible de charger le journal', 'error'); }
 }
 

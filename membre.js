@@ -160,7 +160,9 @@
     } else if(m.statut === 'retire'){
       vue('<div class="card"><span class="etat bad">Accès retiré</span><h1>Ton accès a été retiré</h1><p>Tu ne peux plus voir les éléments de l\'équipe. Contacte Henzo pour plus d\'informations.</p><button class="lien" id="so">Se déconnecter</button></div>');
     } else if(m.statut === 'accepte'){
-      if(courant.vue && courant.vue.id) seance(courant.vue.id, doux === true); else espace();
+      if(courant.vue && courant.vue.id) seance(courant.vue.id, doux === true);
+      else if(doux === true && app.querySelector('.np.ouvert')) return;   // il écrit un commentaire : on ne touche à rien
+      else espace();
       return;
     }
     var maj = document.getElementById('maj'); if(maj) maj.onclick = function(){ maj.disabled = true; rafraichir().then(function(){ maj.disabled = false; }); };
@@ -172,25 +174,92 @@
   function jolie(d){ if(!d) return ''; try { return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); } catch(e){ return d; } }
   function estImage(s){ return typeof s === 'string' && /^(https?:\/\/|data:image\/)/i.test(s); }
 
-  async function espace(){
+  // Trois onglets : Séances (planning), Tâches, Kits. Chaque onglet ne lit que ce que Henzo a partagé (règles de la base).
+  async function espace(onglet){
     if(!courant || courant.membre.statut !== 'accepte') return;
     courant.vue = null; courant.seance = null; courant.alerte = null;
-    var r;
-    try { r = await sb.rpc('portail_mes_seances'); } catch(e){ r = null; }
-    var l = (r && r.data) || [];
-    var h = '<div class="card"><span class="etat ok">Accès confirmé</span><h1>Mon espace</h1>';
-    if(!l.length) h += '<p>Henzo ne t\'a encore partagé aucune séance. Elles apparaîtront ici.</p>';
-    else {
-      h += '<p>Touche une séance pour l\'ouvrir.</p>';
-      l.forEach(function(s){
-        h += '<button type="button" class="seance" data-id="' + esc(s.id) + '"><b>' + esc(s.titre || 'Séance') + '</b><span>' + esc([jolie(s.date_evt), s.heure, s.lieu].filter(Boolean).join(' - ')) + '</span><em>' + esc(NIV[s.droit] || '') + '</em></button>';
-      });
-    }
-    h += '<button class="lien" id="so">Se déconnecter</button></div>';
+    if(typeof onglet === 'string') courant.onglet = onglet;
+    var on = courant.onglet || 'seances', corps = '';
+    try {
+      corps = on === 'taches' ? await corpsTaches() : on === 'kits' ? await corpsKits() : await corpsSeances();
+    } catch(e){ corps = '<p>Impossible de charger cette partie. Vérifie ta connexion.</p>'; }
     if(!courant || courant.membre.statut !== 'accepte' || courant.vue) return;
-    vue(h);
+    var tabs = [['seances', 'Séances'], ['taches', 'Tâches'], ['kits', 'Kits']].map(function(t){
+      return '<button type="button" class="tab' + (t[0] === on ? ' on' : '') + '" data-o="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    vue('<div class="card"><span class="etat ok">Accès confirmé</span><h1>Mon espace</h1><div class="tabs">' + tabs + '</div><div id="mm"></div>' + corps + '<button class="lien" id="so">Se déconnecter</button></div>');
     Array.prototype.forEach.call(app.querySelectorAll('.seance'), function(b){ b.onclick = function(){ seance(Number(b.getAttribute('data-id'))); }; });
+    app.onclick = clicEspace;
     document.getElementById('so').onclick = sortir;
+  }
+
+  async function corpsSeances(){
+    var r = await sb.rpc('portail_mes_seances');
+    var l = (r && r.data) || [];
+    if(!l.length) return '<p>Henzo ne t\'a encore partagé aucune séance. Elles apparaîtront ici.</p>';
+    var auj = new Date().toISOString().slice(0, 10), avenir = [], passees = [];
+    l.forEach(function(s){ (!s.date_evt || s.date_evt >= auj ? avenir : passees).push(s); });
+    function bloc(titre, L){
+      if(!L.length) return '';
+      return '<div class="grp">' + titre + '</div>' + L.map(function(s){
+        return '<button type="button" class="seance" data-id="' + esc(s.id) + '"><b>' + esc(s.titre || 'Séance') + '</b><span>' + esc([jolie(s.date_evt), s.heure, s.lieu].filter(Boolean).join(' - ')) + '</span><em>' + esc(NIV[s.droit] || '') + '</em></button>';
+      }).join('');
+    }
+    return '<p>Touche une séance pour l\'ouvrir.</p>' + bloc('À venir', avenir) + bloc('Passées', passees.reverse());
+  }
+
+  async function corpsKits(){
+    var r = await sb.rpc('portail_mes_kits');
+    var l = (r && r.data) || [];
+    if(!l.length) return '<p>Henzo ne t\'a encore partagé aucun kit.</p>';
+    return '<p>Ce que contient chaque kit (lecture seule).</p>' + l.map(function(k){
+      var items = Array.isArray(k.items) ? k.items : [];
+      return '<details class="kit"><summary><b>' + esc(k.nom || 'Kit') + '</b>' + (k.lieu ? '<span>' + esc(k.lieu) + '</span>' : '') + '<em>' + items.length + ' élément' + (items.length > 1 ? 's' : '') + '</em></summary>' +
+        (k.description ? '<p class="kd">' + esc(k.description) + '</p>' : '') +
+        items.filter(function(i){ return i && i.nom; }).map(function(i){
+          var sous = Array.isArray(i.sous) ? i.sous.filter(function(x){ return x && x.nom; }) : [];
+          return '<div class="ki">' + (estImage(i.photo) ? '<img class="th" src="' + esc(i.photo) + '" alt="" loading="lazy">' : '') + '<div class="nm"><b>' + esc(i.nom) + '</b>' + ((Number(i.qte) || 1) > 1 ? ' <span class="q">x' + Number(i.qte) + '</span>' : '') +
+            (i.detail ? '<small>' + esc(i.detail) + '</small>' : '') + sous.map(function(x){ return '<small>dedans : ' + esc(x.nom) + ((Number(x.qte) || 1) > 1 ? ' x' + Number(x.qte) : '') + '</small>'; }).join('') + '</div></div>';
+        }).join('') + '</details>';
+    }).join('');
+  }
+
+  var TACHE_ETAT = { a_faire: ['À faire', ''], fait: ['Faite, en attente de Henzo', 'ok'], valide: ['Validée par Henzo', 'ok'] };
+  async function corpsTaches(){
+    var r = await sb.from('portail_taches').select('*').order('id', { ascending: false });
+    if(r.error) throw r.error;
+    var l = r.data || [];
+    if(!l.length) return '<p>Henzo ne t\'a donné aucune tâche pour l\'instant.</p>';
+    var auj = new Date().toISOString().slice(0, 10);
+    return l.map(function(t){
+      var e = TACHE_ETAT[t.statut] || [t.statut, ''], retard = t.statut === 'a_faire' && t.echeance && t.echeance < auj;
+      return '<div class="tache" data-id="' + esc(t.id) + '"><div class="nm"><b>' + esc(t.titre) + '</b>' +
+        '<span class="etat ' + (retard ? 'bad' : e[1]) + '">' + esc(retard ? 'En retard' : e[0]) + '</span>' +
+        (t.detail ? '<small>' + esc(t.detail) + '</small>' : '') + (t.echeance ? '<small>Pour le ' + esc(jolie(t.echeance)) + '</small>' : '') +
+        (t.commentaire ? '<small>Ton commentaire : ' + esc(t.commentaire) + '</small>' : '') + '</div>' +
+        (t.statut === 'a_faire' ? '<button type="button" class="mini" data-t="faire">Marquer fait</button>' : t.statut === 'fait' ? '<button type="button" class="mini" data-t="defaire">Pas encore fait</button>' : '') +
+        '</div>' +
+        (t.statut === 'a_faire' ? '<div class="np" data-id="' + esc(t.id) + '"><textarea maxlength="300" rows="2" placeholder="Un mot pour Henzo (facultatif)"></textarea><div class="pm"></div><div class="rb"><button type="button" class="btn" data-t="confirmer">Confirmer</button><button type="button" class="btn sec" data-t="annuler">Annuler</button></div></div>' : '');
+    }).join('');
+  }
+
+  async function clicEspace(ev){
+    var o = ev.target.closest('[data-o]');
+    if(o) return espace(o.getAttribute('data-o'));
+    var b = ev.target.closest('[data-t]'); if(!b || !courant) return;
+    var zone = b.closest('.tache, .np'), id = zone ? Number(zone.getAttribute('data-id')) : NaN, a = b.getAttribute('data-t');
+    var np = Array.prototype.filter.call(app.querySelectorAll('.np'), function(x){ return Number(x.getAttribute('data-id')) === id; })[0];
+    if(a === 'faire'){ if(np){ np.classList.toggle('ouvert'); var ta = np.querySelector('textarea'); if(np.classList.contains('ouvert') && ta) ta.focus(); } return; }
+    if(a === 'annuler'){ if(np) np.classList.remove('ouvert'); return; }
+    if(occupe) return;
+    var fait = a === 'confirmer', commentaire = fait && np ? np.querySelector('textarea').value.trim() : null;
+    if(a !== 'confirmer' && a !== 'defaire') return;
+    occupe = true; b.disabled = true;
+    var r;
+    try { r = await sb.rpc('portail_tache_maj', { p_id: id, p_fait: fait, p_commentaire: commentaire }); } catch(e){ r = { error: e }; }
+    occupe = false;
+    if(r && r.error){ b.disabled = false; return refuse(r.error); }
+    espace('taches');
   }
 
   // ---------- Une séance : la checklist à vérifier ----------

@@ -78,5 +78,15 @@ Ce que Henzo veut (ses mots, résumés) :
 
 Ensuite seulement : proposer **3 façons de faire** (maquettes), faire choisir Henzo, puis coder par petites étapes testées, avec **sécurité côté base (RLS)** et pas seulement cachée à l'écran.
 
+## 8. PORTAIL ÉQUIPE : ÉTAT (les questions de la section 6 ont été posées et traitées ; c'est CODÉ)
+Choix de Henzo : même site, page à part pour les membres (`membre.html`), e-mail + mot de passe, validation par liste « en attente », rôles types + ajustement par personne, accès **par séance**, retrait **immédiat**, journal complet, repartir de nouvelles tables (`portail_*`, on ne touche PAS à `studio_*`).
+- **Base** (déjà appliquée sur Supabase, SQL dans `supabase/portail-equipe.sql` et `portail-equipe-2.sql`) : `portail_roles`, `portail_membres`, `portail_acces` (par séance), `portail_coches`, `portail_journal`, `portail_kits`, `portail_taches`. RLS partout. Un membre ne lit JAMAIS directement `preparations`, `kits`, factures, clients : il passe par des fonctions qui ne renvoient que des champs choisis (`portail_mes_seances`, `portail_ma_seance`, `portail_mes_kits`, `portail_tache_maj`).
+- **Membre** : `membre.html` + `membre.js` (inscription, attente, onglets Séances / Tâches / Kits, checklist à cocher, « Il manque » avec note + photo réduite).
+- **Admin** : `portail-admin.js` (bouton « Portail équipe » dans le menu ; lien d'invitation ; en attente ; rôles ; fiche membre ; kits partagés ; tâches ; bouton « Partager avec l'équipe » et « Vérifications de l'équipe » dans chaque checklist ; journal).
+- **Tests** : simulés avec Playwright (stub de la base) + contrôles RLS réels dans une transaction annulée. Aucun vrai compte membre créé.
+- **Reste à faire par Henzo** : fusionner dans `main` ; activer la protection mots de passe piratés (Supabase, Authentication) ; autoriser l'adresse de `membre.html` dans les redirections e-mail (Authentication, URL Configuration) ; tester avec un vrai membre sur téléphone.
+- **Pas fait / idées** : suivi en vrai temps réel (actuellement toutes les 15 s) ; sort de l'ancien Espace équipe par lien secret (`equipe.html`, gardé tel quel) ; réinitialisation du mot de passe d'un membre.
+- **Règle de sécurité** : ne jamais ouvrir aux membres argent, factures, clients, numéros de téléphone, coffre-fort, « Mes données ». Toute nouvelle partie du portail passe par une fonction à champs choisis + un test RLS.
+
 ## 7. Message à coller au début de la nouvelle conversation
 Voir la fin du message de la conversation précédente (même texte). Le résumé : « Lis `REPRISE.md` à la racine de `hyperapp-henzo`, fais les tests de la section 4, puis pose-moi des questions sur mon idée de portail équipe (section 6) avant de coder. »
