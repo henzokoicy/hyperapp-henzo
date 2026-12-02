@@ -4243,6 +4243,7 @@ function exportHistoryPDF(){
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
 
   doc.setFillColor(13, 15, 12);
   doc.rect(0, 0, 210, 30, 'F');
@@ -6266,6 +6267,7 @@ function exportChatPDF(){
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
   const pageWidth = 182;
   const margin = 14;
   let y = 20;
@@ -9677,6 +9679,7 @@ function exportSuggestionIAEpargnePDF(){
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
 
   doc.setFillColor(13, 15, 12);
   doc.rect(0, 0, 210, 32, 'F');
@@ -10973,6 +10976,7 @@ function exportClientsPDF(){
   
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
   const pageWidth = 210;
   const margin = 14;
   

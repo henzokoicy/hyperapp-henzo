@@ -841,6 +841,7 @@ async function exBilanShare(){
 function exBilanPdf(){
   const b = EX.bilan; if(!b || !window.jspdf) return;
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
   const lines = exBilanText(b).split('\n');
   let y = 18;
   if(window.hzPdf){ const hl = window.hzPdf.logo(doc, 15, 12, 38); if(hl) y = 12 + hl + 10; }
