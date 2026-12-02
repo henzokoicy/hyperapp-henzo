@@ -324,12 +324,30 @@ function nsSigner(msg){
 }
 window.nsSigner = nsSigner;
 const fenetreNs = window.open;
-window.open = function(url){
+// Les liens WhatsApp sont ouverts comme un VRAI LIEN cliqué (<a target="_blank">) et non par window.open.
+// Sur Android, Chrome ouvre alors directement l'application WhatsApp. Avec window.open, il ouvrait d'abord un
+// onglet vide qui renvoyait vers WhatsApp, puis qui se refermait tout seul sans que le message parte.
+const NS_EST_WA = /^(https:\/\/(wa\.me|api\.whatsapp\.com)\/|whatsapp:\/\/)/i;
+window.hzOuvrirWhatsApp = function(url){
+  try {
+    // Le « geste » du doigt est périmé (clic après une longue attente) : un onglet serait bloqué, on ouvre dans la page
+    if(navigator.userActivation && navigator.userActivation.isActive === false){ location.href = url; return null; }
+    const a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { try { a.remove(); } catch(e){} }, 1500);
+    return null;
+  } catch(e){ return fenetreNs.call(window, url, '_blank'); }
+};
+window.open = function(url, cible){
   try {
     if(typeof url === 'string' && /^https:\/\/wa\.me\//.test(url) && /[?&]text=/.test(url)){
       const u = new URL(url), t = u.searchParams.get('text');
       if(t){ const s = nsSigner(t); if(s !== t){ u.searchParams.set('text', s); arguments[0] = u.toString().replace(/\+/g, '%20'); } }
     }
+    const lien = arguments[0];
+    if(typeof lien === 'string' && NS_EST_WA.test(lien) && (cible == null || cible === '_blank')) return window.hzOuvrirWhatsApp(lien);
   } catch(e){}
   return fenetreNs.apply(window, arguments);
 };

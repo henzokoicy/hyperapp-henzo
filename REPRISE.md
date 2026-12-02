@@ -100,5 +100,8 @@ Henzo voulait ranger la Super App : un seul groupe repliable qui rassemble tout 
 ## 10. ÉCRAN DE CHARGEMENT (chargement.js)
 Écran sombre aux couleurs de l app : logo, pourcentage de 0 à 100 %, barre verte, phrase qui change. Le pourcentage = moyenne de 2 vrais chantiers : fichiers de l app (comptés) + connexion, profil, 9 tables de données. Ne ferme qu a 100 % des deux ; ferme tout de suite sans 100 % sur l écran de connexion ; sécurité : 8 s après les données, 20 s au maximum. Hooks : hzChargement.etape(p, texte) dans startApp (app.js) et bootstrap (modules.js). Testé sur la vraie page (13 contrôles). Pas vu sur le vrai téléphone.
 
+## 11. WHATSAPP (personnaliser.js)
+Tous les boutons WhatsApp passent par window.open (redéfini dans personnaliser.js pour appliquer la signature stylée). Les liens wa.me sont maintenant ouverts comme un VRAI lien cliqué (<a target=_blank rel=noopener>, hzOuvrirWhatsApp) : sur Android, Chrome ouvre alors directement l app WhatsApp ; avant, window.open ouvrait un onglet vide qui redirigeait puis se refermait sans envoyer. Si le geste du doigt est périmé (userActivation inactive), ouverture dans la page. NON vérifié sur un vrai téléphone Android.
+
 ## 7. Message à coller au début de la nouvelle conversation
 Voir la fin du message de la conversation précédente (même texte). Le résumé : « Lis `REPRISE.md` à la racine de `hyperapp-henzo`, fais les tests de la section 4, puis pose-moi des questions sur mon idée de portail équipe (section 6) avant de coder. »
