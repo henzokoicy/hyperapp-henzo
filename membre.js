@@ -57,11 +57,34 @@
       '<label for="em">E-mail</label><input id="em" type="email" autocomplete="email" inputmode="email">' +
       '<label for="pw">Mot de passe' + (ins ? ' (8 caractères minimum)' : '') + '</label><input id="pw" type="password" autocomplete="' + (ins ? 'new-password' : 'current-password') + '">' +
       '<button class="btn" id="go" type="submit">' + (ins ? 'Créer mon compte' : 'Entrer') + '</button></form>' +
+      (ins ? '' : '<button type="button" class="lien" id="oubli">Mot de passe oublié ?</button>') +
       '<div id="m"></div></div>' +
       (!lien ? '<div class="card"><p>Pour rejoindre l\'équipe, utilise le lien que Henzo t\'a envoyé. Sans ce lien, ta demande ne peut pas arriver jusqu\'à lui.</p></div>' : ''));
     if(info) msg('m', info.texte, info.type);
     Array.prototype.forEach.call(app.querySelectorAll('.tab'), function(b){ b.onclick = function(){ vueAuth(b.getAttribute('data-m')); }; });
     document.getElementById('f').onsubmit = function(ev){ ev.preventDefault(); envoyer(ins); };
+    var ou = document.getElementById('oubli'); if(ou) ou.onclick = function(){ vueOubli((document.getElementById('em').value || '').trim()); };
+  }
+
+  // ---------- Mot de passe oublié : le membre demande lui-même son lien par e-mail ----------
+  function vueOubli(email){
+    arreterSondage();
+    vue('<div class="card"><h1>Mot de passe oublié</h1><p>Écris ton e-mail. Tu recevras un message avec un lien pour choisir un nouveau mot de passe.</p><div id="m"></div>' +
+      '<form id="fo" novalidate><label for="eo">E-mail</label><input id="eo" type="email" autocomplete="email" inputmode="email" value="' + esc(email || '') + '">' +
+      '<button class="btn" id="go" type="submit">Envoyer le lien</button></form><button type="button" class="lien" id="retc">Retour à la connexion</button></div>');
+    document.getElementById('retc').onclick = function(){ vueAuth('connexion'); };
+    document.getElementById('fo').onsubmit = async function(ev){
+      ev.preventDefault();
+      var em = (document.getElementById('eo').value || '').trim(), go = document.getElementById('go');
+      if(!em || em.indexOf('@') < 1){ msg('m', 'Écris une adresse e-mail valide.', 'bad'); return; }
+      go.disabled = true; msg('m', '');
+      try {
+        var r = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
+        if(r && r.error) throw r.error;
+        vue('<div class="card"><span class="etat ok">E-mail envoyé</span><h1>Vérifie ta boîte mail</h1><p>Si un compte existe avec <b>' + esc(em) + '</b>, un message vient d\'être envoyé. Ouvre-le et touche le lien pour choisir un nouveau mot de passe.</p><p>Pense à regarder dans les courriers indésirables.</p><button class="btn sec" id="retc">Retour à la connexion</button></div>');
+        document.getElementById('retc').onclick = function(){ vueAuth('connexion'); };
+      } catch(e){ msg('m', erreurFr(e), 'bad'); go.disabled = false; }
+    };
   }
 
   async function envoyer(ins){
