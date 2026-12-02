@@ -1,0 +1,82 @@
+# REPRISE : où on en est (Super App Henzo Studio)
+
+Ce fichier sert à reprendre le travail dans une nouvelle conversation sans rien perdre.
+Dernier état poussé sur `main` : voir `git log -1` (au moment de l'écriture : « Glisser pour déplacer »).
+
+## 1. Règles de travail avec Henzo (à respecter)
+- Parler en **français simple**, phrases courtes, pas de jargon.
+- **Toujours tester** (Playwright, navigateur simulé) avant de dire que c'est fini.
+- Pousser sur **`main`** (Vercel déploie depuis `main`) **et** sur la branche de travail `claude/wizardly-wright-mk57or`. Vérifier que `HEAD = origin/main`.
+- On **ne peut pas ouvrir le site en ligne** depuis le serveur de travail : le dire honnêtement, et dire de recharger en forçant.
+- **Aucun emoji à l'écran** : icônes à traits fins (`agIcon('nom', taille)`), couleur du thème. `sans-emoji.js` remplace ceux qui restent.
+- Design : épuré, doux, boutons grands (44 px), pas de boutons qui se chevauchent, titres en gras.
+- Quand Henzo hésite : **proposer 3 maquettes (images)** et attendre son choix avant de coder.
+- Ne pas mélanger la **Super App** (`hyperapp-henzo`) et **Henzo Cloud** (`Henzo-Cloud`) : deux dépôts séparés. Ne toucher à Henzo Cloud que si demandé.
+- Après chaque changement de fichier JS : monter le numéro de version (`?v=N`) : `argent.js?v=` dans `index.html`, `preparation.js?v=` etc. dans `argent.js` (chargeurs), sinon le téléphone garde l'ancien.
+- Base de données : Supabase, projet **HyperApp Henzo** (`lzxvktkryxizclkdetaa`). Changements **additifs** seulement (`add column if not exists`), appliqués avec l'outil de migration, puis **notés dans `supabase/*.sql`**.
+
+## 2. Ce qui est fait (résumé)
+- **Factures** (`factures.js`) : pro forma, acompte, finale, simple, reçu, avoir, en chaîne, PDF, WhatsApp. Table `proformas`.
+- **Formation + Booster** (`formation.js`) : leçons « Facturer sans paniquer », carte Booster et leçon du jour sur l'Accueil.
+- **Checklist** (`preparation.js`, ~2000 lignes, tout dans une fonction anonyme ; les fonctions utiles sont exposées par `window.pr...`) :
+  - Création : choix « vide » ou « éléments proposés » (modèle ou IA).
+  - Kits : liste simple + un écran par objet + un écran par élément dedans ; éléments dedans ; sous-kits (copies) ; détails, quantités, photos (prendre/choisir + recadrer + voir en grand) ; sac de rangement par chose ; sacs dans des grands sacs, couleur et photo par sac ; cadenas anti-suppression (`kits.protege`) ; boutons Majuscules / Première lettre / Chaque mot.
+  - Dans la checklist : cases, « pas besoin », « posé à », photos, dupliquer, monter/descendre, glisser pour déplacer (`glisser.js`), vues par catégorie / rangement / grand sac.
+  - Jour J : heure de fin, « Événement terminé », rappels progressifs, vérification du retour (`preparations.suivi`).
+  - Lien kit ↔ checklist : bouton « Modifier le kit » et « mettre à jour » (repères `kref`, `suivi.kits_vus`).
+- **Mes liens**, **Coffre-fort**, **Légende des boutons**, **Centre d'aide** : liens/outils dans la barre de gauche (PC) et le tiroir (téléphone).
+- **Brouillons automatiques** (`brouillon-auto.js`) : ce qu'on écrit dans les fenêtres est gardé et remis.
+- **Navigation** (`argent.js`) : retour sur la même page et rouverture de l'outil ouvert.
+- **Glisser** (`glisser.js`) : maintenir puis glisser, partout où il y a monter/descendre.
+
+## 3. Où tout se trouve
+- `index.html` : charge `sans-emoji.js`, `brouillon-auto.js`, `glisser.js`, `argent.js` ; `argent.js` charge ensuite les autres modules.
+- Données de l'utilisateur dans `user_settings.user_preferences` (JSON) : `checklist_modeles`, `checklist_lieux`, `checklist_lieux_photos`, `checklist_lieux_couleurs`, `mes_liens`, `proforma_profil`…
+- Aides communes : `agSheet(id, html)`, `agCloseSheet`, `agToast`, `agConfirm`, `agPrompt`, `agIcon`, `agEsc`, `dbInsert/dbUpdate/dbDelete`.
+
+## 4. Tests à faire AU DÉBUT de la nouvelle conversation (pour vérifier qu'on part du bon état)
+```bash
+cd hyperapp-henzo && git fetch origin && git status -sb && git rev-parse HEAD origin/main
+for f in $(git ls-files '*.js' | grep -v min.js); do node --check $f || echo "ERREUR $f"; done
+grep -o "argent.js?v=[0-9]*" index.html
+grep -o "preparation.js?v=[0-9]*" argent.js
+```
+Attendu : `HEAD` identique à `origin/main`, aucune « ERREUR », versions présentes.
+
+Vérifications à la main (chez Henzo, après rechargement forcé) :
+1. Checklist > Nouvelle checklist : on doit choisir « Checklist vide » ou « Éléments proposés ».
+2. Mes kits > un kit : liste d'objets, toucher ouvre l'écran de l'objet, « Retour » revient. Maintenir une ligne et glisser la déplace.
+3. Un kit protégé : « Supprimer » est gris tant que le cadenas est fermé.
+4. Une checklist avec un kit : bouton « Modifier le kit » ; après modification, bouton orange « Kit modifié : mettre à jour ».
+5. Aucun emoji visible ; les icônes suivent le thème.
+
+## 5. Ce qui existe DÉJÀ côté équipe (à regarder avant de construire)
+- **`equipe.js` + `equipe.html`** : « Espace équipe » par **lien personnel secret** (`equipe.html?t=TOKEN`), **sans compte** : tâches, défis, bonus, évaluations. Tables : `equipe_taches`, `equipe_defis`, `equipe_defis_suivi`, `equipe_bonus`, `equipe_evals`.
+- Tables **`studio_roles`** (nom, `perms[]`, `projects`, `builtin`), **`studio_members`** (`user_id`, `name`, `role`, `projects`, `active`, `email`), **`studio_audit`** : un système de membres/rôles/permissions déjà présent en base (3 membres, 4 rôles, 19 lignes d'audit). Ils ne semblent pas utilisés dans le code de la Super App : à vérifier (peut-être utilisés par Henzo Cloud). **Ne pas les casser.**
+- La sécurité repose sur la RLS de Supabase (toutes les tables ont RLS activée).
+
+## 6. La NOUVELLE IDÉE : portail pour l'équipe (à CLARIFIER d'abord, ne rien coder tout de suite)
+Ce que Henzo veut (ses mots, résumés) :
+- Un **portail** pour d'autres personnes, ou plutôt pour les **membres de son équipe** (maquilleuses, assistants…).
+- Chaque membre **crée son compte**. Henzo, l'**admin**, **confirme**. Tant qu'il n'a pas confirmé : **aucun accès**.
+- Une fois confirmé, Henzo donne des **droits** : **ce que chaque membre peut voir et gérer**. Il peut **retirer** des droits quand il veut.
+- Les membres **n'ont accès à rien d'autre** de la Super App.
+- Exemple : pour une séance, un assistant voit la **checklist** (les accessoires) et **vérifie** qu'on a tout pris.
+- Henzo est admin : il gère tout et **limite les vues** selon les tâches.
+
+**La nouvelle conversation doit POSER DES QUESTIONS avant tout** (par petits groupes, avec des choix simples). Questions à poser, par exemple :
+1. Portail = une **autre page** (adresse séparée) ou la **même app** avec des écrans limités ? Les membres l'ouvrent sur téléphone ?
+2. Connexion : e-mail + mot de passe, ou lien magique ? Reprendre l'**Espace équipe par lien secret** existant, ou le remplacer par de vrais comptes ?
+3. Comment Henzo **valide** : une liste « en attente » avec Accepter / Refuser ? Notification ?
+4. **Quels éléments** peuvent être partagés (checklists, séances, kits, clients, tâches, planning, galerie…) ? Par **séance** / par **checklist** / par **personne** ?
+5. Niveaux de droits par élément : **voir seulement**, **cocher/valider**, **modifier**, **ajouter** ?
+6. Les membres peuvent-ils **cocher** une checklist (l'assistant vérifie) et laisser une **note/photo** (« il manque… ») ? Henzo voit-il ça en direct ?
+7. **Rôles** types (Assistant, Maquilleuse, Vidéaste…) avec droits par défaut, puis ajustement par personne ?
+8. Ce que les membres ne doivent **jamais** voir : argent, clients, coffre-fort, prix, factures… (confirmer la liste).
+9. **Journal** des actions (qui a coché quoi, quand) ? Retirer l'accès = immédiat ?
+10. Réutiliser `studio_members` / `studio_roles` / `studio_audit` (déjà en base) ou repartir proprement ?
+
+Ensuite seulement : proposer **3 façons de faire** (maquettes), faire choisir Henzo, puis coder par petites étapes testées, avec **sécurité côté base (RLS)** et pas seulement cachée à l'écran.
+
+## 7. Message à coller au début de la nouvelle conversation
+Voir la fin du message de la conversation précédente (même texte). Le résumé : « Lis `REPRISE.md` à la racine de `hyperapp-henzo`, fais les tests de la section 4, puis pose-moi des questions sur mon idée de portail équipe (section 6) avant de coder. »
