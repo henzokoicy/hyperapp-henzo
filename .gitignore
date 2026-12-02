@@ -1,0 +1,4 @@
+tests/contraste_out/
+tests/*.png
+tests/*.pdf
+tests/node_modules/

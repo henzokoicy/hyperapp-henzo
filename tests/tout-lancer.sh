@@ -1,0 +1,12 @@
+#!/bin/bash
+# Lance tous les tests automatiques de la Super App (navigateur simulé, fausse base de données).
+# À lancer depuis n'importe où :  bash tests/tout-lancer.sh
+# Il faut : node + playwright (déjà installés dans l'environnement de travail), et python3 + Pillow pour les mesures de contraste.
+cd "$(dirname "$0")" || exit 1
+echo "=== Syntaxe de tous les fichiers JS ==="
+( cd .. && for f in $(git ls-files '*.js' | grep -v min.js); do node --check "$f" || echo "ERREUR $f"; done; echo "terminé" )
+echo
+echo "=== Tests (chacun doit finir par : N OK, 0 ECHEC) ==="
+for t in test_demarrage_rapide test_sw test_tarifs_etapes test_membre test_admin test_genre_eq test_wa_galerie; do
+  printf "%-26s " "$t"; node "$t.js" 2>&1 | tail -1
+done
