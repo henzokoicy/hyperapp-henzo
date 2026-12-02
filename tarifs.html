@@ -211,6 +211,46 @@ body.pdfmode #gr-btn,body.pdfmode [id^="gr-"]{display:none !important}
 }
 </style>
 <link href="charte-pages.css?v=5" rel="stylesheet">
+<style id="choix">
+/* ===== Ce que le client choisit RESSORT : couleur d'accent, halo, coche, petite animation (comme « Réserver ma séance ») ===== */
+#app .cols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+#app .cols button{position:relative;text-align:left;border:1.5px solid var(--line);background:var(--card);color:var(--txt);border-radius:16px;padding:12px 14px;min-height:56px;font:inherit;cursor:pointer}
+#app .cols button b{display:block;font-size:14px}#app .cols button span{display:block;font-size:12px;color:var(--muted);margin-top:3px}
+#app .cols button.all{grid-column:1/-1}
+#app .cols button,#app .f,#app .o{transition:transform .18s ease,box-shadow .25s ease,border-color .2s ease,background .25s ease,opacity .25s ease;-webkit-tap-highlight-color:transparent}
+#app .cols button:active,#app .f:active{transform:scale(.975)}
+#app .f.on,#app .cols button.on,#app .o.on{
+  border-color:var(--accent);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 30%,var(--card)),color-mix(in srgb,var(--accent) 12%,var(--card)));
+  box-shadow:0 0 0 2px var(--accent),0 12px 30px -10px color-mix(in srgb,var(--accent) 60%,transparent);
+}
+#app .f.on .f-h b,#app .cols button.on b,#app .o.on>.d>b{color:var(--accent-2,var(--light))}
+#app .f.on .f-p{color:var(--accent-2,var(--light))}
+#app [data-g="packs"]:has(.f.on) .f:not(.on),#app [data-g="cols"]:has(button.on) button:not(.on){opacity:.66}
+#app [data-g="packs"] .f:not(.on):hover,#app [data-g="cols"] button:not(.on):hover{opacity:1}
+#app .chk{transition:background .2s ease,border-color .2s ease,transform .25s cubic-bezier(.2,1.5,.4,1)}
+#app .f.on .chk{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);transform:scale(1.12)}
+#app .cols button .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--accent);display:grid;place-items:center}
+#app .cols button.on{padding-right:38px}
+#app .o.on .st{background:color-mix(in srgb,var(--accent) 34%,var(--card2))}
+#app .o.on .st b{color:var(--accent-2,var(--light));font-size:17px}
+#app .o .tt{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:var(--accent-2,var(--light));margin-top:2px}
+#app .st button{transition:transform .12s ease,background .2s ease}
+#app .st button:active{transform:scale(.88);background:var(--accent)}
+#app h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#app h3 .stp{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent-2,var(--light));font:700 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;opacity:1}
+#app h3 .stp svg{flex:none}
+@keyframes choixPop{0%{transform:scale(.95)}55%{transform:scale(1.03)}100%{transform:scale(1)}}
+@keyframes choixHalo{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 75%,transparent)}100%{box-shadow:0 0 0 16px color-mix(in srgb,var(--accent) 0%,transparent)}}
+@keyframes choixCoche{0%{transform:scale(0) rotate(-40deg)}60%{transform:scale(1.35) rotate(8deg)}100%{transform:scale(1.12) rotate(0)}}
+@keyframes choixCocheCol{0%{transform:scale(0)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes choixSaut{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}
+#app .just{animation:choixPop .4s cubic-bezier(.2,1.3,.4,1),choixHalo .65s ease-out}
+#app .f.just .chk{animation:choixCoche .45s .05s cubic-bezier(.2,1.2,.4,1) both}
+#app .cols button.just .ck{animation:choixCocheCol .4s .05s cubic-bezier(.2,1.2,.4,1) both}
+#app .st b.bump{display:inline-block;animation:choixSaut .32s ease-out}
+@media (prefers-reduced-motion:reduce){#app .just,#app .f.just .chk,#app .cols button.just .ck,#app .st b.bump{animation:none}#app .cols button,#app .f,#app .o{transition:none}}
+</style>
 </head>
 <body>
 <div class="wrap" id="app"><div class="empty">Chargement des tarifs...</div></div>
@@ -421,24 +461,31 @@ function upHtml(t, c){
 // ---------- Ecran ----------
 function packCard(t, c){
   var on = S.sel === t.id, star = c.vedette_id === t.id, ls = lines(t), pb = barre(t), b = bonusDe(c);
-  return '<button class="f' + (on ? ' on' : '') + (star ? ' star' : '') + '" onclick="pick(' + t.id + ',' + c.id + ')">' + (star ? '<i class="tag">Le plus choisi</i>' : '') +
+  return '<button class="f' + (on ? ' on' : '') + (on && J('pack', t.id) ? ' just' : '') + (star ? ' star' : '') + '" onclick="pick(' + t.id + ',' + c.id + ')">' + (star ? '<i class="tag">Le plus choisi</i>' : '') +
     '<div class="f-h"><div style="display:flex;gap:12px"><span class="chk">' + (on ? tick : '') + '</span><div><b>' + esc(t.name) + '</b>' + (pb && S.vente.economies ? '<br><span class="eco">Vous économisez ' + F(pb - Number(t.price)) + '</span>' : '') + '</div></div><span class="f-p">' + (pb ? '<del>' + F(pb) + '</del>' : '') + F(t.price) + '</span></div>' +
     (ls.length ? '<ul class="ls">' + ls.map(function(l){ return '<li class="' + (l.ok ? 'ok' : 'no') + '"><s>' + (l.ok ? OK : NO) + '</s>' + esc(l.t) + '</li>'; }).join('') + '</ul>' : '') +
     (b && b.pack_id === t.id ? '<div class="bonus">' + GIFT + '<span><b>Bonus offert :</b> ' + esc(b.texte) + '</span></div>' : '') + '</button>' + (on ? upHtml(t, c) : '');
 }
-function colHtml(c, withTitle){
+function J(g, id){ return S.just && S.just.g === g && String(S.just.id) === String(id); }
+function chip(t){ return t ? '<span class="stp">' + tick + esc(t) + '</span>' : ''; }
+function buzz(){ try { if(navigator.vibrate) navigator.vibrate(12); } catch(e){} }
+function prixMin(c){ var ps = packsOf(c); return ps.length ? Math.min.apply(null, ps.map(function(t){ return Number(t.price) || 0; })) : 0; }
+// k = numero de la premiere etape (1. Votre pack, 2. Vos options...) ; 0 = pas de numero (page « Tout voir »)
+function colHtml(c, withTitle, k){
   var ps = packsOf(c), os = optsOf(c), h = '<section class="col" id="col-' + c.id + '">';
   if(withTitle && !S.legacy) h += '<div class="col-h"><h2>' + esc(c.nom) + '</h2>' + (c.sous_titre ? '<p>' + esc(c.sous_titre) + '</p>' : '') + (c.intro ? '<p>' + esc(c.intro) + '</p>' : '') + '</div>';
   var of = offreDe(c);
   if(of) h += '<div class="ban offre">' + CLOCK + '<div><b>' + esc(of.texte) + '</b>' + (of.fin ? '<br>Jusqu\'au ' + new Date(of.fin + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + (joursAvant(of.fin) <= 7 ? ' · ' + (joursAvant(of.fin) <= 0 ? 'dernier jour' : 'plus que ' + joursAvant(of.fin) + ' jour' + (joursAvant(of.fin) > 1 ? 's' : '')) : '') : '') + '</div></div>';
   ps = packsTries(c);
-  h += '<h3>' + (S.legacy ? 'Formules' : 'Les packs') + '</h3>';
-  h += ps.length ? ps.map(function(t){ return packCard(t, c); }).join('') : '<div class="empty" style="padding:20px">Les packs arrivent bientôt.</div>';
+  var kk = k || 0, selP = ps.filter(function(t){ return t.id === S.sel; })[0];
+  h += '<h3>' + (kk ? kk + '. Votre pack' : (S.legacy ? 'Formules' : 'Les packs')) + chip(selP ? selP.name : '') + '</h3>';
+  h += ps.length ? '<div data-g="packs">' + ps.map(function(t){ return packCard(t, c); }).join('') + '</div>' : '<div class="empty" style="padding:20px">Les packs arrivent bientôt.</div>';
   if(os.length){
-    h += '<h3>Options</h3>' + os.map(function(o){
+    var nOpt = os.filter(function(o){ return S.qty[c.id + ':' + o.id]; }).length;
+    h += '<h3>' + (kk ? (kk + 1) + '. Vos options (facultatif)' : 'Options') + chip(nOpt ? nOpt + ' choisie' + (nOpt > 1 ? 's' : '') : '') + '</h3>' + os.map(function(o){
       var n = S.qty[c.id + ':' + o.id] || 0;
-      return '<div class="o"><div class="d"><b>' + esc(o.name) + '</b><span>+' + F(o.price) + (UNITS[o.unit] ? ' ' + UNITS[o.unit] : '') + (o.includes ? ' · ' + esc(o.includes) : '') + '</span></div>' +
-        '<div class="st"><button onclick="qty(' + c.id + ',' + o.id + ',-1)">-</button><b>' + n + '</b><button onclick="qty(' + c.id + ',' + o.id + ',1)">+</button></div></div>';
+      return '<div class="o' + (n ? ' on' : '') + (n && J('o', o.id) ? ' just' : '') + '"><div class="d"><b>' + esc(o.name) + '</b><span>+' + F(o.price) + (UNITS[o.unit] ? ' ' + UNITS[o.unit] : '') + (o.includes ? ' · ' + esc(o.includes) : '') + '</span>' + (n ? '<em class="tt">Ajouté : ' + F(Number(o.price) * n) + '</em>' : '') + '</div>' +
+        '<div class="st"><button aria-label="Moins" onclick="qty(' + c.id + ',' + o.id + ',-1)">-</button><b class="' + (J('o', o.id) ? 'bump' : '') + '">' + n + '</b><button aria-label="Plus" onclick="qty(' + c.id + ',' + o.id + ',1)">+</button></div></div>';
     }).join('');
   }
   var cond = [Number(c.acompte) ? '<p><b>Acompte : ' + Number(c.acompte) + ' %</b> pour réserver votre séance.</p>' : '', c.conditions ? '<p>' + esc(c.conditions) + '</p>' : ''].join('');
@@ -461,14 +508,17 @@ function render(){
   if(S.packs.length && !window.RDV_OUVERT && window.rdvRegleHtml) h += rdvRegleHtml(accDe(all ? null : cur));
   h += creneauxHtml();
   if(!S.only && S.cols.length > 1 && !S.legacy){
-    h += '<div class="pills">' + S.cols.map(function(c){ return '<button class="' + (S.cur === c.id ? 'on' : '') + '" onclick="tab(' + c.id + ')">' + esc(c.nom) + '</button>'; }).join('') +
-      '<button class="' + (all ? 'on' : '') + '" onclick="tab(\'all\')">Tout voir</button></div>';
+    var selC = colById(S.cur);
+    h += '<h3>1. Votre séance' + chip(all ? 'Toutes les collections' : (selC ? selC.nom : '')) + '</h3><div class="cols" data-g="cols">' + S.cols.map(function(c){
+      var on = S.cur === c.id, pm = prixMin(c);
+      return '<button type="button" class="' + (on ? 'on' : '') + (on && J('col', c.id) ? ' just' : '') + '" onclick="tab(' + c.id + ')"><b>' + esc(c.nom) + '</b>' + (pm ? '<span>À partir de ' + F(pm) + '</span>' : '') + (on ? '<i class="ck">' + tick + '</i>' : '') + '</button>';
+    }).join('') + '<button type="button" class="all' + (all ? ' on' : '') + (all && J('col', 'all') ? ' just' : '') + '" onclick="tab(\'all\')"><b>Tout voir</b><span>Toutes les collections, tous les packs</span>' + (all ? '<i class="ck">' + tick + '</i>' : '') + '</button></div>';
   }
   if(S.packs.length) h += '<div class="hint">Touchez un pack et ajoutez vos options : le total s\'affiche en bas, puis réservez en un clic.</div>';
   if(all){
     h += S.cols.map(function(c){ return colHtml(c, 'all'); }).join('');
     if(P.notes) h += '<div class="cond"><p>' + esc(P.notes) + '</p></div>';
-  } else if(cur) h += colHtml(cur, !S.only);
+  } else if(cur) h += colHtml(cur, !S.only, (!S.only && S.cols.length > 1 && !S.legacy) ? 2 : 1);
   if(!S.packs.length && !S.opts.length) h += '<div class="empty">Les tarifs arrivent bientôt.</div>';
   else {
     if(V.avis.length) h += '<section class="avis"><h3>Ils nous ont fait confiance</h3>' + V.avis.slice(0, 6).map(function(a){ return '<div class="av"><p>« ' + esc(a.texte) + ' »</p>' + (a.nom ? '<b>' + esc(a.nom) + '</b>' : '') + '</div>'; }).join('') + '</section>';
@@ -478,6 +528,7 @@ function render(){
   h += '<div class="foot">' + esc(brand()) + (P.adresse ? ' · ' + esc(P.adresse) : '') +
     (P.phone ? '<br>WhatsApp : ' + esc(phoneTxt(P.phone)) : '') + (P.instagram ? (P.phone ? ' · ' : '<br>') + 'Instagram : ' + esc(P.instagram) : '') + '</div>';
   document.getElementById('app').innerHTML = h;
+  S.just = null;   // l'animation du choix ne se rejoue pas aux rendus suivants
   var on = document.querySelector('.pills button.on'); if(on && on.scrollIntoView) on.parentElement.scrollLeft = on.offsetLeft - 16;
   total(); navFleches();
 }
@@ -502,9 +553,18 @@ function pageUrl(cslug){
   var u = location.pathname + '?s=' + encodeURIComponent(S.slug) + (cslug ? '&c=' + encodeURIComponent(cslug) : '');
   return u + (S.par ? '&p=' + encodeURIComponent(S.par) : '');
 }
-function tab(id){ S.cur = id; render(); }
-function pick(id, cid){ S.sel = S.sel === id ? null : id; S.selCol = cid; render(); }
-function qty(cid, id, d){ var k = cid + ':' + id; S.qty[k] = Math.max(0, (S.qty[k] || 0) + d); if(!S.qty[k]) delete S.qty[k]; S.optCol = cid; render(); }
+function tab(id){
+  var y = window.scrollY, change = S.cur !== id;
+  S.cur = id; S.just = { g: 'col', id: id }; buzz();
+  // Comme « Réserver » : on change de séance, le choix d'un autre pack ne reste pas (sauf sur « Tout voir »)
+  if(change && id !== 'all'){
+    var p = S.packs.filter(function(x){ return x.id === S.sel; })[0];
+    if(p && (S.legacy ? 0 : p.collection_id) !== id){ S.sel = null; S.qty = {}; S.optCol = null; }
+  }
+  render(); window.scrollTo(0, y);
+}
+function pick(id, cid){ var y = window.scrollY; S.sel = S.sel === id ? null : id; S.selCol = cid; S.just = S.sel ? { g: 'pack', id: id } : null; if(S.just) buzz(); render(); window.scrollTo(0, y); }
+function qty(cid, id, d){ var y = window.scrollY, k = cid + ':' + id; S.qty[k] = Math.max(0, (S.qty[k] || 0) + d); if(!S.qty[k]) delete S.qty[k]; S.optCol = cid; S.just = d > 0 ? { g: 'o', id: id } : null; if(S.just) buzz(); render(); window.scrollTo(0, y); }
 // Collection du panier : celle du pack choisi, sinon celle des dernieres options touchees
 function cartCol(){
   var p = S.packs.filter(function(x){ return x.id === S.sel; })[0];
