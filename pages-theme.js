@@ -23,7 +23,7 @@ window.appliquerApparencePage = function(a){
   // Le PDF est imprimé sur papier blanc : on garde des couleurs lisibles
   var acc = lum(v.accent) > 0.72 ? (lum(v.deep) < 0.5 ? v.deep : '#222222') : v.accent;
   var dp = lum(v.deep) < 0.55 ? v.deep : acc;
-  set('pacc', acc); set('pdeep', dp); set('pink', mix(dp, '#000000', 0.3));
+  set('pacc', acc); set('pdeep', dp); set('pink', mix(dp, '#000000', 0.3)); set('pdfink', mix(dp, '#000000', 0.55));   // encre foncée des PDF (papier blanc)
   var meta = document.querySelector('meta[name="theme-color"]'); if(meta) meta.setAttribute('content', v.bg);
   var css = '';
   if(a.clair){

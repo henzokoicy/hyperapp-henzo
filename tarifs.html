@@ -106,7 +106,7 @@ body.pdfmode .nav-f{display:none}
 .pm{font-size:8pt;font-weight:600;letter-spacing:.42em;text-transform:uppercase;color:var(--pdeep,#5f6e3a)}
 .ps{font-size:8pt;color:#5c5f54;font-style:italic}
 .pt{margin:9mm 0 7mm}
-.pt h1{font-size:24pt;font-weight:800;color:var(--pink,#13150f);margin:0;letter-spacing:-.3pt;line-height:1.1}
+.pt h1{font-size:24pt;font-weight:800;color:var(--pdfink,#13150f);margin:0;letter-spacing:-.3pt;line-height:1.1}
 .pt .pst{font-size:10.5pt;color:var(--pacc,#5f6e3a);font-weight:500;margin-top:2mm}
 .pt .pi{font-size:9pt;color:#5c5f54;margin-top:2mm;line-height:1.5;max-width:150mm}
 .pk{display:grid;gap:5mm;align-items:stretch}
@@ -114,7 +114,7 @@ body.pdfmode .nav-f{display:none}
 .cd{position:relative;border:.6pt solid #e2e0d6;border-radius:3.5mm;padding:5mm 4.5mm 4mm;background:#fff;break-inside:avoid}
 .cd.star{border:1.4pt solid var(--pacc,#5f6e3a);background:#faf9f6}
 .cd .tg{position:absolute;top:-2.6mm;left:4.5mm;font-style:normal;font-size:6.5pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:1mm 2.6mm;border-radius:10mm;background:var(--pacc,#5f6e3a);color:#fff}
-.cn{display:block;font-size:10.5pt;font-weight:600;color:var(--pink,#13150f)}
+.cn{display:block;font-size:10.5pt;font-weight:600;color:var(--pdfink,#13150f)}
 .cp{font-size:19pt;font-weight:800;color:var(--pdeep,#5f6e3a);margin:1.2mm 0 3.2mm;letter-spacing:-.3pt;white-space:nowrap}
 .cp small{font-size:10pt;font-weight:700;margin-left:.6mm}
 .cd ul{list-style:none;margin:0;padding:3mm 0 0;border-top:.5pt solid #e2e0d6}
@@ -169,7 +169,7 @@ body.pdfmode .nav-f{display:none}
 .cv-l li{display:flex;align-items:baseline;gap:3mm;padding:4.2mm 0;border-bottom:.5pt solid #e2e0d6}
 .cv-l li:first-child{border-top:.5pt solid #e2e0d6}
 .cv-l .n{flex:1;min-width:0}
-.cv-l .n b{display:block;font-size:12.5pt;font-weight:700;color:var(--pink,#13150f)}
+.cv-l .n b{display:block;font-size:12.5pt;font-weight:700;color:var(--pdfink,#13150f)}
 .cv-l .n span{display:block;font-size:8.6pt;color:#5c5f54;margin-top:.8mm}
 .cv-l em{font-style:normal;font-size:8.6pt;color:#5c5f54;white-space:nowrap}
 .cv-l em b{font-size:11pt;color:var(--pdeep,#5f6e3a);font-weight:800;margin-left:1mm}
@@ -182,10 +182,13 @@ body.pdfmode .pg{box-sizing:content-box;padding:12mm;margin:8mm auto;box-shadow:
 .pdfbar{position:sticky;top:0;z-index:5;display:flex;justify-content:center;gap:10px;padding:10px;background:rgba(255,255,255,.92);border-bottom:1px solid #e2e0d6}
 .pdfbar button{border:0;border-radius:12px;padding:10px 16px;font:700 14px Inter,sans-serif;cursor:pointer;background:var(--pdeep,#5f6e3a);color:#fff}
 .pdfbar button + button{background:#fff;color:var(--pdeep,#5f6e3a);border:1px solid #e2e0d6}
+/* Le PDF est du papier blanc : jamais les couleurs claires du thème sombre de l'écran (titre invisible), jamais le bouton d'aide par-dessus */
+#pdf h1,#pdf h2{-webkit-text-fill-color:currentColor;background:none}
+body.pdfmode #gr-btn,body.pdfmode [id^="gr-"]{display:none !important}
 @page{size:A4;margin:12mm}
 @media print{
   html,body{background:#fff !important;padding:0 !important;margin:0}
-  #app,.bar,.pdfbar{display:none !important}
+  #app,.bar,.pdfbar,#gr-btn,[id^="gr-"]{display:none !important}
   #pdf{position:static;left:auto}
   body.pdfmode .pg{padding:0;margin:0;box-shadow:none}
 }
@@ -616,7 +619,7 @@ function openPdf(auto){
 function closePdf(){ document.body.classList.remove('pdfmode'); document.getElementById('pdf').innerHTML = ''; render(); }
 init();
 </script>
-<script src="pages-theme.js?v=2"></script>
+<script src="pages-theme.js?v=3"></script>
 <script src="guide-resa.js?v=3"></script>
 </body>
 </html>
