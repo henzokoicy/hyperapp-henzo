@@ -755,7 +755,7 @@ window.prLieuPhoto = function(l, apres){
   const fin = () => { prLieuxSauver(); if(apres) apres(); };
   const choisir = () => prPhotoSheet({ titre: 'Photo : ' + l, aide: 'Pour reconnaître ce sac ou cet endroit d\'un coup d\'œil.', courant: PR.lieuxPhotos[l] || null, taille: 520,
     onPick: d => { PR.lieuxPhotos[l] = d; fin(); agToast('Photo ajoutée'); }, onRemove: () => { delete PR.lieuxPhotos[l]; fin(); } });
-  if(cur) prZoom({ src: cur, titre: l, sous: prChaine(l).length > 1 ? prChemin(l) : '', actions: [{ label: 'Changer la photo', fn: choisir }, { label: 'Retirer', danger: true, fn: () => { delete PR.lieuxPhotos[l]; fin(); } }] });
+  if(cur) prZoom({ src: cur, titre: l, sous: prChaine(l).length > 1 ? prChemin(l) : '', actions: [{ label: 'Recadrer', fn: () => prCrop(cur, d => { PR.lieuxPhotos[l] = d; fin(); }, { taille: 520 }) }, { label: 'Changer la photo', fn: choisir }, { label: 'Retirer', danger: true, fn: () => { delete PR.lieuxPhotos[l]; fin(); } }] });
   else choisir();
 };
 // ----- Un sac dans un autre sac : « Pochette flash » est rangée dans « Valise noire » -----
@@ -1314,6 +1314,71 @@ async function prPlanRetour(p){
 }
 
 
+
+// ----- Recadrer une photo : on la déplace et on zoome sous un cadre, puis on valide -----
+window.prCrop = function(src, onDone, o){
+  o = o || {};
+  const im = new Image();
+  im.onerror = () => agToast('Image illisible', 'info');
+  im.onload = () => {
+    let base = document.createElement('canvas');
+    const dessiner = (img, rot) => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+      const c = document.createElement('canvas'); c.width = rot ? h : w; c.height = rot ? w : h;
+      const x = c.getContext('2d'); if(rot){ x.translate(c.width / 2, c.height / 2); x.rotate(Math.PI / 2); x.drawImage(img, -w / 2, -h / 2, w, h); } else x.drawImage(img, 0, 0, w, h);
+      return c;
+    };
+    base = dessiner(im, false);
+    const old = document.getElementById('prCropS'); if(old) old.remove();
+    const d = document.createElement('div'); d.id = 'prCropS'; d.className = 'zm cr'; d.setAttribute('data-no-draft', '');
+    d.innerHTML = `<div class="zm-top"><button type="button" class="kd-back" id="crNo">Annuler</button><div class="zm-t" style="text-align:center"><b>Recadrer</b></div><button type="button" class="kd-back cr-ok" id="crOk">Valider</button></div>
+      <div class="cr-stage" id="crStage"><canvas id="crImg"></canvas><div class="cr-frame" id="crFrame"></div></div>
+      <div class="zm-bar"><input type="range" id="crZoom" min="1" max="6" step="0.01" value="1" aria-label="Zoom"><div class="cr-row"><div class="cr-asp" id="crAsp"><button type="button" data-a="1" class="on">Carré</button><button type="button" data-a="1.3333">4:3</button><button type="button" data-a="0.75">3:4</button></div><button type="button" class="cr-rot" id="crRot" aria-label="Pivoter" title="Pivoter">${agIcon('refresh', 20)}</button></div><span class="zm-hint">Fais glisser la photo, pince ou utilise le curseur pour zoomer</span></div>`;
+    document.body.appendChild(d);
+    const st = d.querySelector('#crStage'), cv = d.querySelector('#crImg'), fr = d.querySelector('#crFrame'), zs = d.querySelector('#crZoom');
+    let asp = Number(o.asp) || 1, fw = 0, fh = 0, s = 1, smin = 1, x = 0, y = 0;
+    const clamp = () => { const mw = Math.max(0, (base.width * s - fw) / 2), mh = Math.max(0, (base.height * s - fh) / 2); x = Math.max(-mw, Math.min(mw, x)); y = Math.max(-mh, Math.min(mh, y)); };
+    const apply = () => { clamp(); cv.style.width = base.width * s + 'px'; cv.style.height = base.height * s + 'px'; cv.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`; };
+    const layout = reset => {
+      const W = st.clientWidth, H = st.clientHeight, m = 22;
+      fw = Math.min(W - 2 * m, (H - 2 * m) * asp); fh = fw / asp;
+      if(fh > H - 2 * m){ fh = H - 2 * m; fw = fh * asp; }
+      fr.style.width = fw + 'px'; fr.style.height = fh + 'px';
+      smin = Math.max(fw / base.width, fh / base.height);
+      if(reset){ s = smin; x = 0; y = 0; zs.value = 1; } else { s = Math.max(s, smin); }
+      cv.width = base.width; cv.height = base.height; cv.getContext('2d').drawImage(base, 0, 0);
+      apply();
+    };
+    requestAnimationFrame(() => layout(true));
+    zs.oninput = () => { s = smin * Number(zs.value); apply(); };
+    const P = new Map(); let d0 = 0, s0 = 1;
+    const dist = () => { const a = [...P.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };
+    st.addEventListener('pointerdown', e => { st.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if(P.size === 2){ d0 = dist(); s0 = s; } });
+    st.addEventListener('pointermove', e => { if(!P.has(e.pointerId)) return; const prev = P.get(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if(P.size === 2 && d0){ s = Math.max(smin, Math.min(smin * 6, s0 * dist() / d0)); zs.value = s / smin; apply(); }
+      else if(P.size === 1){ x += e.clientX - prev.x; y += e.clientY - prev.y; apply(); } });
+    const fin = e => { P.delete(e.pointerId); if(P.size < 2) d0 = 0; };
+    st.addEventListener('pointerup', fin); st.addEventListener('pointercancel', fin);
+    st.addEventListener('wheel', e => { e.preventDefault(); s = Math.max(smin, Math.min(smin * 6, s * (e.deltaY < 0 ? 1.1 : 0.9))); zs.value = s / smin; apply(); }, { passive: false });
+    d.querySelector('#crAsp').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; asp = Number(b.dataset.a); d.querySelectorAll('#crAsp button').forEach(x2 => x2.classList.toggle('on', x2 === b)); layout(true); });
+    d.querySelector('#crRot').onclick = () => { base = dessiner(base, true); layout(true); };
+    d.querySelector('#crNo').onclick = () => d.remove();
+    d.querySelector('#crOk').onclick = () => {
+      const sw = fw / s, sh = fh / s, sx = base.width / 2 - (fw / 2 + x) / s, sy = base.height / 2 - (fh / 2 + y) / s;
+      const T = o.taille || 640, k = Math.min(1, T / Math.max(sw, sh)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+      c.getContext('2d').drawImage(base, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      const out = c.toDataURL('image/jpeg', 0.72); d.remove(); if(onDone) onDone(out);
+    };
+  };
+  im.src = src;
+};
+// Prendre / choisir une image, puis la recadrer avant d'enregistrer
+function prPhotoCrop(file, taille, cb){
+  if(!file) return;
+  const rd = new FileReader();
+  rd.onload = () => prCrop(rd.result, cb, { taille });
+  rd.readAsDataURL(file);
+}
 // ----- Photos des choses (miniatures légères) -----
 // ----- Voir une photo en grand : pincer pour zoomer, double-toucher, glisser -----
 window.prZoom = function(o){
@@ -1360,12 +1425,14 @@ window.prPhotoSheet = function(o){
     <div class="ph-btns">
       <button type="button" class="ck-big ok" onclick="document.getElementById('prPhCam').click()">${agIcon('camera', 18)} Prendre une photo</button>
       <button type="button" class="ck-big" onclick="document.getElementById('prPhGal').click()">${agIcon('image', 18)} Choisir dans la galerie</button>
+      ${o.courant ? `<button type="button" class="ck-big" onclick="prPhRecadrer()">${agIcon('edit', 18)} Recadrer cette photo</button>` : ''}
       ${o.courant && o.onRemove ? `<button type="button" class="ph-rm" onclick="prPhRetirer()">Retirer la photo</button>` : ''}
     </div>
     <input id="prPhCam" class="ph-file" type="file" accept="image/*" capture="environment">
     <input id="prPhGal" class="ph-file" type="file" accept="image/*">`);
-  ['prPhCam', 'prPhGal'].forEach(id => { const inp = document.getElementById(id); if(inp) inp.addEventListener('change', () => prPhotoMini(inp.files && inp.files[0], o.taille || 640, d => { agCloseSheet('prPhC'); if(PR.ph && PR.ph.onPick) PR.ph.onPick(d); })); });
+  ['prPhCam', 'prPhGal'].forEach(id => { const inp = document.getElementById(id); if(inp) inp.addEventListener('change', () => prPhotoCrop(inp.files && inp.files[0], o.taille || 640, d => { agCloseSheet('prPhC'); if(PR.ph && PR.ph.onPick) PR.ph.onPick(d); })); });
 };
+window.prPhRecadrer = function(){ const o = PR.ph; if(!o || !o.courant) return; agCloseSheet('prPhC'); prCrop(o.courant, d => { if(o.onPick) o.onPick(d); }, { taille: o.taille || 640 }); };
 window.prPhRetirer = function(){ const o = PR.ph; agCloseSheet('prPhC'); if(o && o.onRemove) o.onRemove(); };
 window.prImg = function(id, iid){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
@@ -1376,7 +1443,7 @@ window.prImg = function(id, iid){
 window.prImgVoir = function(id, iid, ev){
   if(ev) ev.stopPropagation();
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it || !it.photo) return;
-  prZoom({ src: it.photo, titre: it.nom, sous: [it.detail, it.pose ? 'Posé : ' + it.pose.lieu : ''].filter(Boolean).join(' · '), actions: [{ label: 'Changer la photo', fn: () => prImg(id, iid) }] });
+  prZoom({ src: it.photo, titre: it.nom, sous: [it.detail, it.pose ? 'Posé : ' + it.pose.lieu : ''].filter(Boolean).join(' · '), actions: [{ label: 'Recadrer', fn: () => prCrop(it.photo, d => { it.photo = d; prRowMaj(p, it); prSauverItems(p); }) }, { label: 'Changer la photo', fn: () => prImg(id, iid) }] });
 };
 // Photo d'une chose dans un kit (m = -1 : l'objet, sinon un élément dedans)
 const prKitCible = (k, m) => m < 0 ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
@@ -1389,7 +1456,7 @@ window.prKitImgChoisir = function(k, m){
 window.prKitImg = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
   if(!t.photo){ prKitImgChoisir(k, m); return; }
-  prZoom({ src: t.photo, titre: t.nom || 'Photo', sous: t.detail || '', actions: [{ label: 'Changer la photo', fn: () => prKitImgChoisir(k, m) }, { label: 'Retirer', danger: true, fn: () => prKitImgOter(k, m) }] });
+  prZoom({ src: t.photo, titre: t.nom || 'Photo', sous: t.detail || '', actions: [{ label: 'Recadrer', fn: () => prCrop(t.photo, d => { t.photo = d; prKitItems(); }) }, { label: 'Changer la photo', fn: () => prKitImgChoisir(k, m) }, { label: 'Retirer', danger: true, fn: () => prKitImgOter(k, m) }] });
 };
 window.prKitImgOter = function(k, m){ const t = prKitCible(k, m); if(t){ delete t.photo; prKitItems(); } };
 const prKitPh = (k, m, t) => t.photo
@@ -1585,6 +1652,14 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .lc-sw{width:44px;height:44px;border-radius:50%;background:var(--c);border:3px solid var(--card2);box-shadow:0 0 0 1px var(--border);cursor:pointer;padding:0!important;margin:0!important;position:relative;flex:none}
 .lc-sw.on{box-shadow:0 0 0 3px var(--text);}.lc-sw.used::after{content:"";position:absolute;right:-2px;top:-2px;width:12px;height:12px;border-radius:50%;background:var(--text);border:2px solid var(--card2)}
 .lc-own{display:flex;align-items:center;justify-content:center;background:conic-gradient(#f66,#fc6,#6f6,#6cf,#c6f,#f66);color:#111;font-weight:900;font-size:20px;overflow:hidden}.lc-own input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.cr{background:#000;z-index:100002}.cr-stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;background:#0b0b0b}
+.cr-stage canvas{position:absolute;left:50%;top:50%;max-width:none;user-select:none;-webkit-user-drag:none}
+.cr-frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid var(--accent);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.68);pointer-events:none}
+.cr-frame::before,.cr-frame::after{content:"";position:absolute;background:rgba(255,255,255,.25)}.cr-frame::before{left:33.3%;right:33.3%;top:0;bottom:0;background:none;border-left:1px solid rgba(255,255,255,.25);border-right:1px solid rgba(255,255,255,.25)}.cr-frame::after{top:33.3%;bottom:33.3%;left:0;right:0;background:none;border-top:1px solid rgba(255,255,255,.25);border-bottom:1px solid rgba(255,255,255,.25)}
+.cr .zm-bar input[type=range]{width:100%;accent-color:var(--accent);margin:4px 0}
+.cr-row{display:flex;align-items:center;gap:10px;width:100%}.cr-asp{display:flex;gap:8px;flex:1}.cr-asp button{flex:1;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font-weight:700;font-size:14px;cursor:pointer;margin:0;padding:0}.cr-asp button.on{background:var(--accent);color:#141414;border-color:var(--accent)}
+.cr-rot{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;margin:0}
+.cr .cr-ok{background:var(--accent);color:#141414;border-color:var(--accent)}
 .case-btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.case-btns button{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-radius:11px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;margin:0!important;width:auto!important}.case-btns button b{font-size:13px;color:var(--accent);font-weight:800}
 .ttl-in{font-weight:800!important}
 .ck-gt b,.pr-card b{font-weight:800}
