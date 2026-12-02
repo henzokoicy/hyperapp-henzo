@@ -101,7 +101,8 @@ function paEcran(){
       <span class="pa-row"><button type="button" class="pa-b ok" data-act="accepter" data-id="${m.id}">Accepter</button><button type="button" class="pa-b no" data-act="refuser" data-id="${m.id}">Refuser</button></span></div>`).join('') : '<div class="ag-empty">Aucune demande en attente.</div>'}
     <div class="pa-sec">Membres (${mem.length})</div>
     ${mem.length ? mem.map(ligneMembre).join('') : '<div class="ag-empty">Aucun membre pour l\'instant.</div>'}
-    <button type="button" class="pa-b wide" data-act="roles">${agIcon('users', 16)} Gérer les rôles</button>`,
+    <button type="button" class="pa-b wide" data-act="roles">${agIcon('users', 16)} Gérer les rôles</button>
+    <button type="button" class="pa-b wide" data-act="journal">${agIcon('history', 16)} Journal du portail</button>`,
   async (act, el) => {
     const id = Number(el.dataset.id);
     if(act === 'copier') return copier(lien);
@@ -110,6 +111,7 @@ function paEcran(){
     if(act === 'refuser') return refuser(id);
     if(act === 'membre') return ficheMembre(id);
     if(act === 'roles') return ecranRoles();
+    if(act === 'journal') return paJournal();
   });
   paBadge();
 }
@@ -248,6 +250,71 @@ async function paPartager(prepId){
 }
 window.portailPartager = paPartager;
 
+// ---------- Suivi en direct d'UNE séance : qui a vérifié quoi ----------
+// L'écran se remet à jour tout seul toutes les 15 secondes tant qu'il est ouvert, et avec « Actualiser ».
+const ETAT_FR = { pris: 'a coché', pas_pris: 'a décoché', manque: 'signale un problème sur' };
+async function paSuivi(prepId){
+  ouvrir('paSuivi', '<h3>Vérifications de l\'équipe</h3><div id="paSuiviBody"><div class="ag-empty">Chargement...</div></div>', (act, el) => {
+    if(act === 'maj') return charge(false);
+    if(act === 'img'){ const u = ST.photos && ST.photos[el.dataset.id]; if(u) ouvrir('paImg', `<h3>Photo</h3><img class="pa-big" src="${E(u)}" alt="">`); }
+  });
+  ST.photos = {};
+  let minuteur = null;
+  async function charge(doux){
+    const corps = document.getElementById('paSuiviBody');
+    if(!corps){ if(minuteur) clearInterval(minuteur); return; }
+    if(doux && document.getElementById('paImg')) return;
+    try {
+      await charger();
+      const p = await sb.from('preparations').select('titre,items').eq('id', prepId).maybeSingle();
+      const c = await sb.from('portail_coches').select('*').eq('preparation_id', prepId).order('id');
+      const a = await sb.from('portail_acces').select('membre_id,droits').eq('preparation_id', prepId);
+      if(p.error || c.error || a.error) throw (p.error || c.error || a.error);
+      const items = ((p.data && p.data.items) || []).filter(i => i && i.nom && !i.inutile);
+      const nomItem = {}; items.forEach(i => { nomItem[String(i.id)] = i.nom; });
+      const coches = c.data || [], acces = a.data || [];
+      coches.forEach(x => { if(x.photo_url) ST.photos[x.id] = x.photo_url; });
+      const nomM = mid => { const m = ST.membres.find(x => x.membre_id === mid); return m ? nomDe(m) : 'Un membre'; };
+      let h = `<p class="pa-p"><b>${E((p.data && p.data.titre) || 'Séance')}</b> - ce que ton équipe a vérifié. Mise à jour automatique toutes les 15 secondes.</p>`;
+      if(!acces.length) h += '<div class="ag-empty">Cette séance n\'est partagée avec personne. Utilise « Partager avec l\'équipe ».</div>';
+      acces.forEach(ac => {
+        const mine = coches.filter(x => x.membre_id === ac.membre_id), last = {};
+        mine.forEach(x => { last[x.item_ref] = x; });
+        const ver = items.filter(i => last[String(i.id)] && last[String(i.id)].etat === 'pris').length;
+        const sig = items.filter(i => last[String(i.id)] && last[String(i.id)].etat === 'manque');
+        const pct = items.length ? Math.round(ver * 100 / items.length) : 0;
+        const niv = (ac.droits && ac.droits.checklist) || 'voir';
+        h += `<div class="pa-att"><span class="pa-d"><b>${E(nomM(ac.membre_id))}</b><small>${niv === 'voir' ? 'Lecture seule : ne peut pas cocher' : 'A vérifié ' + ver + ' sur ' + items.length + (mine.length ? ' - dernière action ' + E(quand(mine[mine.length - 1].created_at)) : ' - rien pour l\'instant')}</small></span>
+          ${niv === 'voir' ? '' : `<div class="pa-bar"><i style="width:${pct}%"></i></div>`}
+          ${sig.map(i => { const x = last[String(i.id)]; return `<div class="pa-sig"><b>${E(i.nom)}</b>${x.note ? '<span>' + E(x.note) + '</span>' : ''}${x.photo_url ? `<button type="button" data-act="img" data-id="${x.id}" class="pa-th"><img src="${E(x.photo_url)}" alt="Photo"></button>` : ''}</div>`; }).join('')}</div>`;
+      });
+      const recents = coches.slice(-15).reverse();
+      h += '<div class="pa-sec">Dernières actions</div>' + (recents.length ? recents.map(x => `<div class="pa-j"><span>${E(nomM(x.membre_id))} ${E(ETAT_FR[x.etat] || x.etat)} ${E(nomItem[x.item_ref] || 'un élément')}</span><small>${E(quand(x.created_at))}</small></div>`).join('') : '<div class="ag-empty">Rien pour l\'instant.</div>');
+      h += '<button type="button" class="pa-b wide" data-act="maj">Actualiser</button>';
+      if(document.getElementById('paSuiviBody')) document.getElementById('paSuiviBody').innerHTML = h;
+    } catch(e){
+      if(!doux && corps) corps.innerHTML = '<div class="ag-empty">Impossible de charger le suivi.</div><button type="button" class="pa-b wide" data-act="maj">Réessayer</button>';
+    }
+  }
+  await charge(false);
+  minuteur = setInterval(() => charge(true), 15000);
+}
+window.portailSuivi = paSuivi;
+
+// ---------- Journal complet (tout le portail) ----------
+async function paJournal(){
+  ouvrir('paJournal', '<h3>Journal du portail</h3><div class="ag-empty">Chargement...</div>');
+  try {
+    await charger();
+    const r = await sb.from('portail_journal').select('*').order('created_at', { ascending: false }).limit(60);
+    if(r.error) throw r.error;
+    const nomM = mid => { const m = ST.membres.find(x => x.membre_id === mid); return m ? nomDe(m) : 'Un membre'; };
+    const L = r.data || [];
+    ouvrir('paJournal', `<h3>Journal du portail</h3><p class="pa-p">Les 60 dernières actions : demandes, acceptations, séances partagées, coches.</p>
+      ${L.length ? L.map(x => `<div class="pa-j"><span>${E(nomM(x.membre_id))} - ${E(ACTIONS[x.action] || x.action)}${x.detail && x.detail.note ? ' : ' + E(x.detail.note) : ''}</span><small>${E(quand(x.created_at))}</small></div>`).join('') : '<div class="ag-empty">Rien pour l\'instant.</div>'}`);
+  } catch(e){ agCloseSheet('paJournal'); toast('Impossible de charger le journal', 'error'); }
+}
+
 // ---------- Les entrées (menu) + pastille « demandes en attente » ----------
 let nbAtt = 0;
 async function paBadge(){
@@ -300,6 +367,10 @@ paBoutons(); setTimeout(paBoutons, 1500); setTimeout(paBoutons, 4000); setInterv
 .pa-seg,.pa-lvs{display:flex;flex-wrap:wrap;gap:6px}.pa-sm{font-weight:500;color:var(--muted);font-size:12px}.pa-seg button,.pa-lvs button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:13.5px;font-weight:600;cursor:pointer;width:auto!important;margin:0}
 .pa-seg button.on,.pa-lvs button.on{background:var(--accent);border-color:transparent;color:var(--on-accent,#fff)}
 .pa-j{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)}.pa-j small{color:var(--muted)}
+.pa-bar{height:10px;border-radius:6px;background:var(--card);overflow:hidden;margin:8px 0}.pa-bar i{display:block;height:100%;background:var(--accent)}
+.pa-sig{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)}.pa-sig b{font-size:13.5px;color:#ff453a}.pa-sig span{flex:1;font-size:13px;color:var(--text)}
+.pa-th{width:44px;height:44px;border-radius:10px;border:1px solid var(--border);padding:0;overflow:hidden;background:var(--card);cursor:pointer;flex:0 0 auto;width:44px!important}.pa-th img{width:100%;height:100%;object-fit:cover;display:block}
+.pa-big{width:100%;border-radius:12px;margin-top:8px}
 .pa-badge{display:inline-block;min-width:20px;padding:1px 7px;border-radius:99px;background:var(--accent);color:var(--on-accent,#fff);font-size:11px;font-weight:700;text-align:center;margin-left:4px}`;
   document.head.appendChild(st);
 })();
