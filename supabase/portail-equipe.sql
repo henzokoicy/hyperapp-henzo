@@ -237,3 +237,43 @@ revoke all on function public.portail_mes_seances() from public, anon;
 revoke all on function public.portail_ma_seance(bigint) from public, anon;
 grant execute on function public.portail_mes_seances() to authenticated;
 grant execute on function public.portail_ma_seance(bigint) to authenticated;
+
+-- ============================================================
+-- ETAPE 4 : le journal enregistre aussi un changement de niveau sur une seance
+-- (acces_donne / acces_modifie / acces_retire). Deja applique ; relancable.
+-- ============================================================
+create or replace function public.portail_journaliser()
+returns trigger language plpgsql security definer set search_path = public
+as $$
+begin
+  if tg_table_name = 'portail_coches' then
+    insert into public.portail_journal(admin_id, membre_id, action, detail)
+    values (new.admin_id, new.membre_id, 'coche',
+            jsonb_build_object('preparation_id', new.preparation_id, 'item_ref', new.item_ref, 'etat', new.etat,
+                               'note', new.note, 'photo', new.photo_url is not null));
+  elsif tg_table_name = 'portail_membres' then
+    if tg_op = 'INSERT' then
+      insert into public.portail_journal(admin_id, membre_id, action, detail)
+      values (new.admin_id, new.membre_id, 'demande', jsonb_build_object('statut', new.statut));
+    elsif new.statut is distinct from old.statut or new.droits is distinct from old.droits then
+      insert into public.portail_journal(admin_id, membre_id, action, detail)
+      values (new.admin_id, new.membre_id, 'membre_modifie',
+              jsonb_build_object('statut', new.statut, 'ancien_statut', old.statut, 'droits', new.droits));
+    end if;
+  elsif tg_table_name = 'portail_acces' then
+    if tg_op = 'UPDATE' and new.droits is not distinct from old.droits then
+      return new;
+    end if;
+    insert into public.portail_journal(admin_id, membre_id, action, detail)
+    values (coalesce(new.admin_id, old.admin_id), coalesce(new.membre_id, old.membre_id),
+            case tg_op when 'DELETE' then 'acces_retire' when 'UPDATE' then 'acces_modifie' else 'acces_donne' end,
+            jsonb_build_object('preparation_id', coalesce(new.preparation_id, old.preparation_id),
+                               'droits', coalesce(new.droits, old.droits)));
+  end if;
+  return coalesce(new, old);
+end $$;
+revoke all on function public.portail_journaliser() from public, anon, authenticated;
+
+drop trigger if exists portail_acces_journal on public.portail_acces;
+create trigger portail_acces_journal after insert or update or delete on public.portail_acces
+  for each row execute function public.portail_journaliser();

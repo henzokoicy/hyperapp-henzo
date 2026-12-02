@@ -213,6 +213,41 @@ function editRole(id){
   });
 }
 
+// ---------- Partager UNE séance (checklist) avec des membres ----------
+// Chaque ligne = une personne + un niveau pour cette séance : Aucun / Voir / Cocher / Cocher et noter.
+// Le choix s'enregistre tout de suite. « Aucun » retire l'accès à cette séance, immédiatement.
+const NIVEAUX = [['', 'Aucun'], ['voir', 'Voir'], ['cocher', 'Cocher'], ['noter', 'Cocher et noter']];
+async function paPartager(prepId){
+  ouvrir('paPart', '<h3>Partager cette séance</h3><div class="ag-empty">Chargement...</div>');
+  let acces = [];
+  try {
+    await charger();
+    const r = await sb.from('portail_acces').select('*').eq('preparation_id', prepId);
+    if(r.error) throw r.error; acces = r.data || [];
+  } catch(e){ agCloseSheet('paPart'); toast('Impossible de charger le partage', 'error'); return; }
+  const actifs = ST.membres.filter(m => m.statut === 'accepte');
+  const niv = mid => { const a = acces.find(x => x.membre_id === mid); return a && a.droits ? (a.droits.checklist || 'voir') : ''; };
+  ouvrir('paPart', `<h3>Partager cette séance</h3>
+    <p class="pa-p">Choisis ce que chaque personne peut faire <b>sur cette séance seulement</b>. Elle ne voit rien d'autre de toi. « Aucun » retire l'accès tout de suite.</p>
+    ${actifs.length ? actifs.map(m => {
+      const r = ST.roles.find(x => x.id === m.role_id);
+      return `<div class="pa-dr"><b>${E(nomDe(m))}${r ? ' <small class="pa-sm">' + E(r.nom) + '</small>' : ''}</b><div class="pa-lvs" data-m="${E(m.membre_id)}">${NIVEAUX.map(o => `<button type="button" data-act="lv" data-v="${o[0]}" class="${niv(m.membre_id) === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div></div>`;
+    }).join('') : '<div class="ag-empty">Aucun membre accepté pour l\'instant.</div><button type="button" class="pa-b wide" data-act="portail">Ouvrir le portail équipe</button>'}`,
+  async (act, el) => {
+    if(act === 'portail'){ agCloseSheet('paPart'); return paOuvrir(); }
+    if(act !== 'lv') return;
+    const g = el.parentElement, mid = g.dataset.m, v = el.dataset.v;
+    if(el.classList.contains('on')) return;
+    let error;
+    if(!v) ({ error } = await sb.from('portail_acces').delete().eq('membre_id', mid).eq('preparation_id', prepId));
+    else ({ error } = await sb.from('portail_acces').upsert({ admin_id: ST.uid, membre_id: mid, preparation_id: prepId, droits: { checklist: v } }, { onConflict: 'membre_id,preparation_id' }));
+    if(error){ toast('Impossible d\'enregistrer', 'error'); return; }
+    Array.prototype.forEach.call(g.children, b => b.classList.toggle('on', b === el));
+    toast(v ? 'Séance partagée' : 'Accès retiré');
+  });
+}
+window.portailPartager = paPartager;
+
 // ---------- Les entrées (menu) + pastille « demandes en attente » ----------
 let nbAtt = 0;
 async function paBadge(){
@@ -262,8 +297,8 @@ paBoutons(); setTimeout(paBoutons, 1500); setTimeout(paBoutons, 4000); setInterv
 .pa-chip{flex:0 0 auto;font-size:11.5px;font-weight:700;border-radius:8px;padding:3px 9px;background:var(--card);color:var(--muted)}.pa-chip.accepte{color:#34c759}.pa-chip.retire,.pa-chip.refuse{color:#ff453a}
 .pa-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}.pa-meta small{color:var(--muted)}
 .pa-dr{margin:10px 0}.pa-dr>b{display:block;font-size:13.5px;margin-bottom:6px;color:var(--text)}
-.pa-seg{display:flex;flex-wrap:wrap;gap:6px}.pa-seg button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:13.5px;font-weight:600;cursor:pointer;width:auto!important;margin:0}
-.pa-seg button.on{background:var(--accent);border-color:transparent;color:var(--on-accent,#fff)}
+.pa-seg,.pa-lvs{display:flex;flex-wrap:wrap;gap:6px}.pa-sm{font-weight:500;color:var(--muted);font-size:12px}.pa-seg button,.pa-lvs button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:13.5px;font-weight:600;cursor:pointer;width:auto!important;margin:0}
+.pa-seg button.on,.pa-lvs button.on{background:var(--accent);border-color:transparent;color:var(--on-accent,#fff)}
 .pa-j{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)}.pa-j small{color:var(--muted)}
 .pa-badge{display:inline-block;min-width:20px;padding:1px 7px;border-radius:99px;background:var(--accent);color:var(--on-accent,#fff);font-size:11px;font-weight:700;text-align:center;margin-left:4px}`;
   document.head.appendChild(st);

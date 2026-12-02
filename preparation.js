@@ -374,6 +374,7 @@ function prVueMaj(id){
       <button type="button" onclick="prKitTemp(${id})">+ Kit temporaire pour cet événement</button>
       <button type="button" onclick="prIA(${id})">${agIcon('sparkles', 14)} Que me manque-t-il ? (IA)</button>
       <button type="button" onclick="prVersKit(${id})">Garder comme kit</button>
+      ${typeof window.portailPartager === 'function' ? `<button type="button" onclick="portailPartager(${id})">${agIcon('users', 14)} Partager avec l'équipe</button>` : ''}
       ${prSv(p).fin_at ? '' : `<button type="button" class="ck-big" onclick="prTermine(${id})">Événement terminé</button>`}
       <button type="button" onclick="prModifier(${id})">Modifier</button>
       <button type="button" class="dng" onclick="prSupprimer(${id})">Supprimer la checklist</button>
