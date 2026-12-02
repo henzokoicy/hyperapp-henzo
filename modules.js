@@ -3029,6 +3029,7 @@ function renderShoots(){
 
   el.innerHTML = list.map(s => {
     const client = s.client_id ? clients.find(c => c.id === s.client_id) : null;
+    const cliW = window.hzCliente ? hzCliente(client) : 'client';
     const d = new Date(s.date);
     const dStr = d.toLocaleDateString('fr-FR', {day:'2-digit', month:'short', year:'numeric'}) + ' à ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
     const urgence = (typeof urgenceSeance === 'function') ? urgenceSeance(s.date) : '';
@@ -3081,7 +3082,7 @@ function renderShoots(){
       financeBlock = `
         <div style="background:var(--card);border-radius:10px;padding:10px 12px;margin-top:10px;border:1px solid var(--border)">
           <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px">
-            <span style="color:var(--muted)">💵 Prix client</span>
+            <span style="color:var(--muted)">💵 Prix ${cliW}</span>
             <span style="font-weight:700">${fmt(prix)}</span>
           </div>
           <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px">
@@ -3090,7 +3091,7 @@ function renderShoots(){
           </div>
           ${resteAPayerClient > 0 ? `
             <div style="display:flex;justify-content:space-between;padding:3px 0;font-size:12px">
-              <span style="color:var(--muted)">⏳ Reste à payer client</span>
+              <span style="color:var(--muted)">⏳ Reste à payer ${cliW}</span>
               <span style="color:var(--yellow);font-weight:700">${fmt(resteAPayerClient)}</span>
             </div>
           ` : ''}
@@ -3216,7 +3217,7 @@ function confirmerSeanceWhatsApp(id){
   if(!s) return;
   const client = s.client_id ? clients.find(c => c.id === s.client_id) : null;
   if(!client || !client.phone){
-    alert("Ce client n'a pas de numéro de téléphone enregistré.");
+    alert((window.hzGenre && client && hzGenre(client) === 'f' ? 'Cette cliente' : 'Ce client') + " n'a pas de numéro de téléphone enregistré.");
     return;
   }
 
@@ -3224,7 +3225,7 @@ function confirmerSeanceWhatsApp(id){
   const dateStr = d.toLocaleDateString('fr-FR', {weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'});
   const timeStr = d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
 
-  let message = `Bonjour ${client.name} 👋,\n\n`;
+  let message = `Bonjour ${window.hzPrenom ? hzPrenom(client) : client.name} 👋,\n\n`;
   message += `Je vous confirme votre séance *${s.type}* :\n\n`;
   message += `📅 *Date :* ${dateStr} à ${timeStr}\n`;
   if(s.location) message += `📍 *Lieu :* ${s.location}\n`;
@@ -7196,7 +7197,7 @@ function envoyerLienWhatsAppActuel() {
     typeInfo = {icon: '💵', label: 'Acompte ' + pct + '%'};
   }
 
-  let message = `Bonjour ${data.clientName} 👋,\n\n`;
+  let message = `Bonjour ${(window.hzPrenomDeNom ? hzPrenomDeNom(data.clientName) : data.clientName)} 👋,\n\n`;
   message += data.enLigne === false ? `Voici le récapitulatif de votre paiement :\n\n` : `Voici votre lien de paiement sécurisé :\n\n`;
   message += `📝 *Prestation :* ${data.desc}\n`;
 
@@ -7650,7 +7651,7 @@ async function envoyerRecuWhatsApp(linkId) {
   const amountStr = fmt(link.amount);
 
   const message =
-    `Bonjour ${link.client_name || ''} 👋,\n\n` +
+    `Bonjour ${(window.hzPrenomDeNom ? hzPrenomDeNom(link.client_name || '') : link.client_name || '')} 👋,\n\n` +
     `Merci pour votre paiement de ${amountStr} 💚\n\n` +
     `📝 Prestation : ${link.description || 'Paiement'}\n` +
     `📄 Référence : ${ref}\n` +

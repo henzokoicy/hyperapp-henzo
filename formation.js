@@ -77,7 +77,7 @@ const esc = s => (typeof agEsc === 'function' ? agEsc(String(s == null ? '' : s)
 const F = n => (typeof agF === 'function' ? agF(n) : Math.round(n).toLocaleString('fr-FR') + ' F');
 const num = v => Number(v) || 0;
 const jDe = s => Math.floor((Date.now() - new Date(String(s).slice(0, 10) + 'T12:00:00').getTime()) / J); // >0 = passé
-const prenom = n => String(n || '').replace(/^(mr|mme|mlle|m\.)\s+/i, '').trim().split(/\s+/)[0] || '';
+const prenom = n => window.hzPrenomDeNom ? hzPrenomDeNom(n) : (String(n || '').replace(/^(mr|mme|mlle|m\.)\s+/i, '').trim().split(/\s+/)[0] || '');
 const bj = n => 'Bonjour' + (prenom(n) ? ' ' + prenom(n) : '') + ',';
 const SIGNE = '\nHenzo Studio';
 let ouvert = false, msgs = {};

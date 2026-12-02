@@ -61,7 +61,7 @@ function mkRand(){ return Math.random().toString(36).slice(2, 8); }
 function mkIsMobile(){ try { return matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent); } catch(e){ return false; } }
 function mkShoot(id){ return (typeof shoots !== 'undefined' ? shoots : []).find(s => s.id === Number(id)); }
 function mkClient(id){ return (typeof clients !== 'undefined' ? clients : []).find(c => c.id === Number(id)); }
-function mkFirst(c){ return c && c.name ? String(c.name).trim().split(/\s+/)[0] : ''; }
+function mkFirst(c){ if(window.hzPrenom && c) return hzPrenom(c); return c && c.name ? String(c.name).trim().split(/\s+/)[0] : ''; }
 function mkCancelled(s){ return /annul/i.test((s && s.status) || ''); }
 function mkShootLabel(s){ if(!s) return ''; const c = mkClient(s.client_id); return `${s.type || 'Séance'}${c ? ' · ' + c.name : ''} · ${mkDateTxt(s.date, { day: 'numeric', month: 'short' })}`; }
 function mkNet(n){

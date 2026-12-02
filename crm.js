@@ -386,9 +386,12 @@ function crmEditClient(id){
   const c = id ? (clients || []).find(x => x.id === id) : null;
   const crm = (c && c.crm) || {};
   agSheet('crmEdit', `
-    <h3>${c ? 'Modifier le client' : 'Nouveau client'}</h3>
+    <h3>${c ? (typeof hzGenre === 'function' && hzGenre(c) === 'f' ? 'Modifier la cliente' : 'Modifier le client') : 'Nouveau client'}</h3>
     ${!c && typeof eqImportBar === 'function' ? eqImportBar('crm') : ''}
-    <label>Nom complet</label><input id="crmEName" value="${agEsc(c ? c.name : '')}" placeholder="Ex : Mme Koffi Awa">
+    <label>Nom complet</label><input id="crmEName" value="${agEsc(c ? c.name : '')}" placeholder="Ex : Mme Koffi Awa" oninput="window.crmGenreMaj && crmGenreMaj()">
+    <label>Genre <em style="font-style:normal;font-size:12px;color:var(--muted);font-weight:400">(pour écrire cliente ou client)</em></label>
+    <select id="crmEGenre" onchange="window.crmGenreMaj && crmGenreMaj()"><option value="">Non précisé</option><option value="f" ${crm.genre === 'f' ? 'selected' : ''}>Féminin</option><option value="m" ${crm.genre === 'm' ? 'selected' : ''}>Masculin</option></select>
+    <small id="crmEGenreHint" style="display:block;margin:6px 2px 0;font-size:12px;line-height:1.4;color:var(--muted)"></small>
     ${typeof eqRoleSelectHtml === 'function' ? eqRoleSelectHtml('crmERole', c ? c.role : 'client') : ''}
     <label>Comment tu l'appelles dans tes messages</label><input id="crmEAppel" value="${agEsc(crm.appel || '')}" placeholder="${agEsc(c ? crmFirst(c) : 'Ex : Awa, Mme Koffi')}">
     <label>Téléphone WhatsApp</label><input id="crmEPhone" type="tel" value="${agEsc(c ? c.phone || '' : '')}" placeholder="07 00 00 00 00">
@@ -408,6 +411,7 @@ function crmEditClient(id){
     <button class="btn-primary" onclick="crmSaveClient(${c ? c.id : 'null'})">Enregistrer</button>`);
   CRM.editHadPar = !!(c && c.parrain_id);
   crmSrcUi();
+  if(window.crmGenreMaj) crmGenreMaj();
 }
 function crmSrcUi(){
   const k = (document.getElementById('crmESrc') || {}).value || '';
@@ -423,7 +427,7 @@ async function crmSaveClient(id){
     name, phone: v('crmEPhone') || null, email: v('crmEEmail') || null, city: v('crmECity') || null,
     birthday: v('crmEBday') || null, notes: v('crmENotes') || null,
     categories: v('crmETags').split(',').map(t => t.trim()).filter(Boolean),
-    crm: Object.assign({}, (old && old.crm) || {}, { appel: v('crmEAppel') || null, famille: v('crmEFam') || null, aime: v('crmEAime') || null })
+    crm: Object.assign({}, (old && old.crm) || {}, { appel: v('crmEAppel') || null, genre: v('crmEGenre') || null, famille: v('crmEFam') || null, aime: v('crmEAime') || null })
   };
   const srcK = v('crmESrc'), srcA = v('crmESrcAutre');
   data.source = srcK === 'Autre' ? (srcA ? 'Autre : ' + srcA.slice(0, 50) : 'Autre') : (srcK || null);
@@ -930,5 +934,5 @@ if(typeof agSheet === 'function'){
 // Tarifs, devis, conseiller IA et page publique (fichier prix.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'prix.js?v=6'; sc.onload = () => { const v = document.createElement('script'); v.src = 'tarifs-vente.js?v=1'; document.body.appendChild(v); }; document.body.appendChild(sc); })();
 // Selection multiple, mise a jour auto, sauvegardes, reservations (fichier outils.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'outils.js?v=43'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'outils.js?v=44'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'ia-champs.js?v=2'; document.body.appendChild(sc); })();

@@ -590,7 +590,7 @@ function mbFromShoot(shootId){
   agGoTab('mood');
   if(b){ MB.cur = b.id; mbRender(); return; }
   const s = (shoots || []).find(x => x.id === shootId), c = s && (clients || []).find(x => x.id === s.client_id);
-  setTimeout(() => mbNewBoard({ shoot_id: shootId, shoot_type: s ? s.type : '', title: (s ? s.type : 'Séance') + (c ? ' - ' + c.name.split(' ')[0] : '') }), 200);
+  setTimeout(() => mbNewBoard({ shoot_id: shootId, shoot_type: s ? s.type : '', title: (s ? s.type : 'Séance') + (c ? ' - ' + (window.hzPrenom ? hzPrenom(c) : c.name.split(' ')[0]) : '') }), 200);
 }
 (function mbShootButtons(){
   const add = () => document.querySelectorAll('.item-card .actions').forEach(a => {

@@ -610,7 +610,7 @@ function galMessage(code){
       `${o.telechargement !== false ? '\n\nTu peux aussi les télécharger. Le bouton "? Aide" en bas de la page explique tout.' : ''}` +
       `${d > 0 ? `\nDisponible jusqu'au ${exp}.` : ''}${g.message ? '\n\n' + g.message : ''}\n\nHenzo Studio`;
   }
-  return `Bonjour ${(g.nomClient || '').trim() || 'vous'},\n\nTes photos sont prêtes !${cats.length ? '\nSéance : ' + cats.join(', ') : ''}\n\n` +
+  return `Bonjour ${(window.hzPrenomDeNom ? hzPrenomDeNom((g.nomClient || '').trim()) : (g.nomClient || '').trim()) || 'vous'},\n\nTes photos sont prêtes !${cats.length ? '\nSéance : ' + cats.join(', ') : ''}\n\n` +
     `Pour les voir et les télécharger :\n1. Touche ce lien : ${galClientLink(code)}\n2. Ton code d'accès se remplit tout seul (sinon tape : ${code})` +
     `${g.protege ? (g.mdpClair ? `\n3. Mot de passe : ${g.mdpClair}` : '\n3. Entre le mot de passe que je t\'ai communiqué') : ''}` +
     `\n${g.protege ? '4' : '3'}. Touche "Télécharger les photos" et choisis la qualité` +

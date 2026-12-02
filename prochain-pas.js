@@ -31,7 +31,7 @@ function ecart(now, dateStr){ // jours entre aujourd'hui et une date (positif = 
 }
 const dateLongue = s => new Date(jourDe(s) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 const quand = n => n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : 'dans ' + n + ' jours';
-const prenom = c => { const n = String((c && c.name) || '').replace(/^(mr|mme|mlle|m\.)\s+/i, '').trim().split(/\s+/)[0] || ''; return n; };
+const prenom = c => { if(window.hzPrenom && c) return hzPrenom(c); const n = String((c && c.name) || '').replace(/^(mr|mme|mlle|m\.)\s+/i, '').trim().split(/\s+/)[0] || ''; return n; };
 
 // ---------- Messages polis prêts à envoyer (vouvoiement, sans IA, jamais de baisse de prix) ----------
 const bonjour = c => { const p = prenom(c); return 'Bonjour' + (p ? ' ' + p : '') + ','; };

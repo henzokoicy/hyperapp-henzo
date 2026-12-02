@@ -1442,7 +1442,7 @@ function coNegoCalc(n){
     petit: petit ? { name: petit.name, price: Number(petit.price) } : dessous ? { name: dessous.name, price: Number(dessous.price) } : null, pack_id: pack ? pack.id : null, col: col ? col.nom : '', source: 'app' };
 }
 function coNegoTpl(n, a){
-  const c = n.client_id ? coClient(n.client_id) : null, p = c ? coFirst(c) : String(n.client_nom || '').split(' ')[0];
+  const c = n.client_id ? coClient(n.client_id) : null, p = c ? coFirst(c) : (window.hzPrenomDeNom ? hzPrenomDeNom(n.client_nom || '') : String(n.client_nom || '').split(' ')[0]);
   const sal = p ? `Bonjour ${p}` : 'Bonjour', trav = String(n.travail || 'votre séance').replace(/\s+/g, ' ').slice(0, 90);
   const acompte = coR500((a.prix_conseille || a.budget) * 0.3);
   const aj = (a.ajustements || []).find(x => /Sans|Moins/.test(x));

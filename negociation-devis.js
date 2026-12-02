@@ -405,7 +405,7 @@ const _ndTpl = coNegoTpl;
 coNegoTpl = function(n, a){
   if(!a || !a.devis || !Array.isArray(a.offres)) return _ndTpl.apply(this, arguments);
   const c = n.client_id && typeof coClient === 'function' ? coClient(n.client_id) : null;
-  const p = c && typeof coFirst === 'function' ? coFirst(c) : String(n.client_nom || '').split(' ')[0];
+  const p = c && typeof coFirst === 'function' ? coFirst(c) : (window.hzPrenomDeNom ? hzPrenomDeNom(n.client_nom || '') : String(n.client_nom || '').split(' ')[0]);
   const sal = p ? `Bonjour ${p}` : 'Bonjour', dv = a.devis, ch = a.offres[a.choix] || a.offres[0], eco = a.offres[0];
   const det = o => o.jours.map(j => `- ${j.nom} (${j.type.toLowerCase()}) : ${ND_F(j.prix)}`).join('\n') + (o.extras ? `\n- Extras : ${ND_F(o.extras)}` : '');
   const acompte = ND_R(a.prix_conseille * 0.3);

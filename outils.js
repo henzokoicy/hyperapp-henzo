@@ -708,12 +708,14 @@ async function otAcceptResa(id){
   const parrain = parCode ? (clients || []).find(x => String(x.code_parrain || '').toUpperCase() === parCode && (!c || x.id !== c.id)) : null;
   const srcResa = String(r.source || '').trim() || (parrain ? 'Recommandé par un client' : '');
   if(!c){
-    c = await dbInsert('clients', { name: String(r.nom || '').replace(/[<>"`]/g, '').trim().slice(0, 80), phone: String(r.telephone || '').replace(/[^\d+ ]/g, '').slice(0, 25), categories: [], source: srcResa || null, parrain_id: parrain ? parrain.id : null }); if(!c) return; clients.unshift(c);
+    c = await dbInsert('clients', { name: String(r.nom || '').replace(/[<>"`]/g, '').trim().slice(0, 80), phone: String(r.telephone || '').replace(/[^\d+ ]/g, '').slice(0, 25), categories: [], source: srcResa || null, parrain_id: parrain ? parrain.id : null, crm: Object.assign({}, r.prenom ? { appel: String(r.prenom).slice(0, 60) } : {}, (r.genre === 'f' || r.genre === 'm') ? { genre: r.genre } : {}) }); if(!c) return; clients.unshift(c);
   } else {
     // Sans ecraser ce qui est deja rempli
     const patch = {};
     if(!c.source && srcResa) patch.source = srcResa;
     if(c.parrain_id == null && parrain) patch.parrain_id = parrain.id;
+    // Prénom et genre donnés par la cliente elle-même : on les ajoute sans écraser ce qui est déjà choisi
+    { const k = Object.assign({}, c.crm || {}); let ch = false; if(!k.appel && r.prenom){ k.appel = String(r.prenom).slice(0, 60); ch = true; } if(!k.genre && (r.genre === 'f' || r.genre === 'm')){ k.genre = r.genre; ch = true; } if(ch) patch.crm = k; }
     if(Object.keys(patch).length){ const u = await dbUpdate('clients', c.id, patch); if(u) Object.assign(c, u); else Object.assign(c, patch); }
   }
   const notes = ['Réservation en ligne', r.formule ? 'Formule : ' + r.formule : '', (r.options || []).length ? 'Options : ' + r.options.map(o => o.name + (o.qty > 1 ? ' x' + o.qty : '')).join(', ') : '',
@@ -725,7 +727,7 @@ async function otAcceptResa(id){
   await sb.from('reservations').update({ status: 'acceptee', shoot_id: s.id }).eq('id', id);
   r.status = 'acceptee'; r.shoot_id = s.id;
   agCloseSheet('otResa'); refreshAll(); if(typeof crmRender === 'function') crmRender();
-  const msg = `Bonjour ${String(r.nom).split(' ')[0]}, c'est Henzo Studio. Votre séance est confirmée pour le ${new Date(date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.${r.code ? `\nVotre code ${r.code} est appliqué : ${agN(price)} F au lieu de ${agN(r.prix_estime)} F.` : `\nMontant : ${agN(price)} F.`}\nÀ très vite au studio, Ahougnansou en face du Restaurant Le Rosier.\nHenzo Studio`;
+  const msg = `Bonjour ${r.prenom || (window.hzPrenomDeNom ? hzPrenomDeNom(r.nom) : String(r.nom).split(' ')[0])}, c'est Henzo Studio. Votre séance est confirmée pour le ${new Date(date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.${r.code ? `\nVotre code ${r.code} est appliqué : ${agN(price)} F au lieu de ${agN(r.prix_estime)} F.` : `\nMontant : ${agN(price)} F.`}\nÀ très vite au studio, Ahougnansou en face du Restaurant Le Rosier.\nHenzo Studio`;
   if(await agConfirm('Séance créée. Envoyer la confirmation au client sur WhatsApp ?')) crmWaRaw(crmPhone(r.telephone), msg);
 }
 async function otResaStatus(id, status){

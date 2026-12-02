@@ -119,6 +119,8 @@ input:focus,textarea:focus{border-color:var(--accent)}
 #app .st b.bump{display:inline-block;animation:choixSaut .32s ease-out}
 @media (prefers-reduced-motion:reduce){#app .just,#app .f.just .chk,#app .cols button.just .ck,#app .st b.bump{animation:none}#app .cols button,#app .f,#app .o,#app .src button{transition:none}}
 /* ===== Numéro : WhatsApp de préférence, sinon numéro normal ===== */
+#app .fac{font-style:normal;font-size:12px;opacity:.75}
+#app .gen button{flex:1;min-height:48px;font-size:14.5px}
 #app .pref{font-style:normal;font-weight:700;color:var(--accent-2,var(--accent))}
 #app .telaide{font-size:12.5px;line-height:1.45;color:var(--muted);margin:7px 2px 0}
 #app .nowa{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;min-height:48px;padding:10px 14px;border-radius:14px;border:1.5px dashed var(--line);background:transparent;color:var(--muted);font:600 14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer;transition:border-color .2s ease,background .25s ease,color .2s ease,transform .15s ease;-webkit-tap-highlight-color:transparent}
@@ -134,7 +136,7 @@ input:focus,textarea:focus{border-color:var(--accent)}
 var SUPABASE_URL = 'https://lzxvktkryxizclkdetaa.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
 var UNITS = { personne: 'par personne', tirage: 'par tirage', photo: 'par photo', heure: 'par heure', tenue: 'par tenue' };
-var S = { page: null, cols: [], col: null, all: [], allO: [], f: [], o: [], sel: null, qty: {}, promo: null, code: '', par: '', parNom: '', sent: null, form: { nom: '', tel: '', sansWa: false, date: '', msg: '', source: '', autre: '' } };
+var S = { page: null, cols: [], col: null, all: [], allO: [], f: [], o: [], sel: null, qty: {}, promo: null, code: '', par: '', parNom: '', sent: null, form: { prenom: '', nom: '', genre: '', tel: '', sansWa: false, date: '', msg: '', source: '', autre: '' } };
 // Valeurs gardees telles quelles dans la base (memes noms que dans l'app)
 var SOURCES = [['Facebook', 'Facebook'], ['Instagram', 'Instagram'], ['TikTok', 'TikTok'], ['Statut WhatsApp', 'Statut WhatsApp'], ['Google Maps', 'Google Maps'],
   ['Bouche à oreille / un ami', 'Un ami, la famille'], ['Recommandé par un client', 'Un client m\'a recommandé'], ['Déjà client', 'Je suis déjà client'], ['Affiche / flyer', 'Une affiche, un flyer'], ['Autre', 'Autre']];
@@ -286,6 +288,7 @@ function srcHtml(){
     return '<button type="button" class="' + (fm.source === x[0] ? 'on' : '') + (J('src', x[0]) ? ' just' : '') + '" aria-pressed="' + (fm.source === x[0]) + '" onclick="setSrc(\'' + x[0].replace(/'/g, "\\'") + '\')">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
     (fm.source === 'Autre' ? '<input id="autre" value="' + esc(fm.autre) + '" oninput="S.form.autre=this.value" placeholder="Dites-nous où (radio, salon, site...)" style="margin-top:8px" maxlength="50">' : '');
 }
+function setGenre(v){ var y = window.scrollY; S.form.genre = S.form.genre === v ? '' : v; S.just = S.form.genre ? { g: 'gen', id: v } : null; if(S.just) buzz(); render(); window.scrollTo(0, y); }
 function setSansWa(){ var y = window.scrollY; S.form.sansWa = !S.form.sansWa; S.just = S.form.sansWa ? { g: 'nowa', id: 1 } : null; render(); window.scrollTo(0, y); try { document.getElementById('tel').focus({ preventScroll: true }); } catch(e){} }
 function setSrc(v){ var y = window.scrollY; S.form.source = S.form.source === v ? '' : v; S.just = S.form.source ? { g: 'src', id: v } : null; if(S.just) buzz(); render(); window.scrollTo(0, y); }
 function srcValue(){ var fm = S.form; if(fm.source !== 'Autre') return fm.source || ''; return fm.autre.trim() ? 'Autre : ' + fm.autre.trim().slice(0, 50) : 'Autre'; }
@@ -317,7 +320,9 @@ function render(){
     h += '</div>';
   }
   h += '<h2>' + (S.f.length || S.cols.length > 1 ? k + '. ' : '') + 'Vos informations</h2>' +
-    '<label>Votre nom</label><input id="nom" value="' + esc(fm.nom) + '" oninput="S.form.nom=this.value" autocomplete="name">' +
+    '<label>Votre prénom</label><input id="prenom" value="' + esc(fm.prenom) + '" oninput="S.form.prenom=this.value" autocomplete="given-name">' +
+    '<label>Votre nom <em class="fac">(facultatif)</em></label><input id="nom" value="' + esc(fm.nom) + '" oninput="S.form.nom=this.value" autocomplete="family-name">' +
+    '<label>Vous êtes <em class="fac">(facultatif)</em></label><div class="src gen" data-g="genre"><button type="button" class="' + (fm.genre === 'f' ? 'on' : '') + (J('gen', 'f') ? ' just' : '') + '" aria-pressed="' + (fm.genre === 'f') + '" onclick="setGenre(\'f\')">Une femme</button><button type="button" class="' + (fm.genre === 'm' ? 'on' : '') + (J('gen', 'm') ? ' just' : '') + '" aria-pressed="' + (fm.genre === 'm') + '" onclick="setGenre(\'m\')">Un homme</button></div>' +
     '<label>' + (fm.sansWa ? 'Votre numéro de téléphone' : 'Votre numéro WhatsApp <em class="pref">(de préférence)</em>') + '</label><input id="tel" type="tel" value="' + esc(fm.tel) + '" oninput="S.form.tel=this.value" placeholder="07 00 00 00 00" autocomplete="tel" inputmode="tel">' +
     '<p class="telaide">' + (fm.sansWa ? 'Nous vous appellerons ou vous enverrons un SMS pour confirmer votre rendez-vous.' : 'C\'est sur WhatsApp que nous vous écrivons pour confirmer votre rendez-vous et vous envoyer vos photos.') + '</p>' +
     '<button type="button" class="nowa' + (fm.sansWa ? ' on' : '') + (J('nowa', 1) ? ' just' : '') + '" aria-pressed="' + !!fm.sansWa + '" onclick="setSansWa()"><span class="bx">' + (fm.sansWa ? tick : '') + '</span>Je n\'ai pas WhatsApp</button>' +
@@ -342,23 +347,27 @@ async function envoyer(){
   var fm = S.form, err = document.getElementById('err'); err.textContent = '';
   if(S.cols.length > 1 && !curCol()){ err.textContent = 'Choisissez le type de séance.'; return; }
   if(S.f.length && !S.sel){ err.textContent = S.cols.length ? 'Choisissez un pack.' : 'Choisissez une formule.'; return; }
-  if(fm.nom.trim().length < 2){ err.textContent = 'Indiquez votre nom.'; return; }
+  if(fm.prenom.trim().length < 2){ err.textContent = 'Indiquez votre prénom.'; return; }
   if(fm.tel.replace(/\D/g, '').length < 8){ err.textContent = fm.sansWa ? 'Indiquez votre numéro de téléphone.' : 'Indiquez votre numéro WhatsApp (ou touchez « Je n\'ai pas WhatsApp »).'; return; }
   var b = document.getElementById('go'); b.disabled = true; b.textContent = 'Envoi...';
   var opts = S.o.filter(function(x){ return S.qty[x.id]; }).map(function(x){ return { id: x.id, qty: S.qty[x.id] }; });
   try {
-    var r = await sb.rpc('creer_reservation2', { p_slug: S.page.slug, p_nom: fm.nom.trim(), p_tel: fm.tel.trim(), p_formule_id: S.sel, p_options: opts,
+    var nomComplet = [fm.prenom.trim(), fm.nom.trim()].filter(Boolean).join(' ');
+    var args = { p_slug: S.page.slug, p_nom: nomComplet, p_tel: fm.tel.trim(), p_formule_id: S.sel, p_options: opts,
       p_date: fm.date ? new Date(fm.date).toISOString() : '', p_message: [curCol() ? 'Collection : ' + curCol().nom : '', fm.sansWa ? 'Numéro sans WhatsApp : appeler ou envoyer un SMS.' : '', fm.msg.trim()].filter(Boolean).join('\n'), p_code: S.promo && S.promo.valid ? S.code : '',
-      p_parrain: S.parNom ? S.par : '', p_source: srcValue() });
+      p_parrain: S.parNom ? S.par : '', p_source: srcValue() };
+    // creer_reservation3 garde aussi le prénom et le genre ; si elle n'existe pas encore, on retombe sur l'ancienne (la demande part quand même)
+    var r = await sb.rpc('creer_reservation3', Object.assign({}, args, { p_prenom: fm.prenom.trim(), p_genre: fm.genre || '' }));
+    if(r.error && /creer_reservation3|Could not find|schema cache/i.test(String(r.error.message || ''))) r = await sb.rpc('creer_reservation2', args);
     if(r.error) throw new Error(r.error.message);
     S.sent = r.data; if(r.data && r.data.id) notif({ type: 'resa', id: r.data.id }); render();
   } catch(e){ err.textContent = (e.message || 'Erreur') .replace(/^.*?:\s*/, '') || 'Erreur, réessayez.'; b.disabled = false; b.textContent = 'Envoyer ma demande'; }
 }
 function renderOk(){
   var c = calc(), fm = S.form, f = S.f.filter(function(x){ return x.id === S.sel; })[0];
-  var msg = 'Bonjour Henzo Studio, je viens de réserver en ligne.\nNom : ' + fm.nom + (curCol() ? '\nCollection : ' + curCol().nom : '') + (f ? '\n' + (S.cols.length ? 'Pack' : 'Formule') + ' : ' + f.name : '') + (fm.date ? '\nDate souhaitée : ' + new Date(fm.date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '') + (c.rem ? '\nCode : ' + S.promo.code : '') + (S.parNom ? '\nRecommandé par : ' + S.parNom : '') + '\nTotal estimé : ' + F(c.tot - c.rem);
+  var msg = 'Bonjour Henzo Studio, je viens de réserver en ligne.\nNom : ' + [fm.prenom.trim(), fm.nom.trim()].filter(Boolean).join(' ') + (curCol() ? '\nCollection : ' + curCol().nom : '') + (f ? '\n' + (S.cols.length ? 'Pack' : 'Formule') + ' : ' + f.name : '') + (fm.date ? '\nDate souhaitée : ' + new Date(fm.date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '') + (c.rem ? '\nCode : ' + S.promo.code : '') + (S.parNom ? '\nRecommandé par : ' + S.parNom : '') + '\nTotal estimé : ' + F(c.tot - c.rem);
   document.getElementById('app').innerHTML = '<div class="ok"><div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
-    '<h1>Demande envoyée !</h1><p>Merci ' + esc(fm.nom.split(' ')[0]) + '. Henzo Studio va vous confirmer la date sur WhatsApp' + (c.rem ? ', avec votre réduction déjà appliquée' : '') + '.</p>' +
+    '<h1>Demande envoyée !</h1><p>Merci ' + esc(fm.prenom.trim() || fm.nom.split(' ')[0]) + '. Henzo Studio va vous confirmer la date sur WhatsApp' + (c.rem ? ', avec votre réduction déjà appliquée' : '') + '.</p>' +
     (S.page.phone ? '<a class="btn" style="display:block;text-decoration:none;text-align:center" href="https://wa.me/' + esc(S.page.phone) + '?text=' + encodeURIComponent(msg) + '" target="_blank">Prévenir Henzo sur WhatsApp</a>' : '') +
     '<div class="foot">' + esc(S.page.marque || 'Henzo Studio') + ' · ' + esc(S.page.adresse || 'Ahougnansou, en face du Restaurant Le Rosier · Bouaké') + '</div></div>';
 }
