@@ -149,7 +149,7 @@ function conseils(hex, usage){
 
 // ---------- Ce que l'IA doit savoir (texte de publication, description...) ----------
 function idvPrompt(){
-  return "\nIDENTITÉ VISUELLE DE HENZO STUDIO (à respecter dans tout ce que tu proposes) : couleurs de la marque : vert olive #8a9a5b (la signature), noir profond #0d0f0c, blanc cassé #f4f2ec. Polices : Outfit uniquement pour le logo, Libre Franklin pour les titres et accroches, Inter pour le texte courant. Style : sobre, épuré, professionnel. Quand tu proposes des couleurs, des fonds, des visuels ou des retouches, reste dans les nuances de ces 3 couleurs, sauf si Henzo demande autre chose. Ne change jamais la couleur naturelle de la peau.";
+  return "\nIDENTITÉ VISUELLE DE HENZO STUDIO (à respecter dans tout ce que tu proposes) : couleurs de la marque : vert olive #8a9a5b (la signature), noir profond #0d0f0c, blanc cassé #f4f2ec. Polices : Outfit uniquement pour le logo, Libre Franklin pour les titres et accroches, Inter pour le texte courant. Style : sobre, épuré, professionnel. Quand tu proposes des couleurs, des fonds, des visuels ou des retouches, reste dans les nuances de ces 3 couleurs, sauf si Henzo demande autre chose. Ne change jamais la couleur naturelle de la peau." + textePrompt();
 }
 window.idvPrompt = idvPrompt;
 // On ajoute l'identité au contexte donné à l'IA partout dans l'app (agent marketing, studio de publication, textes locaux)
@@ -182,6 +182,130 @@ async function chargerChoixDistant(){
 async function sauverChoix(){
   ecrireChoixLocal();
   if(typeof crmSavePrefs === 'function'){ try { const o = {}; o[CLE_CHOIX] = S.choix; await crmSavePrefs(o); } catch(e){} }
+}
+
+// ---------- Apprentissage : l'app retient mes choix de couleurs ----------
+// Elle apprend de : les couleurs que j'enregistre dans l'atelier, celles que je prends dans la palette,
+// celles que je garde dans mes créations exportées et dans « Ma marque », et les suggestions que je choisis.
+// Elle ne garde QUE des codes de couleur (jamais de photo). Tout se voit et s'efface depuis « Ce que j'ai appris de toi ».
+// Gardé sur l'appareil (idv_appris) et dans mes réglages (user_preferences.idv_appris).
+const CLE_APPRIS = 'idv_appris', MAX_FAVORIS = 24, DECROISSANCE = 0.985, FUSION_ECART = 7;
+const neufAppris = () => ({ v: 1, actif: true, n: 0, t: 0, couleurs: [], sugg: {}, usages: {}, sl: { s: 0, l: 0, w: 0 } });
+function validerAppris(o){
+  if(!o || typeof o !== 'object' || o.v !== 1 || !Array.isArray(o.couleurs)) return neufAppris();
+  const r = neufAppris();
+  r.actif = o.actif !== false; r.n = Math.max(0, Math.floor(Number(o.n) || 0)); r.t = Number(o.t) || 0;
+  r.couleurs = o.couleurs.filter(c => c && /^#[0-9a-f]{6}$/i.test(c.hex) && Number(c.w) > 0).map(c => ({ hex: c.hex.toLowerCase(), w: Number(c.w), u: (c.u && typeof c.u === 'object') ? c.u : {} })).sort((a, b) => b.w - a.w).slice(0, MAX_FAVORIS);
+  if(o.sugg && typeof o.sugg === 'object') Object.keys(o.sugg).slice(0, 40).forEach(k => { const x = o.sugg[k]; if(x && Number(x.s) >= 0 && Number(x.c) >= 0) r.sugg[String(k).slice(0, 40)] = { c: Math.floor(Number(x.c)), s: Math.floor(Number(x.s)) }; });
+  if(o.usages && typeof o.usages === 'object') Object.keys(o.usages).slice(0, 10).forEach(k => { if(Number(o.usages[k]) > 0) r.usages[String(k).slice(0, 20)] = Number(o.usages[k]); });
+  if(o.sl && Number(o.sl.w) > 0) r.sl = { s: Number(o.sl.s) || 0, l: Number(o.sl.l) || 0, w: Number(o.sl.w) };
+  return r;
+}
+let appris = (function(){ try { return validerAppris(JSON.parse(localStorage.getItem(CLE_APPRIS) || 'null')); } catch(e){ return neufAppris(); } })();
+let minuterieApp = null;
+function ecrireApprisLocal(){ try { localStorage.setItem(CLE_APPRIS, JSON.stringify(appris)); } catch(e){} }
+// Écriture dans les réglages SANS message d'erreur : l'apprentissage se fait en silence, il ne doit jamais déranger
+async function prefsSilencieux(patch){
+  try {
+    if(typeof sb === 'undefined') return false;
+    const { data: u } = await sb.auth.getUser(); if(!u || !u.user) return false;
+    const { data, error: e1 } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', u.user.id).maybeSingle();
+    if(e1) return false;
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, patch);
+    const { error } = data ? await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id) : await sb.from('user_settings').upsert({ user_id: u.user.id, user_preferences: prefs }, { onConflict: 'user_id' });
+    return !error;
+  } catch(e){ return false; }
+}
+function sauverAppris(vite){
+  ecrireApprisLocal();
+  clearTimeout(minuterieApp);
+  const go = () => { const o = {}; o[CLE_APPRIS] = appris; return prefsSilencieux(o); };
+  if(vite) return go();
+  minuterieApp = setTimeout(go, 2000);
+}
+async function chargerApprisDistant(){
+  try {
+    if(typeof sb === 'undefined') return;
+    const { data: u } = await sb.auth.getUser(); if(!u || !u.user) return;
+    const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', u.user.id).maybeSingle();
+    const d = data && data.user_preferences && data.user_preferences[CLE_APPRIS];
+    if(!d) return;
+    const r = validerAppris(d);
+    if(r.t > appris.t){ appris = r; ecrireApprisLocal(); if(S.vue === 'accueil' || S.vue === 'atelier'){ if(racine()) afficher(true); } }
+  } catch(e){}
+}
+const usageDe = k => k === 'fond' || k === 'clair' ? 'fond' : k === 'texte' ? 'texte' : k === 'accent' ? 'accent' : k === 'bordCouleur' || k === 'bordure' ? 'bordure' : (k || 'autre');
+const estNeutre = hex => { const h = rgb2hsl(hex2rgb(hex)); return h[1] < 8; };
+// Une couleur est apprise avec un poids : 3 = je l'enregistre, 2 = je la garde dans une création, 1 = je la prends ou la choisis
+function apprendre(hex, poids, usage, nomSuggestion){
+  hex = String(hex || '').toLowerCase(); if(!appris.actif || !/^#[0-9a-f]{6}$/.test(hex)) return;
+  appris.couleurs.forEach(c => { c.w *= DECROISSANCE; });   // les choix récents comptent un peu plus que les anciens
+  const rgb = hex2rgb(hex);
+  const proche = appris.couleurs.filter(c => ecart(rgb, hex2rgb(c.hex)) < FUSION_ECART).sort((a, b) => ecart(rgb, hex2rgb(a.hex)) - ecart(rgb, hex2rgb(b.hex)))[0];
+  const u = usageDe(usage);
+  if(proche){ proche.w += poids; proche.u[u] = (proche.u[u] || 0) + 1; }
+  else { appris.couleurs.push({ hex, w: poids, u: { [u]: 1 } }); }
+  appris.couleurs = appris.couleurs.filter(c => c.w > 0.05).sort((a, b) => b.w - a.w).slice(0, MAX_FAVORIS);
+  appris.usages[u] = (appris.usages[u] || 0) + 1;
+  if(!estNeutre(hex)){ const hsl = rgb2hsl(rgb); appris.sl.s += hsl[1] * poids; appris.sl.l += hsl[2] * poids; appris.sl.w += poids; }
+  if(nomSuggestion){ const x = appris.sugg[nomSuggestion] || (appris.sugg[nomSuggestion] = { c: 0, s: 0 }); x.c++; }
+  appris.n++; appris.t = Date.now(); sauverAppris();
+}
+// Je retire un choix que j'efface : ce qu'il avait appris s'efface avec lui
+function desapprendre(hex, poids){
+  hex = String(hex || '').toLowerCase(); if(!/^#[0-9a-f]{6}$/.test(hex)) return;
+  const rgb = hex2rgb(hex), c = appris.couleurs.filter(x => ecart(rgb, hex2rgb(x.hex)) < FUSION_ECART)[0];
+  if(c){ c.w -= poids; if(c.w <= 0.05) appris.couleurs = appris.couleurs.filter(x => x !== c); }
+  if(!estNeutre(hex) && appris.sl.w >= poids){ const hsl = rgb2hsl(rgb); appris.sl.s = Math.max(0, appris.sl.s - hsl[1] * poids); appris.sl.l = Math.max(0, appris.sl.l - hsl[2] * poids); appris.sl.w -= poids; }
+  appris.n = Math.max(0, appris.n - 1); appris.t = Date.now(); sauverAppris();
+}
+// Les suggestions montrées mais pas choisies : on compte combien de fois chaque type a été proposé
+function noterVues(liste){
+  if(!appris.actif) return;
+  liste.forEach(nom => { const x = appris.sugg[nom] || (appris.sugg[nom] = { c: 0, s: 0 }); x.s++; });
+  sauverAppris();
+}
+function reinitialiser(){ appris = neufAppris(); ecrireApprisLocal(); sauverAppris(true); }
+const assezAppris = () => appris.n >= 2 && appris.couleurs.length >= 1;
+function favoris(n){ return appris.couleurs.filter(c => c.w >= 1).slice(0, n || 6); }
+// Mon goût pour une couleur : 0 = rien à voir avec mes choix, 100 = identique à ma couleur préférée
+function gout(hex){
+  const top = appris.couleurs.slice(0, 8); if(!top.length) return 0;
+  const maxW = top[0].w, c = hex2rgb(hex); let best = 0;
+  top.forEach(f => { const s = (f.w / maxW) * Math.exp(-ecart(c, hex2rgb(f.hex)) / 14); if(s > best) best = s; });
+  return Math.round(clamp(best, 0, 1) * 100);
+}
+function profil(){
+  const p = { n: appris.n, douceur: null, clarte: null, usages: [] };
+  if(appris.sl.w >= 3){ p.douceur = Math.round(appris.sl.s / appris.sl.w); p.clarte = Math.round(appris.sl.l / appris.sl.w); }
+  p.usages = Object.keys(appris.usages).sort((a, b) => appris.usages[b] - appris.usages[a]).slice(0, 3);
+  return p;
+}
+const motDouceur = s => s < 25 ? 'très doux' : s < 45 ? 'doux' : s < 65 ? 'assez vifs' : 'vifs';
+const motClarte = l => l < 30 ? 'foncés' : l < 45 ? 'plutôt foncés' : l < 62 ? 'de clarté moyenne' : l < 80 ? 'plutôt clairs' : 'très clairs';
+const LIB_USAGE = { fond: 'les fonds', texte: 'les textes', accent: 'les accents', bordure: 'les bordures', decor: 'les décors', tenue: 'les tenues', accessoire: 'les accessoires', visuel: 'les visuels', autre: 'autre chose' };
+// Le même nombre de suggestions, mais classées avec mes goûts (une fois qu'il y a assez de choix)
+function suggestionsPerso(hex){
+  const L = suggestions(hex);
+  L.forEach(x => { x.g = assezAppris() ? gout(x.hex) : 0; const v = appris.sugg[x.nom]; x.b = v ? (v.c + 1) / (v.s + 2) : 0.5; x.final = assezAppris() && appris.n >= 3 ? x.a.score * 0.5 + x.g * 0.4 + x.b * 10 : x.a.score; });
+  return L.sort((x, y) => y.final - x.final);
+}
+function conseilsAppris(hex){
+  const L = []; if(!appris.actif || appris.n < 3) return L;
+  const p = profil(), hsl = rgb2hsl(hex2rgb(hex)), g = gout(hex);
+  if(g >= 60) L.push('Elle ressemble à tes couleurs préférées : tu l\'as déjà choisie dans ce genre.');
+  if(p.douceur != null && !estNeutre(hex)){
+    if(hsl[1] > p.douceur + 25) L.push('Elle est plus vive que d\'habitude : tu choisis plutôt des tons ' + motDouceur(p.douceur) + ' (intensité moyenne ' + p.douceur + ' %).');
+    else if(hsl[1] < p.douceur - 25) L.push('Elle est plus pâle que d\'habitude : tu choisis plutôt des tons ' + motDouceur(p.douceur) + ' (intensité moyenne ' + p.douceur + ' %).');
+  }
+  return L;
+}
+// Ce que l'IA sait de mes goûts (ajouté à idvPrompt)
+function textePrompt(){
+  if(!appris.actif || appris.n < 3) return '';
+  const f = favoris(5).map(c => c.hex), p = profil();
+  if(!f.length) return '';
+  return ' Henzo choisit souvent ces couleurs : ' + f.join(', ') + '.' + (p.douceur != null ? ' Il aime les tons ' + motDouceur(p.douceur) + ' (intensité moyenne ' + p.douceur + ' %) et ' + motClarte(p.clarte) + '.' : '') + ' Quand tu proposes des couleurs, tiens compte de ses goûts.';
 }
 
 // ---------- Petits outils ----------
@@ -230,6 +354,7 @@ function vueAccueil(){
     '<div class="idv-patte"><b>Ma patte en une phrase</b><p>' + E(PATTE) + '</p></div>' +
     '<div class="idv-sec">Mes 3 couleurs</div><div class="idv-bandes">' + cs + '</div>' +
     '<div class="idv-sec">Mes polices</div><div class="idv-card">' + ps + '</div>' +
+    '<div class="idv-sec">Ce que j\'ai appris de toi</div>' + carteApprisHtml() +
     '<div class="idv-sec">Mes espaces</div><div class="idv-tuiles">' +
       tuile('couleurs', icone('palette', 20), 'Couleurs', 'Roue et codes') + tuile('polices', '<span class="idv-aa">Aa</span>', 'Polices', 'Quand les utiliser') +
       tuile('logos', icone('image', 20), 'Logos', LOGOS.length + ' fichiers et 4 modèles') + tuile('guide', icone('bulb', 20), 'Guide', 'Couleurs et retouche') + '</div>' +
@@ -292,7 +417,7 @@ function rouePleine(){
   return '<div class="idv-hue" id="idvHue" role="slider" tabindex="0" aria-label="Teinte" aria-valuemin="0" aria-valuemax="359" aria-valuenow="' + Math.round(S.h) + '" style="background:conic-gradient(from 0deg,' + stops.join(',') + ')"><div class="idv-hue-trou"></div><i class="idv-hue-pt" id="idvHuePt" style="left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%;background:' + S.hex + '"></i></div>';
 }
 function panneauResultat(){
-  const i = infos(S.hex), a = accord(S.hex), sug = suggestions(S.hex), cons = conseils(S.hex, S.usage);
+  const i = infos(S.hex), a = accord(S.hex), sug = suggestionsPerso(S.hex), cons = conseils(S.hex, S.usage).concat(conseilsAppris(S.hex));
   const bon = a.score >= 60 ? 'bon' : a.score >= 35 ? 'moyen' : 'bas';
   return '<div class="idv-card"><div class="idv-cc"><i class="idv-sw gros" style="background:' + i.hex + '"></i><div class="idv-cc-t"><b>Ma couleur de travail</b><span>' + i.hex.toUpperCase() + '</span><small>RVB ' + i.txtRgb + '</small><small>TSL ' + i.txtHsl + '</small></div></div>' +
     '<div class="idv-row"><button type="button" class="idv-b" data-act="copie" data-t="' + i.hex.toUpperCase() + '">' + icone('copy', 16) + ' Copier le code</button><button type="button" class="idv-b sec" data-act="copie" data-t="rgb(' + i.rgb.join(', ') + ')">Copier RVB</button></div>' +
@@ -300,7 +425,7 @@ function panneauResultat(){
     (a.score < 98 ? '<button type="button" class="idv-b sec petit" data-act="couleur" data-hex="' + a.proche.hex + '">Prendre ' + E(a.proche.hex.toUpperCase()) + '</button>' : '') + '</div></div>' +
     '<div class="idv-sec">Pour quel usage ?</div><div class="idv-chips" role="group" aria-label="Usage">' + USAGES.map(u => '<button type="button" class="' + (S.usage === u[0] ? 'on' : '') + '" data-act="usage" data-u="' + u[0] + '" aria-pressed="' + (S.usage === u[0]) + '">' + u[1] + '</button>').join('') + '</div>' +
     '<div class="idv-sec">Mes conseils pour cette couleur</div><div class="idv-card idv-cons">' + cons.map(c => '<p>' + E(c) + '</p>').join('') + '</div>' +
-    '<div class="idv-sec">Suggestions de couleurs</div><div class="idv-card" id="idvSug">' + sug.slice(0, 7).map(s => '<div class="idv-sg"><i class="idv-sw pt" style="background:' + s.hex + '"></i><span><b>' + E(s.nom) + '</b><small>' + s.hex.toUpperCase() + ' · ' + E(s.why) + '</small><small class="idv-mini ' + (s.a.score >= 60 ? 'bon' : 'bas') + '">' + (s.a.score >= 60 ? 'Garde ma patte' : 'S\'éloigne de ma patte') + ' · ' + s.a.score + ' %</small></span><button type="button" class="idv-b sec petit" data-act="couleur" data-hex="' + s.hex + '">Choisir</button></div>').join('') + '</div>';
+    blocFavoris() + '<div class="idv-sec">Suggestions de couleurs</div><div class="idv-card" id="idvSug">' + sug.slice(0, 7).map(s => '<div class="idv-sg"><i class="idv-sw pt" style="background:' + s.hex + '"></i><span><b>' + E(s.nom) + '</b><small>' + s.hex.toUpperCase() + ' · ' + E(s.why) + '</small><small class="idv-mini ' + (s.a.score >= 60 ? 'bon' : 'bas') + '">' + (s.a.score >= 60 ? 'Garde ma patte' : 'S\'éloigne de ma patte') + ' · ' + s.a.score + ' %' + (s.g >= 55 ? ' · Dans tes goûts' : '') + '</small></span><button type="button" class="idv-b sec petit" data-act="couleur" data-hex="' + s.hex + '" data-kind="' + E(s.nom) + '">Choisir</button></div>').join('') + '</div>';
 }
 function blocIA(){
   const dispo = typeof iaHasKey === 'function' ? !!iaHasKey() : false;
@@ -309,9 +434,30 @@ function blocIA(){
   h += '<p class="idv-p">L\'IA connaît ma marque et propose 3 couleurs avec leur code exact pour cet usage.</p><button type="button" class="idv-b" data-act="ia"' + (S.iaBusy ? ' disabled' : '') + '>' + icone('sparkles', 16) + ' ' + (S.iaBusy ? 'Je réfléchis...' : 'Demander à l\'IA') + '</button>';
   if(S.ia){
     if(S.ia.erreur) h += '<p class="idv-p">' + E(S.ia.erreur) + '</p>';
-    else h += S.ia.l.map(x => '<div class="idv-sg"><i class="idv-sw pt" style="background:' + x.hex + '"></i><span><b>' + x.hex.toUpperCase() + '</b><small>' + E(x.txt) + '</small><small class="idv-mini ' + (x.a >= 60 ? 'bon' : 'bas') + '">' + (x.a >= 60 ? 'Garde ma patte' : 'S\'éloigne de ma patte') + ' · ' + x.a + ' %</small></span><button type="button" class="idv-b sec petit" data-act="couleur" data-hex="' + x.hex + '">Choisir</button></div>').join('');
+    else h += S.ia.l.map(x => '<div class="idv-sg"><i class="idv-sw pt" style="background:' + x.hex + '"></i><span><b>' + x.hex.toUpperCase() + '</b><small>' + E(x.txt) + '</small><small class="idv-mini ' + (x.a >= 60 ? 'bon' : 'bas') + '">' + (x.a >= 60 ? 'Garde ma patte' : 'S\'éloigne de ma patte') + ' · ' + x.a + ' %</small></span><button type="button" class="idv-b sec petit" data-act="couleur" data-hex="' + x.hex + '" data-kind="ia">Choisir</button></div>').join('');
   }
   return h + '</div>';
+}
+function blocFavoris(){
+  if(!appris.actif || !assezAppris()) return '';
+  const f = favoris(6); if(!f.length) return '';
+  return '<div class="idv-sec">Tes couleurs préférées</div><div class="idv-card"><div class="idv-pal-sw">' + f.map(c => '<button type="button" style="background:' + c.hex + '" data-act="couleur" data-hex="' + c.hex + '" data-kind="favori" aria-label="Prendre ' + c.hex.toUpperCase() + '" title="' + c.hex.toUpperCase() + '"></button>').join('') + '</div><p class="idv-p">Les couleurs que tu choisis le plus souvent. Touche-en une pour la prendre.</p></div>';
+}
+function carteApprisHtml(){
+  const p = profil(), f = favoris(6);
+  let h = '<div class="idv-card idv-app">';
+  if(!appris.actif) h += '<p class="idv-p">L\'apprentissage est en pause : je ne retiens plus rien de nouveau. Ce que j\'ai déjà appris reste gardé.</p>';
+  else if(!assezAppris()) h += '<p class="idv-p">Je n\'ai pas encore assez de choix pour te connaître. Enregistre des couleurs dans l\'atelier et garde-en dans tes créations : je retiens tes goûts pour mieux te conseiller.</p>';
+  else {
+    h += '<p class="idv-p">J\'ai retenu <b>' + appris.n + '</b> choix de couleurs.</p>';
+    if(f.length) h += '<div class="idv-pal-sw" aria-label="Mes couleurs préférées">' + f.map(c => '<button type="button" style="background:' + c.hex + '" data-act="copie" data-t="' + c.hex.toUpperCase() + '" aria-label="Copier ' + c.hex.toUpperCase() + '" title="' + c.hex.toUpperCase() + '"></button>').join('') + '</div><p class="idv-p">Mes couleurs préférées. Touche pour copier le code.</p>';
+    if(p.douceur != null) h += '<p class="idv-p">Tu choisis plutôt des tons <b>' + motDouceur(p.douceur) + '</b> (intensité moyenne ' + p.douceur + ' %) et <b>' + motClarte(p.clarte) + '</b> (clarté moyenne ' + p.clarte + ' %).</p>';
+    if(p.usages.length) h += '<p class="idv-p">Tu choisis surtout des couleurs pour ' + p.usages.map(u => LIB_USAGE[u] || u).join(', ') + '.</p>';
+  }
+  h += '<p class="idv-p">Je ne garde que des codes de couleur : jamais tes photos.</p>' +
+    '<div class="idv-row"><button type="button" class="idv-b sec" data-act="appris-pause">' + (appris.actif ? 'Mettre en pause' : 'Reprendre l\'apprentissage') + '</button>' +
+    (appris.n || appris.couleurs.length ? '<button type="button" class="idv-b sec" data-act="appris-oubli">Tout oublier</button>' : '') + '</div></div>';
+  return h;
 }
 function blocChoix(){
   const L = S.choix;
@@ -384,12 +530,25 @@ function surClic(ev){
     const n = k === 'clair' ? [h, s, l + 9] : k === 'fonce' ? [h, s, l - 9] : k === 'doux' ? [h, s * .75, l] : [h, s * 1.25 + 4, l];
     S.h = n[0]; S.s = clamp(n[1], 0, 100); S.l = clamp(n[2], 2, 98); depuisHsl(); majResultat(); return;
   }
-  if(a === 'couleur'){ prendre(b.dataset.hex); S.ia = S.ia; afficher(true); return; }
-  if(a === 'enregistrer'){
-    S.choix = [{ hex: S.hex, usage: S.usage, date: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) }].concat(S.choix.filter(x => x.hex !== S.hex)).slice(0, 30);
-    sauverChoix(); majChoix(); toast('Choix enregistré : ' + S.hex.toUpperCase()); return;
+  if(a === 'couleur'){
+    const kind = b.dataset.kind;
+    if(kind && kind !== 'favori'){ if(kind !== 'ia') noterVues(suggestionsPerso(S.hex).slice(0, 7).map(x => x.nom)); apprendre(b.dataset.hex, 1, S.usage, kind === 'ia' ? null : kind); }
+    prendre(b.dataset.hex); S.ia = S.ia; afficher(true); return;
   }
-  if(a === 'supprchoix'){ S.choix.splice(Number(b.dataset.i), 1); sauverChoix(); majChoix(); return; }
+  if(a === 'appris-pause'){ appris.actif = !appris.actif; sauverAppris(true); afficher(true); toast(appris.actif ? 'Je réapprends de tes choix' : 'Apprentissage en pause'); return; }
+  if(a === 'appris-oubli'){
+    (async () => {
+      const ok = typeof agConfirm === 'function' ? await agConfirm('Tout oublier ?\nJe retire toutes les couleurs et tous les goûts appris. Tes choix enregistrés dans l\'atelier restent.', { ok: 'Tout oublier' }) : true;
+      if(!ok) return; const actif = appris.actif; reinitialiser(); appris.actif = actif; sauverAppris(true); if(racine()) afficher(true); toast('J\'ai tout oublié');
+    })();
+    return;
+  }
+  if(a === 'enregistrer'){
+    apprendre(S.hex, 3, S.usage); noterVues(suggestionsPerso(S.hex).slice(0, 7).map(x => x.nom));
+    S.choix = [{ hex: S.hex, usage: S.usage, date: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) }].concat(S.choix.filter(x => x.hex !== S.hex)).slice(0, 30);
+    sauverChoix(); toast('Choix enregistré : ' + S.hex.toUpperCase()); afficher(true); return;
+  }
+  if(a === 'supprchoix'){ const x = S.choix[Number(b.dataset.i)]; if(x) desapprendre(x.hex, 3); S.choix.splice(Number(b.dataset.i), 1); sauverChoix(); majChoix(); return; }
   if(a === 'ia'){ demanderIA(); return; }
 }
 function teinteDepuisPoint(el, cx, cy){
@@ -436,6 +595,13 @@ window.idvLogoImg = async function(fond){
   const sombre = lumRel(hex2rgb(/^#[0-9a-f]{6}$/i.test(fond || '') ? fond : MARQUE_PAR_DEFAUT.fond)) < 0.35;
   return (sombre ? LOGOS_CREA.clair : LOGOS_CREA.sombre) || LOGOS_CREA.clair || LOGOS_CREA.sombre || null;
 };
+let derniereSignature = '';
+function apprendreCouleursDe(c, cles, poids){
+  const sig = cles.map(k => (c[k] || '').toLowerCase()).join('|'); if(sig === derniereSignature) return; derniereSignature = sig;
+  cles.forEach(k => { const hx = (c[k] || '').toLowerCase(); if(/^#[0-9a-f]{6}$/.test(hx) && hx !== MARQUE_PAR_DEFAUT[k === 'bordCouleur' ? 'bordure' : k]) apprendre(hx, poids, k); });
+}
+function apprendreCreation(){ if(typeof CR !== 'undefined' && CR.cfg) apprendreCouleursDe(CR.cfg, ['fond', 'texte', 'accent'], 2); }
+function apprendreMarque(){ if(typeof window.stCouleurs === 'function' && typeof ST !== 'undefined' && ST.m) apprendreCouleursDe(window.stCouleurs(ST.m), ['fond', 'texte', 'accent'], 2); }
 (function brancherCreations(){
   let essais = 0;
   const t = setInterval(() => {
@@ -463,7 +629,18 @@ window.idvLogoImg = async function(fond){
       const f = function(g, W, H, c, P, s, clair, logo, pos){ if(clair && logo && logo._idv === 'clair' && logo._alt) logo = logo._alt; return o.call(this, g, W, H, c, P, s, clair, logo, pos); };
       f.__idv = true; window.crSignature = f;
     }
-    if(window.stCouleurs && window.stCouleurs.__idv && window.stLogoImg && window.stLogoImg.__idv && window.crSignature && window.crSignature.__idv) clearInterval(t);
+    // Une création exportée : les couleurs que je n'ai PAS laissées par défaut sont des choix (apprises une seule fois par création)
+    if(typeof window.crImages === 'function' && !window.crImages.__idv){
+      const o = window.crImages;
+      const f = async function(){ const r = await o.apply(this, arguments); try { apprendreCreation(); } catch(e){} return r; };
+      f.__idv = true; window.crImages = f;
+    }
+    if(typeof window.stMarqueSave === 'function' && !window.stMarqueSave.__idv){
+      const o = window.stMarqueSave;
+      const f = async function(){ const r = await o.apply(this, arguments); try { apprendreMarque(); } catch(e){} return r; };
+      f.__idv = true; window.stMarqueSave = f;
+    }
+    if(window.stCouleurs && window.stCouleurs.__idv && window.stLogoImg && window.stLogoImg.__idv && window.crSignature && window.crSignature.__idv && window.crImages && window.crImages.__idv && window.stMarqueSave && window.stMarqueSave.__idv) clearInterval(t);
     else if(essais > 80) clearInterval(t);
   }, 500);
 })();
@@ -500,6 +677,7 @@ window.idvPalHtml = function(id, reg){
   return '<div class="idv-pal" id="idvPal_' + id + '"><div class="idv-pal-t"><b>Mes couleurs de marque</b><small>Touche une couleur pour la mettre dans : <b class="idv-pal-cible">' + E(lib(cible)) + '</b></small></div>' +
     '<div class="idv-pal-champs" role="group" aria-label="Où mettre la couleur">' + reg.champs.map(c => '<button type="button" class="' + (c[0] === cible ? 'on' : '') + '" aria-pressed="' + (c[0] === cible) + '" onclick="idvPalCible(\'' + id + '\',\'' + c[0] + '\')">' + E(c[1]) + '</button>').join('') + '</div>' +
     '<div class="idv-pal-sw">' + palCouleurs().map(x => '<button type="button" style="background:' + x.hex + '" aria-label="' + E(x.nom + ' ' + x.hex.toUpperCase()) + '" title="' + E(x.nom + ' ' + x.hex.toUpperCase()) + '" onclick="idvPalApplique(\'' + id + '\',\'' + x.hex + '\')"></button>').join('') + '</div>' +
+    (appris.actif && assezAppris() && favoris(6).length ? '<div class="idv-pal-fav"><small>Mes préférées</small><div class="idv-pal-sw">' + favoris(6).map(x => '<button type="button" style="background:' + x.hex + '" aria-label="Mes préférées : ' + x.hex.toUpperCase() + '" title="' + x.hex.toUpperCase() + '" onclick="idvPalApplique(\'' + id + '\',\'' + x.hex + '\')"></button>').join('') + '</div></div>' : '') +
     '<div class="idv-pal-verif">' + palVerifHtml(id) + '</div>' +
     '<button type="button" class="idv-pal-tout" onclick="idvPalTout(\'' + id + '\')">Appliquer mon identité (couleurs, police, logo)</button></div>';
 };
@@ -512,7 +690,7 @@ window.idvPalCible = function(id, k){
 window.idvPalApplique = function(id, hex, cle){
   const reg = PAL.regs[id]; if(!reg) return;
   const k = cle || PAL.cibles[id]; hex = String(hex || '').toLowerCase(); if(!/^#[0-9a-f]{6}$/.test(hex)) return;
-  reg.set(k, hex); palMaj(id);
+  reg.set(k, hex); apprendre(hex, 1, k); palMaj(id);
   toast((reg.champs.filter(c => c[0] === k)[0] || ['', k])[1] + ' : ' + hex.toUpperCase());
 };
 window.idvPalTout = function(id){
@@ -522,6 +700,7 @@ window.idvPalTout = function(id){
 window.idvPalVerif = palVerif;
 
 // ---------- Ouverture ----------
+setTimeout(chargerApprisDistant, 1500);
 window.identiteOuvrir = function(vue){
   if(!S.choix.length) S.choix = lireChoixLocal();
   S.vue = VUES[vue] ? vue : 'accueil';
@@ -531,7 +710,7 @@ window.identiteOuvrir = function(vue){
   afficher(false); chargerChoixDistant();
 };
 window.idvPalRafraichir = palMaj;
-window.identiteDonnees = { PAL, palVerif, COULEURS, POLICES, LOGOS, MODELES, MARQUE, accord, suggestions, conseils, hex2rgb, rgb2hex, rgb2hsl, hsl2rgb, ecart, etat: S };
+window.identiteDonnees = { appris: () => appris, apprendre, desapprendre, noterVues, gout, favoris, profil, suggestionsPerso, reinitialiser, validerAppris, textePrompt, conseilsAppris, assezAppris, PAL, palVerif, COULEURS, POLICES, LOGOS, MODELES, MARQUE, accord, suggestions, conseils, hex2rgb, rgb2hex, rgb2hsl, hsl2rgb, ecart, etat: S };
 
 // ---------- Style ----------
 (function css(){
@@ -617,6 +796,8 @@ window.identiteDonnees = { PAL, palVerif, COULEURS, POLICES, LOGOS, MODELES, MAR
 .idv-pl{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 0;color:var(--muted)}.idv-pl>span:first-child{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;font-size:12px}
 .idv-pl.ok>span:first-child{background:var(--accent);color:var(--on-accent,#0d0f0c)}.idv-pl.non>span:first-child{background:#ff9f0a;color:#241500}.idv-pl.non{color:var(--text)}
 .idv-pl button{margin-left:auto;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font:600 12px inherit;font-family:inherit;cursor:pointer;width:auto}
+.idv-fav,.idv-pal-fav{margin-top:10px}.idv-pal-fav small{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.idv-app b{color:var(--text)}
 .idv-pal-tout{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:10px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#0d0f0c);font:700 13.5px inherit;font-family:inherit;cursor:pointer}
 `;
   document.head.appendChild(st);

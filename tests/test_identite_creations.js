@@ -125,6 +125,32 @@ const STUB = `window.supabase = { createClient(){
   t('Studio : « Appliquer mon identité » remet les 3 couleurs de ma marque', await pg.evaluate(() => { const c = ST.m.couleurs; return c.fond === '#0d0f0c' && c.texte === '#f4f2ec' && c.accent === '#8a9a5b' && idvPalVerif('studio').bon; }));
   await pg.evaluate(() => document.getElementById('tmpst').remove());
 
+  // 5 bis. Apprentissage : une création exportée et « Ma marque » enregistrée apprennent mes choix
+  await pg.waitForFunction(() => window.crImages && window.crImages.__idv && window.stMarqueSave && window.stMarqueSave.__idv, null, { timeout: 15000 }).catch(() => {});
+  t('Le branchement de l\'apprentissage est en place (export des créations, enregistrement de Ma marque)', await pg.evaluate(() => !!(window.crImages.__idv && window.stMarqueSave.__idv)));
+  const appr = await pg.evaluate(async () => {
+    const d = identiteDonnees; d.reinitialiser();
+    const p = document.createElement('canvas'); p.width = 600; p.height = 800; p.getContext('2d').fillRect(0, 0, 600, 800);
+    const blob = await new Promise(r => p.toBlob(r, 'image/jpeg', .8));
+    CR.photos = [{ k: 'app1', file: blob }]; CR.modele = 'affiche'; CR.fmt = 'post';
+    CR.cfg = crCfgDefaut(); await crImages(); const parDefaut = d.appris().n;
+    Object.assign(CR.cfg, { fond: '#223344', accent: '#9aa83c' }); await crImages(); const un = d.appris().n; const f1 = d.favoris().map(x => x.hex);
+    await crImages(); const encore = d.appris().n;
+    CR.cfg.accent = '#44aa88'; await crImages(); const deux = d.appris().n;
+    return { parDefaut, un, encore, deux, f1 };
+  });
+  t('Export d\'une création avec les couleurs par défaut : rien appris (aucun choix à retenir)', appr.parDefaut === 0);
+  t('Export avec fond et accent choisis à la main : 2 couleurs apprises (le texte resté par défaut ne compte pas)', appr.un === 2 && appr.f1.includes('#223344') && appr.f1.includes('#9aa83c'));
+  t('Exporter la MÊME création une 2e fois n\'apprend pas deux fois', appr.encore === appr.un);
+  t('Changer une couleur puis exporter : c\'est une nouvelle création, le fond gardé et le nouvel accent comptent chacun une fois (+2)', appr.deux === appr.un + 2);
+  const mq = await pg.evaluate(async () => {
+    const d = identiteDonnees; d.reinitialiser(); window.ST_MARQUE = stMarqueFusion(null); ST.m = window.ST_MARQUE; ST.m.couleurs = { fond: '#334455', texte: '', accent: '#7a9c40' };
+    let erreur = ''; try { await stMarqueSave(); } catch(e){ erreur = String(e).slice(0, 80); }
+    return { n: d.appris().n, f: d.favoris().map(x => x.hex), erreur };
+  });
+  t('Enregistrer « Ma marque » avec des couleurs choisies : elles sont apprises', mq.n === 2 && mq.f.includes('#334455') && mq.f.includes('#7a9c40'));
+  await pg.evaluate(() => identiteDonnees.reinitialiser());
+
   // 6. Les textes de l'IA reçoivent aussi l'identité
   t('IA partout : le contexte envoyé à l\'IA contient l\'identité visuelle', await pg.evaluate(async () => { await new Promise(r => setTimeout(r, 800)); return typeof ctxPrompt === 'function' ? /IDENTITÉ VISUELLE DE HENZO STUDIO/.test(ctxPrompt()) : false; }));
 

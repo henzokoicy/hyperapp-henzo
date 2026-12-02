@@ -1741,7 +1741,7 @@ agSetupInstall();
 // Portail équipe (côté admin) : invitations, demandes en attente, rôles et droits (fichier portail-admin.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=8'; document.body.appendChild(sc); })();
 // Identité visuelle : couleurs, polices, logos, guide et atelier de retouche (fichier identite.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'identite.js?v=2'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'identite.js?v=3'; document.body.appendChild(sc); })();
 // Page Séances : chaque séance est une ligne qui s'ouvre, boutons larges avec leur nom (fichier seances-liste.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'seances-liste.js?v=4'; document.body.appendChild(sc); })();
 // Numéro WhatsApp de préférence, case « sans WhatsApp », appel ou SMS à la place (fichier tel-whatsapp.js)
