@@ -516,7 +516,7 @@ function coDetect(){
   safe(() => {
     const now = Date.now();
     const l = (typeof shoots !== 'undefined' ? shoots : []).filter(s => s.date && !/annul/i.test(s.status || '') && new Date(s.date).getTime() > now && new Date(s.date).getTime() - now < 2 * coDayMs)
-      .filter(s => { const it = s.checklist && Array.isArray(s.checklist.items) ? s.checklist.items : null; return !it || it.some(x => !x.done); });
+      .filter(s => { const pr = typeof prDeLaSeance === 'function' && window.PR && PR.charge ? prDeLaSeance(s.id) : null; if(pr) return prScore(pr).reste.length > 0 || !pr.items.length; const it = s.checklist && Array.isArray(s.checklist.items) ? s.checklist.items : null; return !it || it.some(x => !x.done); });
     if(!l.length) return;
     add({ id: 'checklist_' + l.map(s => s.id).join('_'), domaine: 'organisation', sev: 'warn', tags: [], titre: `${l.length} séance${l.length > 1 ? 's' : ''} dans moins de 2 jours`, detail: 'La checklist n\'est pas finie : batteries, cartes, décor, tenue.',
       etapes: [{ t: 'Ouvrir la checklist de la séance', go: 'seances' }, { t: 'Charger batteries et vider les cartes' }, { t: 'Confirmer l\'heure avec le client sur WhatsApp', go: l[0].client_id ? 'client:' + l[0].client_id : '' }] });

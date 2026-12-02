@@ -124,3 +124,11 @@ Palette : fond `#141c16` (légère lueur olive en haut à droite), cartes `#1b26
 - **Non changés (volontairement)** : PDF de rapports personnels (historique, idées/analyse IA, épargne, liste clients, bilan).
 - Versions : argent.js v134, modules.js v28, pdf-charte.js v5, factures/contrats/contrat-commun v4.
 - Tests : rendus réels via Playwright + jsPDF (npm) + `pdftoppm`. Non vérifiable ici : rendu sur le vrai téléphone / impression Android, anciens Chrome qui ignorent `@page{background}` (marges blanches, texte toujours lisible).
+
+## 16. Checklist d'une séance = la vraie checklist (décembre 2026)
+Avant : le bouton « Checklist » d'une séance ouvrait une petite liste à part (extras.js, `shoots.checklist`), sans kits et avec un autre look.
+Maintenant : `prDepuisSeance(shootId)` (preparation.js) crée une vraie checklist (table `preparations`, `shoot_id` = la séance) avec les infos de la séance (nom client + type, date, heure, lieu, modèle « Séance photo »). Si l'ancienne petite checklist avait servi, ses éléments et ses coches sont repris. Rien à changer en base (la colonne `shoot_id` existait déjà).
+- Bouton dans la carte séance (`exChecklistBtn`, extras.js) : « Créer la checklist » puis « Checklist 3/11 » ; il ouvre exactement la même fenêtre que la page Checklists (kits, rappels, IA, partage équipe...). Elle apparaît aussi dans la page Checklists.
+- `prMajAccueil` rafraîchit aussi la liste des séances ; coach2.js regarde la vraie checklist quand elle existe.
+- Test : scratchpad `t9/test_ck.js` (11 contrôles OK). Versions : argent v135, preparation v39, extras v7, coach2 v7.
+- L'ancienne petite checklist (exCkOpen) reste dans le code comme secours si preparation.js n'est pas chargé.

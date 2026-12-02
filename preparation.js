@@ -270,6 +270,33 @@ window.prCreer = async function(){
   if(iaMsg) agToast(iaMsg);
   if(p.date_evt && jours(p.date_evt) >= 1) setTimeout(() => prRappels(p.id, true), 400);
 };
+// ---------- Checklist d'une séance : la VRAIE checklist, créée avec les infos de la séance ----------
+window.prDeLaSeance = function(sid){ return PR.preps.find(p => Number(p.shoot_id) === Number(sid)); };
+window.prDepuisSeance = async function(sid){
+  const s = (typeof shoots !== 'undefined' ? shoots : []).find(x => x.id === sid); if(!s) return;
+  if(!PR.charge) await prCharger();
+  const ex = prDeLaSeance(sid); if(ex){ prVoir(ex.id); return; }
+  if(PR.creation) return; PR.creation = true;
+  try {
+    const cl = s.client_id && typeof clients !== 'undefined' ? clients.find(x => x.id === s.client_id) : null;
+    const d = s.date ? new Date(s.date) : null, okD = d && !isNaN(d);
+    const heure = okD && (d.getHours() || d.getMinutes()) ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : null;
+    const th = PR_THEMES.find(x => x.k === 'seance');
+    // Si l'ancienne petite checklist de cette séance avait déjà été utilisée, on reprend ses éléments (et ce qui était coché)
+    const vieux = s.checklist && Array.isArray(s.checklist.items) ? s.checklist.items.filter(x => x && x.t) : [];
+    const items = vieux.length ? vieux.map(x => ({ id: uid(), nom: nd(x.t), qte: 1, pris: !!x.done, cat: nd(x.c || 'Essentiel') })) : prItemsTheme(th);
+    const titre = nd((cl ? cl.name : 'Séance') + (s.type ? ' · ' + s.type : ''));
+    const data = { titre, type: 'seance', notes: s.type || 'Séance photo', date_evt: okD ? ymd(d) : null, heure, lieu: s.location ? nd(s.location) : null, shoot_id: s.id, items, rappels: [], statut: 'prevue', suivi: {} };
+    const r = await dbInsert('preparations', data);
+    if(!r) return;
+    const p = prNorm(r); PR.preps.push(p);
+    prRender(); prMajAccueil();
+    prVoir(p.id);
+    if(p.date_evt) prPlanJour(p);
+    if(p.date_evt && jours(p.date_evt) >= 1) setTimeout(() => prRappels(p.id, true), 400);
+    agToast('Checklist créée avec les infos de la séance');
+  } finally { PR.creation = false; }
+};
 // Chaque chose d'un kit a un repère invisible : c'est ce qui permet de retrouver, dans une checklist, la même chose après une modification du kit
 function prKitEnsureIds(k){
   let neuf = false;
@@ -1269,7 +1296,7 @@ window.prVersKit = async function(id){
 // ---------- Carte sur l'Accueil ----------
 function prProches(){ return PR.preps.filter(p => p.statut !== 'finie' && p.date_evt && jours(p.date_evt) >= 0 && jours(p.date_evt) <= 4).sort((a, b) => a.date_evt.localeCompare(b.date_evt)); }
 window.prProches = prProches;
-function prMajAccueil(){ try { if(typeof agRenderDashMini === 'function' && document.getElementById('agDashMini')) agRenderDashMini(); } catch(e){} }
+function prMajAccueil(){ try { if(typeof agRenderDashMini === 'function' && document.getElementById('agDashMini')) agRenderDashMini(); } catch(e){} try { if(typeof renderShoots === 'function' && document.getElementById('shootsList')) renderShoots(); } catch(e){} }
 if(typeof agRenderDashMini === 'function'){
   const dashPr = agRenderDashMini;
   agRenderDashMini = function(){

@@ -477,6 +477,12 @@ function exCkUpcoming(s){
 }
 function exChecklistBtn(s){
   if(!exCkUpcoming(s)) return '';
+  // La checklist d'une séance est la vraie checklist (celle de l'onglet Checklists), liée à la séance
+  if(window.PR && typeof prDeLaSeance === 'function' && typeof prDepuisSeance === 'function'){
+    const p = PR.charge ? prDeLaSeance(s.id) : null;
+    if(p){ const sc = prScore(p); return `<button class="ex-ck-btn ${sc.total && sc.pris === sc.total ? 'ok' : ''}" onclick="event.stopPropagation();prDepuisSeance(${s.id})">${agIcon('check', 14)} Checklist ${sc.pris}/${sc.total}</button>`; }
+    return `<button class="ex-ck-btn" onclick="event.stopPropagation();prDepuisSeance(${s.id})">${agIcon('plus', 14)} Créer la checklist</button>`;
+  }
   const it = exCkItems(s), d = it.filter(x => x.done).length;
   return `<button class="ex-ck-btn ${it.length && d === it.length ? 'ok' : ''}" onclick="event.stopPropagation();exCkOpen(${s.id})">${agIcon('check', 14)} Checklist ${d}/${it.length}</button>`;
 }
