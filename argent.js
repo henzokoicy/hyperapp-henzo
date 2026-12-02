@@ -1709,7 +1709,7 @@ agSetupInstall();
 // Galerie clients integree (fichier galerie.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie.js?v=9'; document.body.appendChild(sc); })();
 // Clients, relances, promos et tarifs (fichier crm.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=41'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=42'; document.body.appendChild(sc); })();
 // Moodboard : idees de seance (fichier mood.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'mood.js?v=6'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'marketing.js?v=17'; document.body.appendChild(sc); })();
@@ -1735,7 +1735,7 @@ agSetupInstall();
 // Portail équipe (côté admin) : invitations, demandes en attente, rôles et droits (fichier portail-admin.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=5'; document.body.appendChild(sc); })();
 // Page Séances : chaque séance est une ligne qui s'ouvre, boutons larges avec leur nom (fichier seances-liste.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'seances-liste.js?v=3'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'seances-liste.js?v=4'; document.body.appendChild(sc); })();
 // Numéro WhatsApp de préférence, case « sans WhatsApp », appel ou SMS à la place (fichier tel-whatsapp.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'tel-whatsapp.js?v=1'; document.body.appendChild(sc); })();
 // Prénom et genre des clients : « Bonjour Jessica », « cliente » (fichier genre-prenom.js, chargé en dernier)

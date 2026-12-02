@@ -117,7 +117,7 @@
     var sum = document.createElement('div');
     sum.className = 'sh-sum'; sum.setAttribute('role', 'button'); sum.tabIndex = 0; sum.setAttribute('aria-expanded', 'false');
     sum.innerHTML = '<span class="sh-ico">' + ico('camera', 20) + '</span><span class="sh-main"><b class="sh-t">' + E(titre) + '</b><span class="sh-d"><span class="sh-dd">' + E(dateT) + '</span>' + (urgT ? '<em>' + E(urgT) + '</em>' : '') + '</span>' + (puces ? '<span class="sh-ch">' + puces + '</span>' : '') + '</span>' +
-      '<span class="sh-r"><b class="sh-p">' + E(prix) + '</b><i class="sh-cv">' + ico('chev', 18) + '</i></span>';
+      '<span class="sh-r"><b class="sh-p">' + E(prix) + '</b><i class="sh-cv">' + ico('chev', 22) + '</i></span>';
     card.appendChild(sum); card.appendChild(corps);
     card.classList.add('sh-acc'); card.dataset.sh = String(id);
   }
@@ -188,8 +188,11 @@
   if(!document.getElementById('shCss')){
     var st = document.createElement('style'); st.id = 'shCss';
     st.textContent = '\n' +
-'#shootsList .item-card.sh-acc{padding:0 !important;overflow:hidden;transition:border-color .2s ease,box-shadow .25s ease}\n' +
-'#shootsList .item-card.sh-acc.open{border-color:var(--accent) !important;box-shadow:0 0 0 1px var(--accent),0 14px 34px -16px color-mix(in srgb,var(--accent) 60%,transparent)}\n' +
+'#shootsList .item-card.sh-acc{padding:0 !important;overflow:hidden;transition:transform .22s ease,border-color .2s ease,box-shadow .25s ease,background .25s ease,opacity .25s ease}\n' +
+'#shootsList .item-card.sh-acc.open{border-color:var(--accent) !important;background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 30%,var(--card)),color-mix(in srgb,var(--accent) 11%,var(--card))) !important;box-shadow:0 0 0 2px var(--accent),0 16px 36px -14px color-mix(in srgb,var(--accent) 65%,transparent);transform:translateY(-1px)}\n' +
+'#shootsList:has(.item-card.sh-acc.open) .item-card.sh-acc:not(.open){opacity:.62}\n' +
+'#shootsList:has(.item-card.sh-acc.open) .item-card.sh-acc:not(.open):hover{opacity:1}\n' +
+'#shootsList .item-card.sh-acc.open .sh-body{border-top-color:color-mix(in srgb,var(--accent) 35%,transparent)}\n' +
 '.sh-sum{display:flex;align-items:flex-start;gap:12px;padding:16px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}\n' +
 '.sh-sum:active{background:color-mix(in srgb,var(--accent) 8%,transparent)}\n' +
 '.sh-sum:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}\n' +
@@ -204,8 +207,9 @@
 '.sh-ch{display:flex;gap:6px;flex-wrap:wrap}\n' +
 '.sh-r{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px;padding-top:2px}\n' +
 '.sh-p{font-size:15px;font-weight:800;color:var(--green);white-space:nowrap}\n' +
-'.sh-cv{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--card2);color:var(--muted);transition:transform .25s ease,background .2s ease,color .2s ease}\n' +
-'.open .sh-cv{transform:rotate(180deg);background:var(--accent);color:var(--on-accent,#fff)}\n' +
+'.sh-cv{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent-2,var(--accent));transition:transform .28s cubic-bezier(.3,1.3,.5,1),background .2s ease,color .2s ease}\n' +
+'.sh-cv svg{width:22px !important;height:22px !important;stroke-width:2.8;transform:rotate(90deg)}\n' +
+'.open .sh-cv{transform:rotate(180deg);background:var(--accent);color:var(--on-accent,#0d0f0c)}\n' +
 '.sh-body{display:none;padding:2px 14px 16px;border-top:1px solid var(--border)}\n' +
 '.open .sh-body{display:block;animation:shOuvre .26s ease-out}\n' +
 '@keyframes shOuvre{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}\n' +

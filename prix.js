@@ -9,7 +9,7 @@
 // - Page publique de tarifs (lien + PDF par collection, catalogue complet)
 // ============================================================
 
-const PX = { view: 'grille', devis: [], page: null, cols: [], loaded: false, col: null, q: null, mq: null, idea: '', ideaRes: '', sugg: null, ccol: null, pf: null, cf: null };
+const PX = { view: 'grille', devis: [], page: null, cols: [], loaded: false, col: null, openPack: null, openCol: null, q: null, mq: null, idea: '', ideaRes: '', sugg: null, ccol: null, pf: null, cf: null };
 const PX_UNITS = { fixe: 'Prix fixe', personne: 'par personne', tirage: 'par tirage', photo: 'par photo', heure: 'par heure', tenue: 'par tenue' };
 
 // Infos d'un pack, dans l'ordre d'affichage. tri = selecteur inclus / non inclus / ne pas afficher
@@ -204,6 +204,24 @@ function pxMarge(t){
   const marge = t.price ? Math.round(net / t.price * 100) : 0;
   return (t.cost || share || h) ? `<span class="crm-marge ${marge < 30 ? 'bad' : marge < 50 ? 'mid' : 'good'}">Marge ${marge} %${h != null ? ' · ' + agF(h) + ' / heure' : ''}</span>` : '';
 }
+// Texte court d'un pack : photos et livraison
+function pxSubTxt(t){
+  const d = t.details || {};
+  return [pxPhotoN(t) ? pxPhotoN(t) + ' photos' : (d.photos ? String(d.photos) : ''), d.livraison ? 'livraison ' + pxLow(String(d.livraison)) : ''].filter(Boolean).join(' · ') || (pxDetLines(t).length + ' infos');
+}
+// Ouvrir / fermer une collection ou un pack (un seul ouvert à la fois, sans tout redessiner)
+function pxAcc(kind, id){
+  const k = kind === 'pack' ? 'openPack' : 'openCol';
+  PX[k] = PX[k] === id ? null : id;
+  document.querySelectorAll('.px-acc[data-k="' + kind + '"]').forEach(e => {
+    const o = Number(e.dataset.id) === PX[k];
+    e.classList.toggle('open', o);
+    const h = e.querySelector('.px-sum'); if(h) h.setAttribute('aria-expanded', o ? 'true' : 'false');
+  });
+  if(PX[k]){ const e = document.querySelector('.px-acc[data-k="' + kind + '"][data-id="' + id + '"]'); if(e && e.scrollIntoView) setTimeout(() => e.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60); }
+}
+function pxAccKey(ev, kind, id){ if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); pxAcc(kind, id); } }
+window.pxAcc = pxAcc; window.pxAccKey = pxAccKey;
 function pxRenderGrille(el){
   if(PX.col && pxCol(PX.col)) return pxRenderCol(el, pxCol(PX.col));
   PX.col = null;
@@ -219,13 +237,22 @@ function pxRenderGrille(el){
     ${!cols.length && !loose.length ? `<div class="ag-list" style="margin-top:12px"><div class="ag-empty">Ta grille est vide.<br>Crée une collection par type de séance : portrait, couple, famille, mariage...</div>
       <button class="btn-primary" style="width:100%;margin-bottom:12px" onclick="pxStarter()">Créer ma grille de départ</button></div>` : ''}
     <div class="ag-sec" style="margin-top:12px"><h3>Mes collections</h3>${cols.length ? `<span class="crm-count">${cols.length}</span>` : ''}</div>
-    <div class="ag-list px-cols">${cols.length ? cols.map(c => {
-      const n = pxPacks(c.id).length, w = pxWarn(c).length;
-      return `<div class="crm-row px-colrow ${c.actif === false ? 'off' : ''}" onclick="PX.col=${c.id};crmRenderTarifs();window.scrollTo(0,0)">
-        <div class="d"><b>${agEsc(c.nom)}${c.public === false ? ' <i class="px-hid">masquée</i>' : ''}</b>
-          <span>${agEsc(c.sous_titre || 'Sans sous-titre')}</span>
-          <span>${n} pack${n > 1 ? 's' : ''} · ${pxRangeTxt(c)}${Number(c.acompte) ? ' · acompte ' + Number(c.acompte) + ' %' : ''}</span></div>
-        ${w ? `<i class="px-warn-n" title="À vérifier">⚠ ${w}</i>` : ''}${agIcon('chev', 16)}</div>`; }).join('') : '<div class="ag-empty">Aucune collection.</div>'}</div>
+    <div class="ag-list px-cols px-list">${cols.length ? cols.map(c => {
+      const pk = pxPacks(c.id), n = pk.length, w = pxWarn(c).length, op = PX.openCol === c.id;
+      return `<div class="px-acc px-ca ${c.actif === false ? 'off' : ''} ${op ? 'open' : ''}" data-k="col" data-id="${c.id}">
+        <div class="px-sum" role="button" tabindex="0" aria-expanded="${op}" onclick="pxAcc('col',${c.id})" onkeydown="pxAccKey(event,'col',${c.id})">
+          <div class="d"><b>${agEsc(c.nom)}${c.public === false ? ' <i class="px-hid">masquée</i>' : ''}</b>
+            <span>${agEsc(c.sous_titre || 'Sans sous-titre')}</span>
+            <span>${n} pack${n > 1 ? 's' : ''} · ${pxRangeTxt(c)}${Number(c.acompte) ? ' · acompte ' + Number(c.acompte) + ' %' : ''}</span></div>
+          <div class="px-r">${w ? `<i class="px-warn-n" title="À vérifier">⚠ ${w}</i>` : ''}<i class="px-cv">${agIcon('chev', 22)}</i></div></div>
+        <div class="px-body">
+          <div class="px-k">Packs de cette collection</div>
+          ${n ? `<div class="px-mini">${pk.map(t => `<div class="px-mrow"><span class="px-mn"><b>${agEsc(t.name)}</b><small>${agEsc(pxSubTxt(t))}</small></span><span class="px-mp">${agF(t.price)}</span></div>`).join('')}</div>` : '<p class="px-vide">Aucun pack pour l\'instant.</p>'}
+          <div class="px-bt">
+            <button type="button" class="px-b pri" onclick="PX.col=${c.id};crmRenderTarifs();window.scrollTo(0,0)">${agIcon('edit', 18)}<span>Ouvrir la collection</span></button>
+            <button type="button" class="px-b" onclick="pxOpen(pxColLink(pxCol(${c.id})))">${agIcon('eye', 18)}<span>Aperçu client</span></button>
+            <button type="button" class="px-b" onclick="pxCopyLink(${c.id})">${agIcon('link', 18)}<span>Copier le lien</span></button>
+          </div></div></div>`; }).join('') : '<div class="ag-empty">Aucune collection.</div>'}</div>
     ${loose.length ? `<div class="ag-sec"><h3>Sans collection</h3><span class="crm-count">${loose.length}</span></div>
       <p class="ag-hint" style="margin:-4px 2px 8px">Ces anciennes formules ne sont dans aucune collection : ouvre-les pour les ranger ou les supprimer.</p>
       <div class="ag-list">${loose.map(t => `<div class="crm-row ${t.active === false ? 'off' : ''}" onclick="pxForm(${t.id})"><div class="d"><b>${agEsc(t.name)}</b><span>${agEsc(pxDetLines(t).map(l => l.t).join(' · ') || 'Toucher pour ranger')}</span></div><div class="m">${agF(t.price)}</div></div>`).join('')}</div>` : ''}
@@ -267,6 +294,7 @@ function pxRenderCol(el, c){
   const packs = pxPacks(c.id), opts = pxColOpts(c), warn = pxWarn(c), cols = pxCols(), idx = cols.findIndex(x => x.id === c.id);
   const ana = (CRM.info.col_ana || {})[c.id];
   const up = agIcon('chev', 15).replace('class="ag-i"', 'class="ag-i px-up"'), dn = agIcon('chev', 15).replace('class="ag-i"', 'class="ag-i px-dn"');
+  const up18 = agIcon('chev', 18).replace('class="ag-i"', 'class="ag-i px-up"'), dn18 = agIcon('chev', 18).replace('class="ag-i"', 'class="ag-i px-dn"');
   el.innerHTML = `
     <button class="ag-back" onclick="PX.col=null;crmRenderTarifs()">${agIcon('chev', 16)} Mes collections</button>
     <div class="px-colhead">
@@ -286,20 +314,25 @@ function pxRenderCol(el, c){
     </div>
     ${warn.length ? `<div class="px-warn"><b>⚠ À vérifier</b>${warn.map(w => `<p>${agEsc(w.m)}</p>`).join('')}</div>` : ''}
     <div class="ag-sec"><h3>Packs</h3><span class="crm-count">${packs.length}</span></div>
-    <div class="ag-list px-packs">${packs.length ? packs.map((t, i) => {
-      const star = c.vedette_id === t.id, d = t.details || {}, w = warn.some(x => x.id === t.id);
-      const sub = [pxPhotoN(t) ? pxPhotoN(t) + ' photos' : (d.photos ? String(d.photos) : ''), d.livraison ? 'livraison ' + pxLow(String(d.livraison)) : ''].filter(Boolean).join(' · ');
-      return `<div class="px-pack ${t.public === false || t.active === false ? 'off' : ''}">
-        <div class="px-pack-h" onclick="pxForm(${t.id})"><div class="d"><b>${agEsc(t.name)}${star ? ' <i class="px-star">Le plus choisi</i>' : ''}${t.public === false ? ' <i class="px-hid">masqué</i>' : ''}${t.active === false ? ' <i class="px-hid">plus proposé</i>' : ''}${w ? ' <i class="px-warn-n">⚠</i>' : ''}</b>
-          <span>${agEsc(sub || pxDetLines(t).length + ' infos')}</span>${pxMarge(t)}</div><div class="m">${agF(t.price)}</div></div>
-        <div class="px-pack-b">
-          <button class="ag-ibtn" title="Monter" ${i === 0 ? 'disabled' : ''} onclick="pxMovePack(${t.id},-1)">${up}</button>
-          <button class="ag-ibtn" title="Descendre" ${i === packs.length - 1 ? 'disabled' : ''} onclick="pxMovePack(${t.id},1)">${dn}</button>
-          <button class="ag-ibtn ${star ? 'on' : ''}" title="${star ? 'Retirer la mise en avant' : 'Mettre en vedette'}" onclick="pxSetVedette(${c.id},${star ? 'null' : t.id})">${agIcon('star', 15)}</button>
-          <button class="ag-ibtn" title="${t.public === false ? 'Afficher sur la page' : 'Masquer de la page'}" onclick="pxTogglePack(${t.id})">${agIcon(t.public === false ? 'eye' : 'ban', 15)}</button>
-          <button class="ag-ibtn" title="Dupliquer" onclick="pxDupPack(${t.id})">${agIcon('copy', 15)}</button>
-          <button class="ag-ibtn" title="Modifier" onclick="pxForm(${t.id})">${agIcon('edit', 15)}</button>
-        </div></div>`; }).join('') : '<div class="ag-empty">Aucun pack. Touche "+ Pack".</div>'}</div>
+    <div class="ag-list px-packs px-list">${packs.length ? packs.map((t, i) => {
+      const star = c.vedette_id === t.id, w = warn.some(x => x.id === t.id), op = PX.openPack === t.id, els = pxDetLines(t), mg = pxMarge(t);
+      return `<div class="px-acc ${op ? 'open' : ''} ${t.public === false || t.active === false ? 'off' : ''}" data-k="pack" data-id="${t.id}">
+        <div class="px-sum" role="button" tabindex="0" aria-expanded="${op}" onclick="pxAcc('pack',${t.id})" onkeydown="pxAccKey(event,'pack',${t.id})">
+          <div class="d"><b>${agEsc(t.name)}${star ? ' <i class="px-star">Le plus choisi</i>' : ''}${t.public === false ? ' <i class="px-hid">masqué</i>' : ''}${t.active === false ? ' <i class="px-hid">plus proposé</i>' : ''}${w ? ' <i class="px-warn-n">⚠</i>' : ''}</b>
+            <span>${agEsc(pxSubTxt(t))}</span></div>
+          <div class="px-r"><b class="px-m">${agF(t.price)}</b><i class="px-cv">${agIcon('chev', 22)}</i></div></div>
+        <div class="px-body">
+          <div class="px-k">Ce que contient ce pack</div>
+          ${els.length ? `<ul class="px-els">${els.map(l => `<li class="${l.ok ? 'ok' : 'no'}"><s>${pxMark(l.ok)}</s>${agEsc(l.t)}</li>`).join('')}</ul>` : '<p class="px-vide">Aucun élément noté. Touche « Modifier le pack » pour en ajouter.</p>'}
+          ${mg ? `<div class="px-mg">${mg}</div>` : ''}
+          <div class="px-bt">
+            <button type="button" class="px-b pri" onclick="pxForm(${t.id})">${agIcon('edit', 18)}<span>Modifier le pack</span></button>
+            <button type="button" class="px-b ${star ? 'on' : ''}" onclick="pxSetVedette(${c.id},${star ? 'null' : t.id})">${agIcon('star', 18)}<span>${star ? 'Retirer la mise en avant' : 'Mettre en vedette'}</span></button>
+            <button type="button" class="px-b" onclick="pxTogglePack(${t.id})">${agIcon(t.public === false ? 'eye' : 'ban', 18)}<span>${t.public === false ? 'Afficher sur la page' : 'Masquer de la page'}</span></button>
+            <button type="button" class="px-b" onclick="pxDupPack(${t.id})">${agIcon('copy', 18)}<span>Dupliquer</span></button>
+            <button type="button" class="px-b" ${i === 0 ? 'disabled' : ''} onclick="pxMovePack(${t.id},-1)">${up18}<span>Monter</span></button>
+            <button type="button" class="px-b" ${i === packs.length - 1 ? 'disabled' : ''} onclick="pxMovePack(${t.id},1)">${dn18}<span>Descendre</span></button>
+          </div></div></div>`; }).join('') : '<div class="ag-empty">Aucun pack. Touche "+ Pack".</div>'}</div>
     <div class="ag-sec"><h3>Options de la collection</h3><button onclick="pxColForm(${c.id},'opts')">Choisir</button></div>
     <div class="ag-list">${opts.length ? opts.map(o => `<div class="crm-line"><div><b>${agEsc(o.name)}</b>${o.includes ? `<span>${agEsc(o.includes)}</span>` : ''}</div><b>+${agF(o.price)}<span class="px-u">${agEsc(pxUnit(o))}</span></b></div>`).join('') : '<div class="ag-empty">Aucune option cochée.</div>'}</div>
     <div class="ag-sec"><h3>Conditions et acompte</h3><button onclick="pxColForm(${c.id})">Modifier</button></div>
@@ -1184,4 +1217,57 @@ function crmCopyGrille(){
   await pxLoad();
   const a = document.querySelector('.page.active');
   if(a && a.id === 'page-tarifs') crmRenderTarifs();
+})();
+
+
+// ---------- Style : collections et packs qui s'ouvrent, l'élément ouvert ressort au premier plan ----------
+(function pxAccCss(){
+  if(document.getElementById('pxAccCss')) return;
+  const st = document.createElement('style'); st.id = 'pxAccCss';
+  st.textContent = `
+.ag-list.px-list{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important}
+.px-acc{position:relative;border:1.5px solid var(--border);border-radius:18px;background:var(--card);margin:10px 0;overflow:hidden;transition:transform .22s ease,box-shadow .25s ease,border-color .2s ease,background .25s ease,opacity .25s ease}
+.px-acc.off .px-sum{opacity:.55}
+.px-acc.open{border-color:var(--accent);background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 30%,var(--card)),color-mix(in srgb,var(--accent) 11%,var(--card)));box-shadow:0 0 0 2px var(--accent),0 16px 36px -14px color-mix(in srgb,var(--accent) 65%,transparent);transform:translateY(-1px)}
+.px-list:has(.px-acc.open) .px-acc:not(.open){opacity:.62}
+.px-list:has(.px-acc.open) .px-acc:not(.open):hover{opacity:1}
+.px-sum{display:flex;align-items:flex-start;gap:12px;padding:16px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.px-sum:active{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.px-sum:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.px-sum .d{flex:1;min-width:0}
+.px-sum .d b{display:block;font-size:16px;line-height:1.3;font-weight:700;color:var(--text);word-break:break-word}
+.px-sum .d > span{display:block;font-size:13px;line-height:1.4;color:var(--muted);margin-top:3px}
+.px-r{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.px-m{font-size:16px;font-weight:800;white-space:nowrap;color:var(--light,var(--accent))}
+.px-acc.open .px-m{color:var(--text)}
+/* La flèche : grande, ronde, douce, bien visible (comme les galeries photo professionnelles) */
+.px-cv{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent-2,var(--accent));transition:transform .28s cubic-bezier(.3,1.3,.5,1),background .2s ease,color .2s ease}
+.px-cv svg{width:22px !important;height:22px !important;stroke-width:2.8;transform:rotate(90deg)}
+.px-acc.open .px-cv{background:var(--accent);color:var(--on-accent,#0d0f0c);transform:rotate(180deg)}
+.px-body{display:none;padding:2px 14px 16px;border-top:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
+.px-acc.open .px-body{display:block;animation:pxOuvre .26s ease-out}
+@keyframes pxOuvre{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.px-k{margin:14px 0 8px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--accent-2,var(--accent))}
+.px-els{list-style:none;margin:0;padding:0}
+.px-els li{display:flex;align-items:flex-start;gap:10px;padding:7px 0;font-size:14.5px;line-height:1.4;color:var(--text);border-top:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+.px-els li:first-child{border-top:0}
+.px-els li s{text-decoration:none;flex:none;width:18px;color:var(--accent-2,var(--accent));font-weight:800}
+.px-els li.no{color:var(--muted)}.px-els li.no s{color:var(--muted)}
+.px-vide{font-size:13.5px;color:var(--muted);margin:2px 0}
+.px-mg{margin-top:10px}
+.px-mini{border-radius:14px;background:color-mix(in srgb,var(--bg) 40%,transparent);padding:2px 12px}
+.px-mrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+.px-mrow:first-child{border-top:0}
+.px-mn{flex:1;min-width:0}.px-mn b{display:block;font-size:14.5px;font-weight:700;color:var(--text)}.px-mn small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.px-mp{font-weight:800;font-size:14.5px;white-space:nowrap;color:var(--light,var(--accent))}
+.px-bt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.px-b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:10px 12px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);font:600 14px Inter,system-ui,sans-serif;line-height:1.2;text-align:center;cursor:pointer;transition:transform .12s ease}
+.px-b:active{transform:scale(.97)}
+.px-b:disabled{opacity:.4;cursor:default}
+.px-b svg{flex:none}
+.px-b.pri{grid-column:1/-1;min-height:54px;font-size:15px;font-weight:800;background:var(--accent);border-color:transparent;color:var(--on-accent,#0d0f0c)}
+.px-b.on{border-color:var(--accent);color:var(--accent-2,var(--accent))}
+@media (min-width:760px){.px-bt{grid-template-columns:repeat(3,1fr)}.px-b.pri{grid-column:span 3}}
+@media (prefers-reduced-motion:reduce){.px-acc.open .px-body{animation:none}.px-acc,.px-cv,.px-b{transition:none}}`;
+  document.head.appendChild(st);
 })();
