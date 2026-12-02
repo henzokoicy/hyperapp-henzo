@@ -930,17 +930,24 @@ body.logged-out #loginScreen{display:flex;}
 body:not(.logged-out) #loginScreen{display:none;}
 
 #loadingScreen{
-  position:fixed;inset:0;background:var(--bg);
+  position:fixed;inset:0;z-index:100000;
   display:flex;align-items:center;justify-content:center;
-  flex-direction:column;gap:20px;z-index:300;
+  background:radial-gradient(520px 420px at 50% 38%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%),var(--bg);
+  opacity:1;transition:opacity .35s ease;
 }
+#loadingScreen.sortie{opacity:0;pointer-events:none;}
 #loadingScreen.hidden{display:none;}
-.spinner{
-  font-size:48px;
-  animation:spin 1.2s linear infinite;
-  display:inline-block;
-}
-@keyframes spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+#loadingScreen .ld-in{width:min(84vw,340px);display:flex;flex-direction:column;align-items:center;text-align:center;}
+#loadingScreen .ld-logo{margin-bottom:34px;display:flex;justify-content:center;}
+#loadingScreen .ld-logo img{width:190px;height:auto;}
+#loadingScreen .ld-pct{display:flex;align-items:baseline;justify-content:center;gap:4px;color:var(--text);font-variant-numeric:tabular-nums;}
+#loadingScreen .ld-pct b{font-size:64px;line-height:1;font-weight:800;letter-spacing:-.02em;min-width:2ch;text-align:right;}
+#loadingScreen .ld-pct span{font-size:26px;font-weight:700;color:var(--accent);}
+#loadingScreen .ld-bar{width:100%;height:10px;margin-top:18px;border-radius:99px;background:color-mix(in srgb,var(--text) 12%,transparent);overflow:hidden;}
+#loadingScreen .ld-fill{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent-dk,var(--accent)),var(--accent),var(--accent-2,var(--accent)));background-size:200% 100%;animation:ldBrille 1.6s linear infinite;}
+#loadingScreen .ld-txt{margin-top:18px;font-size:14px;color:var(--muted);min-height:1.4em;}
+@keyframes ldBrille{from{background-position:200% 0;}to{background-position:-200% 0;}}
+@media (prefers-reduced-motion:reduce){#loadingScreen .ld-fill{animation:none;}#loadingScreen{transition:none;}}
 
 /* ============================================================
    AUTOCOMPLÉTION VILLES

@@ -312,13 +312,17 @@ async function startApp(){
     });
   }
 
+  const L = window.hzChargement;           // écran de chargement (chargement.js) : 0 à 100 %
   const user = await getCurrentUser();
   if(user){
+    if(L) L.etape(60, 'Ouverture de ton profil...');
     await loadProfileFromSupabase();
     updateUserDisplay(user);
   }
 
+  if(L) L.etape(70, 'Chargement de tes données...');
   await loadAllData();
+  if(L) L.etape(92, 'Mise en place de ton espace...');
   init();
   restoreLastTab();
 }

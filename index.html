@@ -23,7 +23,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
   <link rel="apple-touch-icon" href="icon-180.png">
 
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=7">
   <link rel="stylesheet" href="theme.css?v=11">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -42,10 +42,15 @@
 </head>
 <body class="logged-out">
 
-<div id="loadingScreen">
-  <div class="spinner">⏳</div>
-  <p style="color:var(--muted);">Chargement...</p>
+<div id="loadingScreen" role="progressbar" aria-label="Chargement de la Super App" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <div class="ld-in">
+    <div class="ld-logo"><img class="hz-on-dark" src="logos/logo-horizontal-clair-fondsombre.png" alt="Henzo Studio"><img class="hz-on-light" src="logos/logo-horizontal-sombre-fondclair.png" alt="Henzo Studio"></div>
+    <div class="ld-pct"><b>0</b><span>%</span></div>
+    <div class="ld-bar"><i class="ld-fill"></i></div>
+    <p class="ld-txt">Démarrage...</p>
+  </div>
 </div>
+<script src="chargement.js?v=3"></script>
 
 <div id="loginScreen">
   <div class="login-box">
@@ -1655,8 +1660,8 @@
 </div>
 
 <script src="config.js?v=2"></script>
-<script src="app.js?v=4"></script>
-<script src="modules.js?v=25"></script>
+<script src="app.js?v=5"></script>
+<script src="modules.js?v=26"></script>
 <script src="ia.js?v=6"></script>
 <script src="voix.js?v=3"></script>
 <script src="coach.js?v=3"></script>

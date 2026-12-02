@@ -91,11 +91,14 @@ Choix de Henzo : même site, page à part pour les membres (`membre.html`), e-ma
 ## 9. MENU RANGÉ : « Gestion globale Henzo Studio » (rien à voir avec le portail équipe)
 Henzo voulait ranger la Super App : un seul groupe repliable qui rassemble tout ce qui gère son studio, dans la barre de gauche (PC) ET le tiroir du téléphone. Les titres de groupes sont en **grand et gras** (en MAJUSCULES : 15 px, 18 px pour le groupe principal), les rubriques en petites majuscules vertes.
 - **Où c'est codé** : `argent.js`, tableau `AG_STUDIO` + `agStudioHtml(mode)` (une seule description pour les 2 menus). Pour déplacer un outil, modifier ce tableau.
-- **Rubriques** : Séances et clients (Séances, Clients, Tarifs et devis) ; Factures et contrats (Factures, Contrats) ; Préparation (Checklists, Mes kits, Matériel) ; Image et création (Galerie, Moodboard, Créations, Marketing) ; Fichiers et liens (Fichiers, Mes liens, Lecteur d'images, Coffre-fort) ; Équipe (Espace équipe, Portail équipe).
+- **Rubriques** : Séances et clients (Séances, Clients, Tarifs et devis) ; Factures et contrats (Factures, Contrats) ; Préparation (Checklists, Mes kits, Matériel) ; Image et création (Galerie, Moodboard, Créations, Marketing) ; Fichiers et liens (Fichiers, Mes liens, Lecteur d images, Coffre-fort : groupe à part, hors Gestion globale) ; Équipe (Espace équipe, Portail équipe).
 - **Restent à leur place** : Argent (Comptes, Coffres, Objectifs, Historique), Idées (Notes, Business, Inspiration, Motivation), IA, Réglages et aide.
 - **Changements liés** : Matériel sort du groupe Argent ; la page Checklist (`preparation.js`) est dans Studio (plus dans Idées) ; `portail-admin.js` n'ajoute plus son propre bouton (il est dans le groupe) ; nouvelles clés `agSideDo` : `kits` (prKits), `contrats` (ctListe), `equipe` (Clients > vue équipe), `portail`.
 - **Tests** : page réelle `index.html` chargée avec une base simulée : 16 contrôles (groupes, 18 lignes, ordre, boutons, tiroir, titres, zéro erreur JS) + comparaison avec la version d'avant.
 - **Pas vérifié** : aspect sur le vrai site et le vrai téléphone (je ne peux pas ouvrir le site en ligne) ; Matériel et Mes kits ont la même icône (sac).
+
+## 10. ÉCRAN DE CHARGEMENT (chargement.js)
+Écran sombre aux couleurs de l app : logo, pourcentage de 0 à 100 %, barre verte, phrase qui change. Le pourcentage = moyenne de 2 vrais chantiers : fichiers de l app (comptés) + connexion, profil, 9 tables de données. Ne ferme qu a 100 % des deux ; ferme tout de suite sans 100 % sur l écran de connexion ; sécurité : 8 s après les données, 20 s au maximum. Hooks : hzChargement.etape(p, texte) dans startApp (app.js) et bootstrap (modules.js). Testé sur la vraie page (13 contrôles). Pas vu sur le vrai téléphone.
 
 ## 7. Message à coller au début de la nouvelle conversation
 Voir la fin du message de la conversation précédente (même texte). Le résumé : « Lis `REPRISE.md` à la racine de `hyperapp-henzo`, fais les tests de la section 4, puis pose-moi des questions sur mon idée de portail équipe (section 6) avant de coder. »

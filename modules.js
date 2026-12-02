@@ -12674,8 +12674,17 @@ function restoreObjectifSubtab(){
 }
 
 (async function bootstrap(){
-  const user = await getCurrentUser();
+  const L = window.hzChargement;           // écran de chargement (chargement.js)
   const loading = document.getElementById('loadingScreen');
-  if(loading) loading.classList.add('hidden');
-  if(user){ await startApp(); } else { showLogin(); }
+  const fermer = vite => { if(L) L.fin(vite); else if(loading) loading.classList.add('hidden'); };
+  if(L) L.etape(45, 'Vérification de ta connexion...');
+  let user = null;
+  try { user = await getCurrentUser(); } catch(e){ user = null; }
+  if(user){
+    if(L) L.etape(55, 'Ouverture de ta session...');
+    try { await startApp(); } finally { fermer(false); }   // 100 % seulement quand les données sont là
+  } else {
+    showLogin();
+    fermer(true);
+  }
 })();
