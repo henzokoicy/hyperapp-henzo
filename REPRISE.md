@@ -1,13 +1,24 @@
 # REPRISE : où on en est (Super App Henzo Studio)
 
-Ce fichier sert à reprendre le travail dans une nouvelle conversation sans rien perdre.
-Dernier état poussé sur `main` : voir `git log -1` (au moment de l'écriture : « Glisser pour déplacer »).
+Ce fichier sert à reprendre le travail dans une NOUVELLE conversation (ou un autre compte) sans rien perdre.
+Dépôt : `henzokoicy/hyperapp-henzo`. Site : https://hyperapp-henzo.vercel.app (Vercel déploie depuis `main`). Base : Supabase `lzxvktkryxizclkdetaa`.
+Lis d'abord la section 0 (l'état exact), puis la section 1 (règles de Henzo), puis la section 7 (message de démarrage).
+
+## 0. ÉTAT ACTUEL (mis à jour en décembre 2026)
+**Tout ce qui est décrit dans ce fichier est dans `main` (donc en ligne).** Les sections 8 à 16 racontent, dans l'ordre, ce qui a été construit.
+Versions de chargement (`?v=`) au moment de l'écriture : `argent.js` v135 (dans `index.html`) ; dans `argent.js` : `preparation.js` v39, `extras.js` v7, `coach2.js` v7, `factures.js` v4, `contrats.js` v4, `contrat-commun.js` v4 ; `modules.js` v28 et `pdf-charte.js` v5 (dans `index.html`) ; `crm.js` v42, `prix.js` v7, `seances-liste.js` v4, `genre-prenom.js` v2, `tel-whatsapp.js` v1, `personnaliser.js` v5, `chargement.js` v3.
+Dernières réalisations (les plus récentes en bas) : portail équipe (8) > menu « Gestion globale Henzo Studio » (9) > écran de chargement (10) > WhatsApp (11, 12) > prénom et genre (13) > Tarifs et Séances qui s'ouvrent (14) > PDF en vert profond (15) > checklist d'une séance = vraie checklist (16).
+SQL à connaître (déjà appliqué sur Supabase, gardé dans `supabase/`) : `portail-equipe.sql`, `portail-equipe-2.sql`, `genre-prenom.sql`, plus les anciens (`checklist.sql`, `coffre*.sql`, `lien-paiement.sql`, `preuves-paiement.sql`, `proformas.sql`). La checklist d'une séance utilise la colonne `preparations.shoot_id` qui existait déjà.
+**Ce que je ne peux pas vérifier depuis le serveur de travail** (à tester par Henzo sur son téléphone) : le vrai comportement de WhatsApp sur Android, le rendu réel sur téléphone, l'impression des PDF/contrats depuis Android, `client.henzostudio.com`, un vrai membre du portail équipe.
+**À faire par Henzo dans Supabase** (portail équipe) : activer la protection mots de passe piratés (Authentication) ; autoriser l'adresse de `membre.html` dans les redirections e-mail (Authentication > URL Configuration).
+**Idées pas faites** : suivi équipe en temps réel (actuellement toutes les 15 s) ; réinitialisation du mot de passe d'un membre ; PDF de rapports personnels (historique, IA, épargne, liste clients, bilan) restés clairs ; Matériel et Mes kits ont la même icône.
 
 ## 1. Règles de travail avec Henzo (à respecter)
 - Parler en **français simple**, phrases courtes, pas de jargon.
 - **Toujours tester** (Playwright, navigateur simulé) avant de dire que c'est fini.
-- Pousser sur **`main`** (Vercel déploie depuis `main`) **et** sur la branche de travail `claude/wizardly-wright-mk57or`. Vérifier que `HEAD = origin/main`.
-- On **ne peut pas ouvrir le site en ligne** depuis le serveur de travail : le dire honnêtement, et dire de recharger en forçant.
+- Travailler sur la branche de la session, puis fusionner dans **`main`** (fast-forward) UNIQUEMENT quand Henzo dit « fusionne » / « fusion ». Ensuite vérifier `HEAD = origin/main` et l'état du déploiement (`gh api repos/henzokoicy/hyperapp-henzo/commits/<sha>/status`).
+- Le site en ligne est parfois inaccessible depuis le serveur de travail (réseau limité) : si on ne peut pas le vérifier, le dire honnêtement ; sinon comparer les fichiers en ligne avec ceux du dépôt. Dire à Henzo de recharger en forçant.
+- Henzo veut qu'on **lui demande** toute autorisation (SQL Supabase, migrations, réseau) : ne jamais supposer. Pas d'emojis, français simple.
 - **Aucun emoji à l'écran** : icônes à traits fins (`agIcon('nom', taille)`), couleur du thème. `sans-emoji.js` remplace ceux qui restent.
 - Design : épuré, doux, boutons grands (44 px), pas de boutons qui se chevauchent, titres en gras.
 - Quand Henzo hésite : **proposer 3 maquettes (images)** et attendre son choix avant de coder.
@@ -41,7 +52,7 @@ for f in $(git ls-files '*.js' | grep -v min.js); do node --check $f || echo "ER
 grep -o "argent.js?v=[0-9]*" index.html
 grep -o "preparation.js?v=[0-9]*" argent.js
 ```
-Attendu : `HEAD` identique à `origin/main`, aucune « ERREUR », versions présentes.
+Attendu : `HEAD` identique à `origin/main`, aucune « ERREUR », versions présentes (voir section 0 pour les numéros).
 
 Vérifications à la main (chez Henzo, après rechargement forcé) :
 1. Checklist > Nouvelle checklist : on doit choisir « Checklist vide » ou « Éléments proposés ».
@@ -55,7 +66,7 @@ Vérifications à la main (chez Henzo, après rechargement forcé) :
 - Tables **`studio_roles`** (nom, `perms[]`, `projects`, `builtin`), **`studio_members`** (`user_id`, `name`, `role`, `projects`, `active`, `email`), **`studio_audit`** : un système de membres/rôles/permissions déjà présent en base (3 membres, 4 rôles, 19 lignes d'audit). Ils ne semblent pas utilisés dans le code de la Super App : à vérifier (peut-être utilisés par Henzo Cloud). **Ne pas les casser.**
 - La sécurité repose sur la RLS de Supabase (toutes les tables ont RLS activée).
 
-## 6. La NOUVELLE IDÉE : portail pour l'équipe (à CLARIFIER d'abord, ne rien coder tout de suite)
+## 6. (HISTORIQUE, FAIT) L'idée du portail pour l'équipe et les questions posées
 Ce que Henzo veut (ses mots, résumés) :
 - Un **portail** pour d'autres personnes, ou plutôt pour les **membres de son équipe** (maquilleuses, assistants…).
 - Chaque membre **crée son compte**. Henzo, l'**admin**, **confirme**. Tant qu'il n'a pas confirmé : **aucun accès**.
@@ -77,6 +88,9 @@ Ce que Henzo veut (ses mots, résumés) :
 10. Réutiliser `studio_members` / `studio_roles` / `studio_audit` (déjà en base) ou repartir proprement ?
 
 Ensuite seulement : proposer **3 façons de faire** (maquettes), faire choisir Henzo, puis coder par petites étapes testées, avec **sécurité côté base (RLS)** et pas seulement cachée à l'écran.
+
+## 7. Message à coller au début de la nouvelle conversation
+« Lis `REPRISE.md` à la racine du dépôt `hyperapp-henzo` (sections 0, 1 puis 7). Tout est dans `main`. Fais les tests de la section 4, dis-moi l'état en français simple, puis demande-moi ce que je veux faire. Respecte mes règles (section 1) : tester avant de dire fini, ne fusionner dans `main` que si je dis « fusionne », me demander les autorisations (SQL, etc.), dire ce que tu ne peux pas vérifier en ligne. »
 
 ## 8. PORTAIL ÉQUIPE : ÉTAT (les questions de la section 6 ont été posées et traitées ; c'est CODÉ)
 Choix de Henzo : même site, page à part pour les membres (`membre.html`), e-mail + mot de passe, validation par liste « en attente », rôles types + ajustement par personne, accès **par séance**, retrait **immédiat**, journal complet, repartir de nouvelles tables (`portail_*`, on ne touche PAS à `studio_*`).
@@ -112,9 +126,6 @@ Règle de Henzo : les messages disent « Bonjour Jessica » (jamais « Bonjour E
 ## 14. TARIFS ET SÉANCES QUI S'OUVRENT, ÉLÉMENT OUVERT AU PREMIER PLAN (prix.js, seances-liste.js)
 Règle de Henzo : tout ce qui est une liste d'éléments riches s'organise « comme les séances » : une ligne fermée propre, un toucher l'ouvre, le détail sort, des BOUTONS LARGES AVEC LEUR NOM (plus d'icônes seules), un seul ouvert à la fois. L'élément ouvert RESSORT : fond dégradé teinté de l'accent, double bord + halo, translateY(-1px), les autres s'estompent (opacité .62). Flèche : rond de 42 px, icône 22 px, trait 2.8, tournée vers le bas puis vers le haut à l'ouverture (« flèche douce »). Page Tarifs (prix.js) : chaque collection de la grille s'ouvre sur place (ses packs avec prix + boutons Ouvrir la collection / Aperçu client / Copier le lien) ; sur la page d'une collection chaque pack s'ouvre (éléments du pack via pxDetLines, marge, puis Modifier le pack, Mettre en vedette, Masquer, Dupliquer, Monter, Descendre : mêmes fonctions pxForm, pxSetVedette, pxTogglePack, pxDupPack, pxMovePack qu'avant). État : PX.openCollection / PX.openPack. Même style réutilisable : classes px-acc, px-sum, px-body, px-b (voir pxAccCss à la fin de prix.js). La page de réservation du client a le même principe pour les choix (halo, coche, animation). Tests : t9/test_tarifs.js (25 contrôles). Pas vu sur le vrai téléphone.
 
-## 7. Message à coller au début de la nouvelle conversation
-Voir la fin du message de la conversation précédente (même texte). Le résumé : « Lis `REPRISE.md` à la racine de `hyperapp-henzo`, fais les tests de la section 4, puis pose-moi des questions sur mon idée de portail équipe (section 6) avant de coder. »
-
 ## 15. PDF et documents en style sombre « Vert profond » (décembre 2026)
 Henzo trouvait les PDF « fondus dans le blanc ». Choix validé : style 2, vert profond (pas de noir pur).
 Palette : fond `#141c16` (légère lueur olive en haut à droite), cartes `#1b261e`, lignes `#2f3f33`, texte `#eef1e8`, titres `#f4f7ee`, secondaire `#b9c3b0`, accent `#b6d86a`, bordure accent `#8a9a5b`. Tous les textes testés à 7:1 minimum (sauf mentions décoratives).
@@ -122,7 +133,7 @@ Palette : fond `#141c16` (légère lueur olive en haut à droite), cartes `#1b26
 - **`tarifs.html`** : bloc CSS « Vert profond » du PDF, logos clairs, `@page margin:0`, page A4 pleine (12 mm de marge intérieure, fond sombre).
 - **Contrats** : `CT_CSS` (contrat-commun.js), `contrat.html`, `ctImprimer` (contrats.js) en sombre ; signatures posées sur une pastille claire pour rester visibles ; `@page{background}` pour les marges à l'impression.
 - **Non changés (volontairement)** : PDF de rapports personnels (historique, idées/analyse IA, épargne, liste clients, bilan).
-- Versions : argent.js v134, modules.js v28, pdf-charte.js v5, factures/contrats/contrat-commun v4.
+- Versions : argent.js v135, modules.js v28, pdf-charte.js v5, factures/contrats/contrat-commun v4.
 - Tests : rendus réels via Playwright + jsPDF (npm) + `pdftoppm`. Non vérifiable ici : rendu sur le vrai téléphone / impression Android, anciens Chrome qui ignorent `@page{background}` (marges blanches, texte toujours lisible).
 
 ## 16. Checklist d'une séance = la vraie checklist (décembre 2026)
@@ -132,3 +143,4 @@ Maintenant : `prDepuisSeance(shootId)` (preparation.js) crée une vraie checklis
 - `prMajAccueil` rafraîchit aussi la liste des séances ; coach2.js regarde la vraie checklist quand elle existe.
 - Test : scratchpad `t9/test_ck.js` (11 contrôles OK). Versions : argent v135, preparation v39, extras v7, coach2 v7.
 - L'ancienne petite checklist (exCkOpen) reste dans le code comme secours si preparation.js n'est pas chargé.
+
