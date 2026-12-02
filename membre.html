@@ -40,16 +40,43 @@ input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .etat{display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:4px 10px;background:var(--card2);color:var(--muted);margin-bottom:12px}
 .etat.ok{color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}
 .etat.bad{color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}
-.seance{border-top:1px solid var(--line);padding:12px 0}
-.seance:first-of-type{border-top:0}
+.seance{display:block;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px;margin:8px 0;cursor:pointer;min-height:56px}
 .seance b{display:block;font-size:16px}
-.seance span{font-size:13px;color:var(--muted)}
+.seance span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.seance em{display:block;font-style:normal;font-size:12px;font-weight:700;color:var(--accent);margin-top:4px}
+.lien.gauche{margin:0 0 6px;display:block;text-align:left}
+.bar{height:10px;background:var(--card2);border-radius:6px;overflow:hidden;margin:12px 0 6px}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+.prog{margin-bottom:6px!important}
+.grp{margin:18px 0 6px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.it{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.it.sous{padding-left:26px}
+.it.pris .nm b{color:var(--muted);text-decoration:line-through}
+.cb{flex:0 0 auto;width:44px;height:44px;border-radius:12px;border:2px solid var(--accent);background:transparent;display:grid;place-items:center;cursor:pointer;padding:0}
+.cb svg{width:24px;height:24px;fill:none;stroke:var(--pri-fg);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.cb.on{background:var(--accent)}.cb.on svg{opacity:1}
+.cb:disabled{opacity:.5}
+.pt{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--muted);margin:0 8px}
+.th{flex:0 0 auto;width:44px;height:44px;border-radius:10px;object-fit:cover}
+.nm{flex:1;min-width:0}.nm b{font-size:16px;word-break:break-word}
+.nm .q{font-size:13px;font-weight:700;color:var(--accent)}
+.nm small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.mq{display:block;font-size:13px;font-weight:600;color:var(--red);margin-top:2px}
+.prog .mq{display:inline}
+.mini{flex:0 0 auto;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:13px;font-weight:700;cursor:pointer}
+.np{display:none;background:var(--card2);border-radius:12px;padding:12px;margin:0 0 8px}
+.np.ouvert{display:block}
+textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 12px;font-size:16px;resize:vertical}
+.ph{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:8px;border-radius:12px;border:1px dashed var(--line);font-weight:700;font-size:14px;cursor:pointer}
+.ph input{display:none}
+.phn,.pm{font-size:13px;color:var(--muted);margin-top:6px}
+.rb{display:flex;gap:8px}.rb .btn{margin-top:10px}
 .lien{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:14px;cursor:pointer;margin:10px auto 0;display:block;min-height:44px}
 </style>
 </head>
 <body>
 <div class="top"><b>Henzo Studio</b><small id="qui"></small></div>
 <div class="wrap" id="app"><div class="card"><p>Chargement...</p></div></div>
-<script src="membre.js?v=2"></script>
+<script src="membre.js?v=3"></script>
 </body>
 </html>

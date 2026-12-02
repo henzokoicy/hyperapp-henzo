@@ -40,7 +40,7 @@
     return 'Une erreur est survenue. Réessaie dans un instant.';
   }
 
-  function vue(html){ app.innerHTML = html; }
+  function vue(html){ app.onclick = null; app.onchange = null; app.innerHTML = html; }
   function msg(id, texte, type){ var el = document.getElementById(id); if(el) el.innerHTML = texte ? '<div class="msg ' + (type || '') + '">' + esc(texte) + '</div>' : ''; }
   function arreterSondage(){ if(sondage){ clearInterval(sondage); sondage = null; } }
 
@@ -130,7 +130,8 @@
       if(!r.data){ if(courant.affiche !== 'retire'){ courant.membre = { id: courant.membre.id, statut: 'retire', nom: courant.membre.nom }; afficher(); } return; }
       var change = r.data.statut !== courant.affiche;   // ce qui est réellement à l'écran
       courant.membre = r.data;
-      if(change || r.data.statut === 'accepte') afficher();
+      if(change) afficher();
+      else if(r.data.statut === 'accepte') afficher(true);   // mise à jour douce : on ne dérange pas ce qui est en train d'être écrit
     } catch(e){}
   }
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) rafraichir(); });
@@ -147,9 +148,10 @@
   }
 
   // ---------- Écrans selon l'état ----------
-  function afficher(){
+  function afficher(doux){
     var m = courant && courant.membre; if(!m) return;
     courant.affiche = m.statut;
+    if(m.statut !== 'accepte'){ courant.vue = null; courant.seance = null; }
     var bout = '<button class="btn sec" id="maj">Vérifier maintenant</button><button class="lien" id="so">Se déconnecter</button>';
     if(m.statut === 'en_attente'){
       vue('<div class="card"><span class="etat">En attente</span><h1>Demande envoyée</h1><p>Ton compte est créé. <b>Henzo doit maintenant le confirmer.</b></p><p>Tant que ce n\'est pas fait, tu n\'as accès à rien. Cette page se met à jour toute seule dès qu\'il a répondu.</p>' + bout + '</div>');
@@ -158,29 +160,166 @@
     } else if(m.statut === 'retire'){
       vue('<div class="card"><span class="etat bad">Accès retiré</span><h1>Ton accès a été retiré</h1><p>Tu ne peux plus voir les éléments de l\'équipe. Contacte Henzo pour plus d\'informations.</p><button class="lien" id="so">Se déconnecter</button></div>');
     } else if(m.statut === 'accepte'){
-      espace();
+      if(courant.vue && courant.vue.id) seance(courant.vue.id, doux === true); else espace();
       return;
     }
     var maj = document.getElementById('maj'); if(maj) maj.onclick = function(){ maj.disabled = true; rafraichir().then(function(){ maj.disabled = false; }); };
     var so = document.getElementById('so'); if(so) so.onclick = sortir;
   }
 
-  // Mon espace : l'écran complet (checklist à cocher) arrive à l'étape 5
+  // ---------- Mon espace : les séances partagées ----------
+  var NIV = { voir: 'Lecture seule', cocher: 'Tu peux cocher', noter: 'Tu peux cocher et noter' };
+  function jolie(d){ if(!d) return ''; try { return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); } catch(e){ return d; } }
+  function estImage(s){ return typeof s === 'string' && /^(https?:\/\/|data:image\/)/i.test(s); }
+
   async function espace(){
-    var r = await sb.rpc('portail_mes_seances');
+    if(!courant || courant.membre.statut !== 'accepte') return;
+    courant.vue = null; courant.seance = null; courant.alerte = null;
+    var r;
+    try { r = await sb.rpc('portail_mes_seances'); } catch(e){ r = null; }
     var l = (r && r.data) || [];
     var h = '<div class="card"><span class="etat ok">Accès confirmé</span><h1>Mon espace</h1>';
     if(!l.length) h += '<p>Henzo ne t\'a encore partagé aucune séance. Elles apparaîtront ici.</p>';
     else {
-      h += '<p>Séances partagées avec toi :</p>';
+      h += '<p>Touche une séance pour l\'ouvrir.</p>';
       l.forEach(function(s){
-        h += '<div class="seance"><b>' + esc(s.titre || 'Séance') + '</b><span>' + esc([s.date_evt, s.heure, s.lieu].filter(Boolean).join(' - ')) + '</span></div>';
+        h += '<button type="button" class="seance" data-id="' + esc(s.id) + '"><b>' + esc(s.titre || 'Séance') + '</b><span>' + esc([jolie(s.date_evt), s.heure, s.lieu].filter(Boolean).join(' - ')) + '</span><em>' + esc(NIV[s.droit] || '') + '</em></button>';
       });
     }
     h += '<button class="lien" id="so">Se déconnecter</button></div>';
-    if(!courant || courant.membre.statut !== 'accepte') return;
+    if(!courant || courant.membre.statut !== 'accepte' || courant.vue) return;
     vue(h);
+    Array.prototype.forEach.call(app.querySelectorAll('.seance'), function(b){ b.onclick = function(){ seance(Number(b.getAttribute('data-id'))); }; });
     document.getElementById('so').onclick = sortir;
+  }
+
+  // ---------- Une séance : la checklist à vérifier ----------
+  // Ce que le membre coche n'est JAMAIS écrit dans ta checklist : tout va dans portail_coches (et le journal).
+  var occupe = false;
+  async function seance(id, doux){
+    if(!courant || courant.membre.statut !== 'accepte') return;
+    courant.vue = { id: id };
+    var s, c;
+    try {
+      s = await sb.rpc('portail_ma_seance', { p_prep: id });
+      c = await sb.from('portail_coches').select('id,item_ref,etat,note,photo_url').eq('preparation_id', id).order('id');
+    } catch(e){ s = { error: e }; c = {}; }
+    if(!courant || courant.membre.statut !== 'accepte' || !courant.vue || courant.vue.id !== id) return;
+    if(s.error || c.error){
+      if(!doux){ vue('<div class="card"><h1>Oups</h1><p>Impossible de charger la séance. Vérifie ta connexion.</p><button class="btn" id="re">Réessayer</button><button class="lien" id="ret">Retour aux séances</button></div>'); document.getElementById('re').onclick = function(){ seance(id); }; document.getElementById('ret').onclick = espace; }
+      return;
+    }
+    var row = s.data && s.data[0];
+    if(!row){ courant.vue = null; return espace(); }   // l'accès à cette séance a été retiré
+    var etat = {};
+    (c.data || []).forEach(function(x){ etat[x.item_ref] = x; });   // la plus récente gagne
+    var sig = row.droit + '|' + (c.data || []).length + '|' + (Array.isArray(row.items) ? row.items.length : 0);
+    if(doux && courant.sig === sig) return;
+    if(doux && app.querySelector('.np.ouvert')) return;   // il est en train d'écrire : on ne touche à rien
+    courant.sig = sig; courant.seance = { row: row, etat: etat };
+    dessiner();
+  }
+
+  function dessiner(){
+    var S = courant.seance, row = S.row, etat = S.etat, droit = row.droit;
+    var peutCocher = droit === 'cocher' || droit === 'noter', peutNoter = droit === 'noter';
+    var items = (Array.isArray(row.items) ? row.items : []).filter(function(i){ return i && i.nom && !i.inutile; });
+    var groupes = [], idx = {};
+    items.forEach(function(i){ var g = i.cat || 'Essentiel'; if(!(g in idx)){ idx[g] = groupes.length; groupes.push({ nom: g, L: [] }); } groupes[idx[g]].L.push(i); });
+    var ver = 0, man = 0;
+    items.forEach(function(i){ var e = etat[String(i.id)]; if(e && e.etat === 'pris') ver++; else if(e && e.etat === 'manque') man++; });
+    var pct = items.length ? Math.round(ver * 100 / items.length) : 0;
+    var h = '<div class="card"><button type="button" class="lien gauche" id="ret">Retour aux séances</button><h1>' + esc(row.titre || 'Séance') + '</h1>' +
+      '<p>' + esc([jolie(row.date_evt), row.heure, row.lieu].filter(Boolean).join(' - ')) + '</p><span class="etat ok">' + esc(NIV[droit] || '') + '</span>';
+    if(peutCocher) h += '<div class="bar"><i style="width:' + pct + '%"></i></div><p class="prog"><b>' + ver + ' sur ' + items.length + '</b> vérifiés' + (man ? ' - <span class="mq">' + man + ' à signaler</span>' : '') + '</p>';
+    h += '<div id="mm"></div>';
+    if(!items.length) h += '<p>Cette checklist est vide pour l\'instant.</p>';
+    groupes.forEach(function(g){
+      h += '<div class="grp">' + esc(g.nom) + '</div>';
+      g.L.forEach(function(i){
+        var ref = String(i.id), e = etat[ref], pris = e && e.etat === 'pris', manque = e && e.etat === 'manque';
+        h += '<div class="it' + (pris ? ' pris' : '') + (i.sur_id && !i.chef ? ' sous' : '') + '" data-ref="' + esc(ref) + '">' +
+          (peutCocher ? '<button type="button" class="cb' + (pris ? ' on' : '') + '" data-a="cocher" aria-pressed="' + (pris ? 'true' : 'false') + '" aria-label="Cocher ' + esc(i.nom) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>' : '<span class="pt"></span>') +
+          (estImage(i.photo) ? '<img class="th" src="' + esc(i.photo) + '" alt="" loading="lazy">' : '') +
+          '<div class="nm"><b>' + esc(i.nom) + '</b>' + ((Number(i.qte) || 1) > 1 ? ' <span class="q">x' + Number(i.qte) + '</span>' : '') +
+          (i.detail ? '<small>' + esc(i.detail) + '</small>' : '') +
+          (manque ? '<span class="mq">Signalé' + (e.note ? ' : ' + esc(e.note) : '') + '</span>' : '') + '</div>' +
+          (peutNoter ? '<button type="button" class="mini" data-a="manque">Il manque</button>' : '') + '</div>' +
+          (peutNoter ? '<div class="np" data-ref="' + esc(ref) + '"><textarea maxlength="300" rows="2" placeholder="Ce qui manque ou ce qui ne va pas"></textarea>' +
+            '<label class="ph"><input type="file" accept="image/*" capture="environment">Ajouter une photo</label><div class="phn"></div><div class="pm"></div>' +
+            '<div class="rb"><button type="button" class="btn" data-a="envoyer">Envoyer</button><button type="button" class="btn sec" data-a="annuler">Annuler</button></div></div>' : '');
+      });
+    });
+    h += '<button type="button" class="lien" id="act">Actualiser</button></div>';
+    vue(h);
+    if(courant.alerte) msg('mm', courant.alerte, 'bad');
+    document.getElementById('ret').onclick = espace;
+    document.getElementById('act').onclick = function(){ seance(row.id); };
+    app.onclick = clicSeance;
+    app.onchange = function(ev){
+      var f = ev.target;
+      if(f && f.type === 'file'){ var n = f.parentElement.nextElementSibling; if(n) n.textContent = f.files && f.files[0] ? 'Photo prête : ' + f.files[0].name : ''; }
+    };
+  }
+
+  function panneau(ref){ return Array.prototype.filter.call(app.querySelectorAll('.np'), function(x){ return x.getAttribute('data-ref') === ref; })[0]; }
+  async function enregistrerCoche(ref, champs){
+    var S = courant.seance;
+    var r = await sb.from('portail_coches').insert(Object.assign({ admin_id: courant.membre.admin_id, preparation_id: S.row.id, item_ref: ref }, champs));
+    return r.error || null;
+  }
+  function refuse(err){
+    var texte = err && err.code === '42501' ? 'Ton accès a peut-être changé. La page se met à jour.' : 'Impossible d\'enregistrer. Vérifie ta connexion puis réessaie.';
+    if(courant) courant.alerte = texte;
+    msg('mm', texte, 'bad');
+    if(err && err.code === '42501') rafraichir();
+  }
+  async function clicSeance(ev){
+    var b = ev.target.closest('[data-a]'); if(!b || !courant || !courant.seance) return;
+    var a = b.getAttribute('data-a'), zone = b.closest('.it, .np'), ref = zone ? zone.getAttribute('data-ref') : null;
+    if(a === 'manque'){ var np = panneau(ref); if(np){ np.classList.toggle('ouvert'); var ta = np.querySelector('textarea'); if(np.classList.contains('ouvert') && ta) ta.focus(); } return; }
+    if(a === 'annuler'){ var p2 = panneau(ref); if(p2) p2.classList.remove('ouvert'); return; }
+    if(occupe) return;
+    var etat = courant.seance.etat;
+    if(a === 'cocher'){
+      occupe = true; b.disabled = true;
+      var nouveau = etat[ref] && etat[ref].etat === 'pris' ? 'pas_pris' : 'pris';
+      var err = await enregistrerCoche(ref, { etat: nouveau });
+      occupe = false;
+      if(err){ b.disabled = false; return refuse(err); }
+      etat[ref] = { item_ref: ref, etat: nouveau }; courant.alerte = null; courant.sig = null; dessiner();
+    } else if(a === 'envoyer'){
+      var pn = panneau(ref), note = pn.querySelector('textarea').value.trim(), f = pn.querySelector('input[type=file]').files[0], pm = pn.querySelector('.pm');
+      if(!note && !f){ pm.textContent = 'Écris ce qui manque, ou ajoute une photo.'; return; }
+      occupe = true; b.disabled = true; pm.textContent = 'Envoi...';
+      var photo = null;
+      try { photo = f ? await reduire(f) : null; } catch(e){ occupe = false; b.disabled = false; pm.textContent = 'Cette photo ne peut pas être lue. Essaie-en une autre.'; return; }
+      var err2 = await enregistrerCoche(ref, { etat: 'manque', note: note || null, photo_url: photo });
+      occupe = false;
+      if(err2){ b.disabled = false; pm.textContent = ''; return refuse(err2); }
+      etat[ref] = { item_ref: ref, etat: 'manque', note: note, photo_url: photo }; courant.alerte = null; courant.sig = null; dessiner();
+    }
+  }
+  // Photo réduite sur le téléphone (800 px, JPEG) avant l'envoi : rapide et légère
+  function reduire(file){
+    return new Promise(function(ok, ko){
+      var fr = new FileReader();
+      fr.onerror = ko;
+      fr.onload = function(){
+        var im = new Image();
+        im.onerror = ko;
+        im.onload = function(){
+          var k = Math.min(1, 800 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+          cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+          var q = 0.7, d = cv.toDataURL('image/jpeg', q);
+          while(d.length > 300000 && q > 0.3){ q -= 0.15; d = cv.toDataURL('image/jpeg', q); }
+          ok(d);
+        };
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
   }
 
   async function sortir(){
