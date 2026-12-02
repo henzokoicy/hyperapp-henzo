@@ -689,6 +689,7 @@ function pdfDoc(d){
   if(d.type === 'recu') return pdfRecu(d);
   const lib = window.jspdf && window.jspdf.jsPDF; if(!lib) throw new Error('Le générateur de PDF n\'est pas chargé. Vérifie ta connexion.');
   const doc = new lib({ unit: 'mm', format: 'a4' }), H = window.hzPdf || null, C = H ? H.C : { encre: [19, 21, 15], doux: [58, 61, 50], muted: [92, 95, 84], leger: [168, 171, 157], ligne: [226, 224, 214], fond: [241, 239, 233], olive: [95, 110, 58], surOlive: [250, 249, 246] };
+  if(H && H.sombre) H.sombre(doc);
   const em = Object.assign(profilDefaut(), d.emetteur && Object.keys(d.emetteur).length ? d.emetteur : PF.profil || {}), cl = d.client || {};
   const W = 210, M = 14, R = W - M;
   const clean = s => String(s == null ? '' : s).replace(/[   ]/g, ' ').replace(/[—–]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...');
@@ -777,6 +778,7 @@ function pdfDoc(d){
 function pdfRecu(d){
   const lib = window.jspdf && window.jspdf.jsPDF; if(!lib) throw new Error('Le générateur de PDF n\'est pas chargé. Vérifie ta connexion.');
   const doc = new lib({ unit: 'mm', format: 'a4' }), H = window.hzPdf || null, C = H ? H.C : { encre: [19, 21, 15], doux: [58, 61, 50], muted: [92, 95, 84], ligne: [226, 224, 214], fond: [241, 239, 233], olive: [95, 110, 58], surOlive: [250, 249, 246] };
+  if(H && H.sombre) H.sombre(doc);
   const em = Object.assign(profilDefaut(), d.emetteur && Object.keys(d.emetteur).length ? d.emetteur : PF.profil || {}), cl = d.client || {};
   const W = 210, M = 14, R = W - M, m = num(d.total_ttc);
   const clean = s => String(s == null ? '' : s).replace(/[   ]/g, ' ').replace(/[—–]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...');

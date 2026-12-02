@@ -226,7 +226,7 @@ window.ctRafraichir = async function(){
 window.ctImprimer = function(){
   if(CT.ed.statut !== 'signe') ctLire();
   const w = window.open('', '_blank'); if(!w){ agAlert('Autorise les fenêtres pour imprimer.'); return; }
-  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(CT.ed.titre)}</title><style>body{margin:0;background:#e9eeed;padding:16px}${CT_CSS}@media print{body{background:#fff;padding:0}}</style></head><body>${ctDocHtml(Object.assign({}, CT.ed, { marque: CT.ed.donnees.studio }))}<script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(CT.ed.titre)}</title><style>html,body{margin:0;background:#141c16}body{padding:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}${CT_CSS}@media print{@page{margin:12mm;background:#141c16}body{padding:0}}</style></head><body>${ctDocHtml(Object.assign({}, CT.ed, { marque: CT.ed.donnees.studio }))}<script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
   w.document.close();
 };
 window.ctSupprimer = async function(){

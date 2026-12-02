@@ -7380,6 +7380,7 @@ function genererRecuPDFClient(link) {
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
   const pageWidth = 210;
   const margin = 14;
   const ref = 'PL-' + String(link.id).padStart(4, '0');

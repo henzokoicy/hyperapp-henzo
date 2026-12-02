@@ -5,31 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Contrat - Henzo Studio</title>
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#faf9f6">
+<meta name="theme-color" content="#141c16">
 <link rel="icon" href="icon-192.png">
 <link href="polices/polices.css?v=2" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="contrat-commun.js?v=3"></script>
+<script src="contrat-commun.js?v=4"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,sans-serif;background:#f4f2ec;color:#0d0f0c;padding:16px 12px 40px}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:radial-gradient(520px 320px at 90% -4%,rgba(138,154,91,.26),transparent 70%),#141c16;background-attachment:fixed;color:#eef1e8;padding:16px 12px 40px}
+html{background:#141c16}
 .wrap{max-width:780px;margin:0 auto}
-.info{max-width:760px;margin:0 auto 12px;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid #e2e0d6;font-size:14px;line-height:1.5}
-.info b{color:#5f6e3a}
-.signer{max-width:760px;margin:16px auto 0;background:#fff;border-radius:14px;padding:18px;border:2px solid #5f6e3a}
-.signer h2{font-family:"Libre Franklin",Arial,sans-serif;font-weight:500;letter-spacing:-.02em;margin:0 0 6px;font-size:18px;color:#13150f}.signer p{margin:0 0 10px;font-size:14px;color:#5c5f54}
+.info{max-width:760px;margin:0 auto 12px;padding:12px 14px;border-radius:14px;background:#1b261e;border:1px solid #2f3f33;font-size:14px;line-height:1.5}
+.info b{color:#b6d86a}
+.signer{max-width:760px;margin:16px auto 0;background:#1b261e;border-radius:14px;padding:18px;border:2px solid #8a9a5b}
+.signer h2{font-family:"Libre Franklin",Arial,sans-serif;font-weight:500;letter-spacing:-.02em;margin:0 0 6px;font-size:18px;color:#f4f7ee}.signer p{margin:0 0 10px;font-size:14px;color:#b9c3b0}
 .signer label{display:block;font-size:13px;font-weight:600;margin:12px 0 6px}
-.signer input[type=text]{width:100%;padding:12px;border-radius:12px;border:1px solid #d3d0c3;font:inherit;font-size:16px}
-canvas{width:100%;aspect-ratio:600/220;background:#faf9f6;border:1px dashed #b7c08f;border-radius:12px;touch-action:none;display:block}
+.signer input[type=text]{width:100%;padding:12px;border-radius:12px;border:1px solid #3d5142;background:#141c16;color:#eef1e8;font:inherit;font-size:16px}
+canvas{width:100%;aspect-ratio:600/220;background:#eef1e8;border:1px dashed #8a9a5b;border-radius:12px;touch-action:none;display:block}
 .ok{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14px}.ok input{width:22px;height:22px;flex-shrink:0;margin-top:1px}
 .btns{display:flex;gap:8px;margin-top:14px}
 button{border:0;border-radius:12px;padding:13px 16px;font:700 15px Inter,sans-serif;cursor:pointer}
-.b1{flex:1;background:#5f6e3a;color:#fff}.b2{background:#f1efe9;color:#13150f}
-.err{color:#b5483c;font-size:13px;margin-top:8px;min-height:1em}
-.fini{max-width:760px;margin:16px auto 0;background:#f1efe9;border:1px solid #5f6e3a;border-radius:14px;padding:16px;text-align:center}
-.fini b{font-family:"Libre Franklin",Arial,sans-serif;font-weight:500;letter-spacing:-.02em;display:block;font-size:17px;color:#3f7d4f}.fini button{margin-top:10px;background:#5f6e3a;color:#fff}
-.vide{text-align:center;padding:60px 10px;color:#5c5f54}
-@media print{body{background:#fff;padding:0}.info,.signer,.fini button{display:none}}
+.b1{flex:1;background:#b6d86a;color:#0f1610}.b2{background:#213026;color:#eef1e8;border:1px solid #2f3f33}
+.err{color:#f4a597;font-size:13px;margin-top:8px;min-height:1em}
+.fini{max-width:760px;margin:16px auto 0;background:#1b261e;border:1px solid #8a9a5b;border-radius:14px;padding:16px;text-align:center}
+.fini b{font-family:"Libre Franklin",Arial,sans-serif;font-weight:500;letter-spacing:-.02em;display:block;font-size:17px;color:#b6d86a}.fini button{margin-top:10px;background:#b6d86a;color:#0f1610}
+.vide{text-align:center;padding:60px 10px;color:#a9b4a0}
+@media print{@page{margin:12mm;background:#141c16}body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.info,.signer,.fini button{display:none}}
 </style>
 </head>
 <body>

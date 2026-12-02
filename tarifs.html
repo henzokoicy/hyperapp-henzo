@@ -174,23 +174,40 @@ body.pdfmode .nav-f{display:none}
 .cv-l em{font-style:normal;font-size:8.6pt;color:#5c5f54;white-space:nowrap}
 .cv-l em b{font-size:11pt;color:var(--pdeep,#5f6e3a);font-weight:800;margin-left:1mm}
 .cv .pf{margin-top:0}
+
+/* ---------- PDF : style sombre « Vert profond » (l'ambiance de l'app) ---------- */
+#pdf{--pacc:#8a9a5b;--pdeep:#b6d86a;--pdfink:#f4f7ee;color:#eef1e8}
+#pdf .pg{background:radial-gradient(150mm 110mm at 92% -4%,rgba(138,154,91,.26),transparent 70%),#141c16}
+#pdf .ps,#pdf .pt .pi,#pdf .pc-a span,#pdf .pf,#pdf .cv-l .n span,#pdf .cv-l em{color:#b9c3b0}
+#pdf .pc-t p + p{color:#b9c3b0}
+#pdf .cd{background:#1b261e;border-color:#2f3f33}
+#pdf .cd.star{background:#213026;border-color:#8a9a5b}
+#pdf .cd .tg{background:#b6d86a;color:#0f1610}
+#pdf .cd ul,#pdf .pk.rows .cd ul,#pdf .pf,#pdf .prv,#pdf .cv-l li,#pdf .cv-l li:first-child,#pdf .pc-a{border-color:#2f3f33}
+#pdf .cd li,#pdf .po-l span,#pdf .pc-t p,#pdf .prv p{color:#e3e9da}
+#pdf .cd li.no,#pdf .cd li.no s{color:#98a590}
+#pdf .po-l span,#pdf .pc{background:#213026;border-color:#2f3f33}
+#pdf .prv p i{background:#b6d86a;color:#0f1610}
+#pdf .ph{border-bottom-color:#8a9a5b}
+#pdf .cv-line{border-top-color:#8a9a5b}
+#pdf .pt .pst,#pdf .sh,#pdf .cv-k{color:#b6d86a}
 /* Apercu du PDF a l'ecran (?pdf=1) */
-body.pdfmode{background:#faf9f6;padding:0}
+body.pdfmode{background:#0d130e;padding:0}
 body.pdfmode #app,body.pdfmode .bar{display:none !important}
 body.pdfmode #pdf{position:static;left:auto}
 body.pdfmode .pg{box-sizing:content-box;padding:12mm;margin:8mm auto;box-shadow:0 4px 24px rgba(0,0,0,.12)}
-.pdfbar{position:sticky;top:0;z-index:5;display:flex;justify-content:center;gap:10px;padding:10px;background:rgba(255,255,255,.92);border-bottom:1px solid #e2e0d6}
-.pdfbar button{border:0;border-radius:12px;padding:10px 16px;font:700 14px Inter,sans-serif;cursor:pointer;background:var(--pdeep,#5f6e3a);color:#fff}
-.pdfbar button + button{background:#fff;color:var(--pdeep,#5f6e3a);border:1px solid #e2e0d6}
+.pdfbar{position:sticky;top:0;z-index:5;display:flex;justify-content:center;gap:10px;padding:10px;background:rgba(20,28,22,.94);border-bottom:1px solid #2f3f33}
+.pdfbar button{border:0;border-radius:12px;padding:10px 16px;font:700 14px Inter,sans-serif;cursor:pointer;background:#b6d86a;color:#0f1610}
+.pdfbar button + button{background:#1b261e;color:#eef1e8;border:1px solid #2f3f33}
 /* Le PDF est du papier blanc : jamais les couleurs claires du thème sombre de l'écran (titre invisible), jamais le bouton d'aide par-dessus */
 #pdf h1,#pdf h2{-webkit-text-fill-color:currentColor;background:none}
 body.pdfmode #gr-btn,body.pdfmode [id^="gr-"]{display:none !important}
-@page{size:A4;margin:12mm}
+@page{size:A4;margin:0}
 @media print{
-  html,body{background:#fff !important;padding:0 !important;margin:0}
+  html,body{background:#141c16 !important;padding:0 !important;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #app,.bar,.pdfbar,#gr-btn,[id^="gr-"]{display:none !important}
   #pdf{position:static;left:auto}
-  body.pdfmode .pg{padding:0;margin:0;box-shadow:none}
+  body.pdfmode .pg{box-sizing:content-box;padding:12mm;height:272.4mm;margin:0;box-shadow:none}
 }
 </style>
 <link href="charte-pages.css?v=5" rel="stylesheet">
@@ -532,7 +549,7 @@ function reserver(){
 }
 
 // ---------- PDF ----------
-function pdfHead(){ var P = S.page; return '<header class="ph"><div class="pm"><img src="logos/logo-horizontal-sombre-fondclair.png" alt="' + esc(brand()) + '" style="height:9mm;width:auto;display:inline-block"></div>' + (P.slogan ? '<div class="ps">' + esc(P.slogan) + '</div>' : '') + '</header>'; }
+function pdfHead(){ var P = S.page; return '<header class="ph"><div class="pm"><img src="logos/logo-horizontal-clair-fondsombre.png" alt="' + esc(brand()) + '" style="height:9mm;width:auto;display:inline-block"></div>' + (P.slogan ? '<div class="ps">' + esc(P.slogan) + '</div>' : '') + '</header>'; }
 function pdfFoot(){
   var P = S.page, a = [];
   if(P.phone) a.push('WhatsApp <b>' + esc(phoneTxt(P.phone)) + '</b>');
@@ -573,7 +590,7 @@ function pdfRdv(c){
 }
 function pdfCover(){
   var P = S.page;
-  return '<section class="pg cv"><div class="cv-top"><div class="pm"><img src="logos/logo-horizontal-sombre-fondclair.png" alt="' + esc(brand()) + '" style="height:20mm;width:auto;display:inline-block"></div>' + (P.slogan ? '<div class="ps">' + esc(P.slogan) + '</div>' : '') + '<div class="cv-line"></div></div>' +
+  return '<section class="pg cv"><div class="cv-top"><div class="pm"><img src="logos/logo-horizontal-clair-fondsombre.png" alt="' + esc(brand()) + '" style="height:20mm;width:auto;display:inline-block"></div>' + (P.slogan ? '<div class="ps">' + esc(P.slogan) + '</div>' : '') + '<div class="cv-line"></div></div>' +
     '<div class="cv-mid"><div class="cv-k">Nos collections · ' + new Date().getFullYear() + '</div><ul class="cv-l">' + S.cols.map(function(c){
       var pr = packsOf(c).map(function(t){ return Number(t.price) || 0; });
       return '<li><div class="n"><b>' + esc(c.nom) + '</b>' + (c.sous_titre ? '<span>' + esc(c.sous_titre) + '</span>' : '') + '</div>' + (pr.length ? '<em>à partir de<b>' + F(Math.min.apply(null, pr)) + '</b></em>' : '') + '</li>';

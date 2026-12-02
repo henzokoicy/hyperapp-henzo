@@ -114,3 +114,13 @@ Règle de Henzo : tout ce qui est une liste d'éléments riches s'organise « co
 
 ## 7. Message à coller au début de la nouvelle conversation
 Voir la fin du message de la conversation précédente (même texte). Le résumé : « Lis `REPRISE.md` à la racine de `hyperapp-henzo`, fais les tests de la section 4, puis pose-moi des questions sur mon idée de portail équipe (section 6) avant de coder. »
+
+## 15. PDF et documents en style sombre « Vert profond » (décembre 2026)
+Henzo trouvait les PDF « fondus dans le blanc ». Choix validé : style 2, vert profond (pas de noir pur).
+Palette : fond `#141c16` (légère lueur olive en haut à droite), cartes `#1b261e`, lignes `#2f3f33`, texte `#eef1e8`, titres `#f4f7ee`, secondaire `#b9c3b0`, accent `#b6d86a`, bordure accent `#8a9a5b`. Tous les textes testés à 7:1 minimum (sauf mentions décoratives).
+- **`pdf-charte.js`** : `hzPdf.sombre(doc)` (jsPDF). À appeler juste après `new jsPDF`. Traduit automatiquement toutes les couleurs claires du code existant (setTextColor / setFillColor / setDrawColor), peint le fond de chaque page (addPage enveloppé) et utilise le logo clair (`hzPdf.logo`). Branché dans `factures.js` (`pdfDoc`, `pdfRecu` : pro forma, acompte, facture, avoir, reçu) et `modules.js` (`genererRecuPDFClient`, reçu client).
+- **`tarifs.html`** : bloc CSS « Vert profond » du PDF, logos clairs, `@page margin:0`, page A4 pleine (12 mm de marge intérieure, fond sombre).
+- **Contrats** : `CT_CSS` (contrat-commun.js), `contrat.html`, `ctImprimer` (contrats.js) en sombre ; signatures posées sur une pastille claire pour rester visibles ; `@page{background}` pour les marges à l'impression.
+- **Non changés (volontairement)** : PDF de rapports personnels (historique, idées/analyse IA, épargne, liste clients, bilan).
+- Versions : argent.js v134, modules.js v28, pdf-charte.js v5, factures/contrats/contrat-commun v4.
+- Tests : rendus réels via Playwright + jsPDF (npm) + `pdftoppm`. Non vérifiable ici : rendu sur le vrai téléphone / impression Android, anciens Chrome qui ignorent `@page{background}` (marges blanches, texte toujours lisible).
