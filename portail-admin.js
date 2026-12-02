@@ -24,10 +24,14 @@ const DROITS = [
 const ACT_SEANCE = [
   { g: 'Checklist', L: [['item_ajouter', 'Proposer d\'ajouter un élément'], ['item_retirer', 'Proposer de retirer un élément'], ['valider_tout', 'Valider toute la checklist'], ['retour', 'Confirmer le retour du matériel']] },
   { g: 'Séance et planning', L: [['presence', 'Confirmer sa présence'], ['arrive', 'Marquer « arrivé »'], ['termine', 'Marquer « séance terminée »']] },
-  { g: 'Rapport et photos', L: [['rapport', 'Écrire un rapport de fin de séance'], ['photo_joindre', 'Joindre des photos à la séance']] }
+  { g: 'Rapport et photos', L: [['rapport', 'Écrire un rapport de fin de séance'], ['photo_joindre', 'Joindre des photos à la séance']] },
+  { g: 'Infos de la séance', L: [['voir_client', 'Voir le nom du client (jamais son téléphone)'], ['voir_notes', 'Voir les notes de la séance']] }
 ];
 // Globales : sur la fiche du membre.
-const ACT_GLOBAL = [{ g: 'Tâches', L: [['tache_creer', 'Créer une tâche pour lui-même'], ['tache_joindre', 'Joindre une photo à une tâche']] }];
+const ACT_GLOBAL = [
+  { g: 'Tâches', L: [['tache_creer', 'Créer une tâche pour lui-même'], ['tache_joindre', 'Joindre une photo à une tâche']] },
+  { g: 'Matériel (jamais les prix)', L: [['materiel_voir', 'Voir la liste du matériel'], ['materiel_signaler', 'Signaler un objet cassé, perdu ou à réparer']] }
+];
 const CLES_SEANCE = ACT_SEANCE.reduce((a, g) => a.concat(g.L.map(x => x[0])), []);
 const nomAction = k => { let n = k; ACT_SEANCE.concat(ACT_GLOBAL).forEach(g => g.L.forEach(x => { if(x[0] === k) n = x[1]; })); return n; };
 const ROLES_DEFAUT = [
@@ -39,9 +43,11 @@ const STATUTS = { en_attente: 'En attente', accepte: 'Accepté', refuse: 'Refus�
 const ACTIONS = { demande: 'A demandé l\'accès', membre_modifie: 'Accès ou droits modifiés', acces_donne: 'Séance partagée', acces_modifie: 'Niveau sur une séance modifié', acces_retire: 'Séance retirée', coche: 'A coché un élément',
   kit_partage: 'Kit partagé', kit_retire: 'Kit retiré', tache_donnee: 'Tâche donnée', tache_faite: 'A fait une tâche', tache_validee: 'Tâche validée', tache_rouverte: 'Tâche rouverte',
   action_presence: 'A confirmé sa présence', action_arrive: 'Est arrivé', action_termine: 'A terminé la séance', action_item_ajoute: 'Propose un élément', action_item_retire: 'Propose de retirer un élément',
-  action_valide_tout: 'A validé toute la checklist', action_retour_materiel: 'A confirmé le retour du matériel', action_rapport: 'A écrit un rapport', action_photo: 'A ajouté une photo' };
+  action_valide_tout: 'A validé toute la checklist', action_retour_materiel: 'A confirmé le retour du matériel', action_rapport: 'A écrit un rapport', action_photo: 'A ajouté une photo',
+  materiel_casse: 'A signalé un objet cassé', materiel_perdu: 'A signalé un objet perdu', materiel_a_reparer: 'A signalé un objet à réparer', materiel_etat: 'A mis à jour l\'état d\'un objet' };
 
-const ST = { uid: null, roles: [], membres: [], draft: {}, roleId: null };
+const ST = { uid: null, roles: [], membres: [], draft: {}, roleId: null, notes: {} };
+const niveauNote = n => n == null ? ['Pas encore de note', 'aucun'] : n >= 85 ? ['Excellent', 'top'] : n >= 70 ? ['Très bien', 'bien'] : n >= 50 ? ['Correct', 'moyen'] : ['À accompagner', 'bas'];
 
 async function monId(){
   if(ST.uid) return ST.uid;
@@ -59,6 +65,7 @@ async function charger(){
   const m = await sb.from('portail_membres').select('*').order('created_at', { ascending: false });
   if(r.error) throw r.error; if(m.error) throw m.error;
   ST.roles = r.data || []; ST.membres = m.data || [];
+  try { const nt = await sb.rpc('portail_notes', { p_jours: 90 }); ST.notes = {}; ((nt && nt.data) || []).forEach(x => { ST.notes[x.membre_id] = x; }); } catch(e){ ST.notes = {}; }
   // Rôles types créés une seule fois, au premier usage (même s'il y a déjà des demandes). Si tu les supprimes, ils ne reviennent pas.
   let deja = false; try { deja = !!localStorage.getItem('pa_roles_init'); } catch(e){}
   if(ST.roles.length){ try { localStorage.setItem('pa_roles_init', '1'); } catch(e){} }
@@ -81,7 +88,18 @@ function cases(d, groupes){
 function widget(d){
   return DROITS.map(x => `<div class="pa-dr"><b>${E(x.t)}</b><div class="pa-seg" data-k="${x.k}">${x.o.map(o => `<button type="button" data-v="${o[0]}" class="${(d[x.k] || '') === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div></div>`).join('') +
     '<div class="pa-sec">Actions précises sur une séance</div><p class="pa-p small">Cochées d\'office quand tu partages une séance. Tu peux les changer séance par séance.</p>' + cases(d, ACT_SEANCE) +
-    '<div class="pa-sec">Actions précises sur les tâches</div>' + cases(d, ACT_GLOBAL);
+    '<div class="pa-sec">Actions précises sur les tâches et le matériel</div>' + cases(d, ACT_GLOBAL);
+}
+function barre(lib, v){
+  return `<div class="pa-nb"><span>${E(lib)}</span><div class="pa-bar"><i style="width:${v == null ? 0 : Math.round(v)}%"></i></div><b>${v == null ? '-' : Math.round(v) + '%'}</b></div>`;
+}
+function blocNote(n){
+  if(!n || n.score == null) return '<div class="pa-box"><b>Note automatique</b><p class="pa-p small">Pas encore assez de données (tâches, séances partagées, arrivées). La note apparaît dès que la personne commence à agir.</p></div>';
+  const lv = niveauNote(n.score);
+  return `<div class="pa-box"><b>Note automatique (90 derniers jours)</b>
+    <div class="pa-score"><span class="pa-note gros ${lv[1]}">${n.score}</span><span class="pa-d"><b>${E(lv[0])}</b><small>sur 100${n.derniere_activite ? ' - dernière activité : ' + E(quand(n.derniere_activite)) : ''}</small></span></div>
+    ${barre('Tâches (40 pts)', n.pts_taches)}${barre('Assiduité (30 pts)', n.pts_assiduite)}${barre('Ponctualité (15 pts)', n.pts_ponctualite)}${barre('Fiabilité (15 pts)', n.pts_fiabilite)}
+    <p class="pa-p small">${n.taches_faites}/${n.taches_total} tâches faites (${n.taches_a_temps} à temps) - ${n.seances_actives}/${n.seances} séances où la personne a agi - ${n.arrivees_a_temps}/${n.arrivees} arrivées à l'heure - ${n.seances_cloturees} séances clôturées.</p></div>`;
 }
 function ouvrir(id, html, on){
   const bg = agSheet(id, html);
@@ -112,7 +130,9 @@ async function paOuvrir(){
 }
 function ligneMembre(m){
   const r = ST.roles.find(x => x.id === m.role_id);
-  return `<button type="button" class="pa-m" data-act="membre" data-id="${m.id}"><span class="pa-d"><b>${E(nomDe(m))}</b><small>${E(r ? r.nom : 'Sans rôle')}</small></span><span class="pa-chip ${m.statut}">${E(STATUTS[m.statut] || m.statut)}</span></button>`;
+  const n = ST.notes[m.membre_id], sc = n ? n.score : null, lv = niveauNote(sc);
+  const pastille = m.statut === 'accepte' ? `<span class="pa-note ${lv[1]}" title="${E(lv[0])}">${sc == null ? '-' : sc}</span>` : '';
+  return `<button type="button" class="pa-m" data-act="membre" data-id="${m.id}">${pastille}<span class="pa-d"><b>${E(nomDe(m))}</b><small>${E(r ? r.nom : 'Sans rôle')}${m.statut === 'accepte' ? ' - ' + E(lv[0]) : ''}</small></span><span class="pa-chip ${m.statut}">${E(STATUTS[m.statut] || m.statut)}</span></button>`;
 }
 function paEcran(){
   const att = ST.membres.filter(m => m.statut === 'en_attente');
@@ -128,6 +148,8 @@ function paEcran(){
       <span class="pa-row"><button type="button" class="pa-b ok" data-act="accepter" data-id="${m.id}">Accepter</button><button type="button" class="pa-b no" data-act="refuser" data-id="${m.id}">Refuser</button></span></div>`).join('') : '<div class="ag-empty">Aucune demande en attente.</div>'}
     <div class="pa-sec">Membres (${mem.length})</div>
     ${mem.length ? mem.map(ligneMembre).join('') : '<div class="ag-empty">Aucun membre pour l\'instant.</div>'}
+    <button type="button" class="pa-b wide" data-act="classement">${agIcon('users', 16)} Notes et classement de l'équipe</button>
+    <button type="button" class="pa-b wide" data-act="signal">${agIcon('users', 16)} Signalements de matériel</button>
     <button type="button" class="pa-b wide" data-act="roles">${agIcon('users', 16)} Gérer les rôles</button>
     <button type="button" class="pa-b wide" data-act="journal">${agIcon('history', 16)} Journal du portail</button>`,
   async (act, el) => {
@@ -137,6 +159,8 @@ function paEcran(){
     if(act === 'accepter') return choisirRole(id);
     if(act === 'refuser') return refuser(id);
     if(act === 'membre') return ficheMembre(id);
+    if(act === 'classement') return paClassement();
+    if(act === 'signal') return paSignalements();
     if(act === 'roles') return ecranRoles();
     if(act === 'journal') return paJournal();
   });
@@ -175,17 +199,28 @@ async function ficheMembre(id){
   const actif = m.statut === 'accepte';
   ouvrir('paMembre', `<h3>${E(nomDe(m))}</h3>
     <div class="pa-meta"><span class="pa-chip ${m.statut}">${E(STATUTS[m.statut] || m.statut)}</span> <small>${E(m.email || '')}</small></div>
+    ${actif ? blocNote(ST.notes[m.membre_id]) : ''}
     <div class="pa-sec">Rôle</div>
     <select id="paRoleSel" class="pa-sel"><option value="">Sans rôle</option>${ST.roles.map(r => `<option value="${r.id}" ${r.id === m.role_id ? 'selected' : ''}>${E(r.nom)}</option>`).join('')}</select>
     <div class="pa-sec">Droits de base</div><div id="paWid">${widget(ST.draft)}</div>
     <p class="pa-p small">Le partage d'une séance précise se règle séance par séance.</p>
-    ${actif ? `<div class="pa-row"><button type="button" class="pa-b" data-act="kits">Kits partagés</button><button type="button" class="pa-b" data-act="taches">Tâches</button></div>` : ''}
+    ${actif ? `<div class="pa-row"><button type="button" class="pa-b" data-act="kits">Kits partagés</button><button type="button" class="pa-b" data-act="taches">Tâches</button></div>
+    <button type="button" class="pa-b wide" data-act="mdp">Envoyer un lien pour changer son mot de passe</button>` : ''}
     <button type="button" class="pa-b ok wide" data-act="save">Enregistrer</button>
     ${actif ? '<button type="button" class="pa-b no wide" data-act="retirer">Retirer tout l\'accès</button>' : `<button type="button" class="pa-b wide" data-act="retablir">${m.statut === 'retire' ? 'Rétablir l\'accès' : 'Accepter finalement'}</button>`}
     <div class="pa-sec">Dernières actions</div><div id="paJ" class="ag-empty">Chargement...</div>`,
   async act => {
     if(act === 'kits') return paKits(m.membre_id, nomDe(m));
     if(act === 'taches') return paTaches(m.membre_id, nomDe(m));
+    if(act === 'mdp'){
+      if(!m.email){ toast('Cette personne n\'a pas d\'adresse e-mail', 'info'); return; }
+      if(!await agConfirm('Envoyer à ' + m.email + ' un e-mail pour choisir un nouveau mot de passe ?', { ok: 'Envoyer' })) return;
+      try {
+        const rr = await sb.auth.resetPasswordForEmail(m.email, { redirectTo: new URL('membre.html', location.href).href });
+        if(rr && rr.error) throw rr.error; toast('E-mail envoyé');
+      } catch(e){ toast('Impossible d\'envoyer l\'e-mail', 'error'); }
+      return;
+    }
     const maj = async champs => {
       const { error } = await sb.from('portail_membres').update(Object.assign({ updated_at: new Date().toISOString() }, champs)).eq('id', id);
       if(error){ toast('Impossible d\'enregistrer', 'error'); return false; } return true;
@@ -305,6 +340,50 @@ async function paPartager(prepId){
 }
 window.portailPartager = paPartager;
 
+// ---------- Notes et classement de l'équipe (calculés par la base, jamais saisis à la main) ----------
+async function paClassement(){
+  ouvrir('paClass', '<h3>Notes de l\'équipe</h3><div class="ag-empty">Chargement...</div>');
+  try { await charger(); } catch(e){ agCloseSheet('paClass'); toast('Impossible de charger les notes', 'error'); return; }
+  const L = ST.membres.filter(m => m.statut === 'accepte').map(m => ({ m, n: ST.notes[m.membre_id] || null }));
+  L.sort((x, y) => (y.n && y.n.score != null ? y.n.score : -1) - (x.n && x.n.score != null ? x.n.score : -1));
+  const aide = L.filter(x => x.n && x.n.score != null && x.n.score < 50);
+  const top = L.filter(x => x.n && x.n.score != null && x.n.score >= 85);
+  ouvrir('paClass', `<h3>Notes de l'équipe</h3>
+    <p class="pa-p">La note (0 à 100) se calcule toute seule sur les 90 derniers jours : <b>tâches</b> faites et à temps (40), <b>assiduité</b> sur les séances partagées (30), <b>ponctualité</b> des arrivées (15), <b>fiabilité</b> des séances clôturées (15). Aucune note n'est saisie à la main.</p>
+    ${top.length ? `<div class="pa-box ok"><b>Ils travaillent très bien</b><small class="pa-sm">${top.map(x => E(nomDe(x.m))).join(', ')}</small></div>` : ''}
+    ${aide.length ? `<div class="pa-box no"><b>À accompagner</b><small class="pa-sm">${aide.map(x => E(nomDe(x.m))).join(', ')}</small></div>` : ''}
+    ${L.length ? L.map((x, i) => { const lv = niveauNote(x.n ? x.n.score : null); return `<button type="button" class="pa-m" data-act="fiche" data-id="${x.m.id}"><span class="pa-rang">${i + 1}</span><span class="pa-note ${lv[1]}">${x.n && x.n.score != null ? x.n.score : '-'}</span><span class="pa-d"><b>${E(nomDe(x.m))}</b><small>${E(lv[0])}${x.n && x.n.taches_total ? ' - ' + x.n.taches_faites + '/' + x.n.taches_total + ' tâches' : ''}${x.n && x.n.seances ? ' - ' + x.n.seances_actives + '/' + x.n.seances + ' séances' : ''}</small></span></button>`; }).join('') : '<div class="ag-empty">Aucun membre accepté pour l\'instant.</div>'}`,
+  (act, el) => { if(act === 'fiche') return ficheMembre(Number(el.dataset.id)); });
+}
+
+// ---------- Signalements de matériel faits par l'équipe ----------
+const SIG_FR = { casse: 'Cassé', perdu: 'Perdu', a_reparer: 'À réparer', etat: 'État mis à jour' };
+async function paSignalements(){
+  ouvrir('paSig', '<h3>Signalements de matériel</h3><div class="ag-empty">Chargement...</div>');
+  const charge = async () => {
+    await charger();
+    const r = await sb.from('portail_signalements').select('*').order('created_at', { ascending: false }).limit(60);
+    const mt = await sb.from('materiel').select('id,nom');
+    if(r.error) throw r.error;
+    const nom = {}; ((mt && mt.data) || []).forEach(x => { nom[x.id] = x.nom; });
+    const nomM = mid => { const m = ST.membres.find(x => x.membre_id === mid); return m ? nomDe(m) : 'Un membre'; };
+    ST.photos = ST.photos || {};
+    const L = r.data || []; L.forEach(x => { if(x.photo_url) ST.photos['s' + x.id] = x.photo_url; });
+    ouvrir('paSig', `<h3>Signalements de matériel</h3><p class="pa-p">Ce sont des <b>propositions</b> : ton matériel n'est jamais modifié tout seul. Une fois réglé, marque-le « Traité ».</p>
+      ${L.length ? L.map(x => `<div class="pa-att ${x.traite ? 'pa-fini' : ''}"><span class="pa-d"><b>${E(nom[x.materiel_id] || 'Objet')} - ${E(SIG_FR[x.type] || x.type)}</b><small>${E(nomM(x.membre_id))} - ${E(quand(x.created_at))}</small>${x.note ? `<small>${E(x.note)}</small>` : ''}</span>
+        ${x.photo_url ? `<button type="button" data-act="img" data-id="s${x.id}" class="pa-th"><img src="${E(x.photo_url)}" alt="Photo"></button>` : ''}
+        <span class="pa-row"><button type="button" class="pa-b${x.traite ? '' : ' ok'}" data-act="traite" data-id="${x.id}" data-v="${x.traite ? '0' : '1'}">${x.traite ? 'Rouvrir' : 'Traité'}</button></span></div>`).join('') : '<div class="ag-empty">Aucun signalement.</div>'}`,
+    async (act, el) => {
+      if(act === 'img'){ const u = ST.photos && ST.photos[el.dataset.id]; if(u) ouvrir('paImg', `<h3>Photo</h3><img class="pa-big" src="${E(u)}" alt="">`); return; }
+      if(act !== 'traite') return;
+      const { error } = await sb.from('portail_signalements').update({ traite: el.dataset.v === '1' }).eq('id', Number(el.dataset.id));
+      if(error){ toast('Impossible d\'enregistrer', 'error'); return; }
+      await charge().catch(() => {});
+    });
+  };
+  try { await charge(); } catch(e){ agCloseSheet('paSig'); toast('Impossible de charger les signalements', 'error'); }
+}
+
 // ---------- Kits partagés avec un membre (lecture seule) ----------
 // Le membre ne lit que le nom, la description, le lieu et les éléments du kit (jamais de prix, de client ni de téléphone).
 async function paKits(mid, nom){
@@ -374,10 +453,11 @@ async function paSuivi(prepId){
     if(act === 'img'){ const u = ST.photos && ST.photos[el.dataset.id]; if(u) ouvrir('paImg', `<h3>Photo</h3><img class="pa-big" src="${E(u)}" alt="">`); }
   });
   ST.photos = {};
-  let minuteur = null;
+  let minuteur = null, canal = null, attente = null;
+  const quitter = () => { if(minuteur) clearInterval(minuteur); if(attente) clearTimeout(attente); if(canal){ try { sb.removeChannel(canal); } catch(e){} canal = null; } };
   async function charge(doux){
     const corps = document.getElementById('paSuiviBody');
-    if(!corps){ if(minuteur) clearInterval(minuteur); return; }
+    if(!corps){ quitter(); return; }
     if(doux && document.getElementById('paImg')) return;
     try {
       await charger();
@@ -393,7 +473,7 @@ async function paSuivi(prepId){
       const coches = c.data || [], acces = a.data || [];
       coches.forEach(x => { if(x.photo_url) ST.photos[x.id] = x.photo_url; });
       const nomM = mid => { const m = ST.membres.find(x => x.membre_id === mid); return m ? nomDe(m) : 'Un membre'; };
-      let h = `<p class="pa-p"><b>${E((p.data && p.data.titre) || 'Séance')}</b> - ce que ton équipe a vérifié. Mise à jour automatique toutes les 15 secondes.</p>`;
+      let h = `<p class="pa-p"><b>${E((p.data && p.data.titre) || 'Séance')}</b> - ce que ton équipe a vérifié. Mise à jour en direct.</p>`;
       if(!acces.length) h += '<div class="ag-empty">Cette séance n\'est partagée avec personne. Utilise « Partager avec l\'équipe ».</div>';
       acces.forEach(ac => {
         const mine = coches.filter(x => x.membre_id === ac.membre_id), last = {};
@@ -418,7 +498,15 @@ async function paSuivi(prepId){
     }
   }
   await charge(false);
-  minuteur = setInterval(() => charge(true), 15000);
+  // En direct : la base prévient tout de suite quand un membre coche ou agit. Secours : relecture toutes les 30 s.
+  try {
+    const bouge = () => { if(attente) return; attente = setTimeout(() => { attente = null; charge(true); }, 400); };
+    canal = sb.channel('suivi-' + prepId)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'portail_coches', filter: 'preparation_id=eq.' + prepId }, bouge)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'portail_actions', filter: 'preparation_id=eq.' + prepId }, bouge)
+      .subscribe();
+  } catch(e){ canal = null; }
+  minuteur = setInterval(() => charge(true), canal ? 30000 : 15000);
 }
 window.portailSuivi = paSuivi;
 
@@ -485,6 +573,14 @@ paBoutons(); setTimeout(paBoutons, 1500); setTimeout(paBoutons, 4000); setInterv
 .pa-ck.on .pa-bx{background:var(--accent);border-color:var(--accent)}
 .pa-ck.on .pa-bx:after{content:'';position:absolute;left:6px;top:2px;width:5px;height:11px;border:solid var(--on-accent,#fff);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 .pa-acts[hidden]{display:none}
+.pa-note{flex:0 0 auto;min-width:44px;height:44px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;background:var(--card);color:var(--muted)}
+.pa-note.gros{min-width:64px;height:64px;font-size:26px;border-radius:16px}
+.pa-note.top{background:#34c759;color:#06210f}.pa-note.bien{background:var(--accent);color:var(--on-accent,#111)}.pa-note.moyen{background:#ff9f0a;color:#241500}.pa-note.bas{background:#ff453a;color:#2a0805}
+.pa-score{display:flex;align-items:center;gap:12px;margin:10px 0}
+.pa-nb{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:4px 0}.pa-nb span{flex:0 0 120px}.pa-nb .pa-bar{flex:1;margin:0}.pa-nb b{flex:0 0 40px;text-align:right;color:var(--text)}
+.pa-rang{flex:0 0 22px;font-weight:800;color:var(--muted);text-align:center}
+.pa-box.ok{border-color:#34c759}.pa-box.no{border-color:#ff453a}.pa-box small.pa-sm{display:block;margin-top:4px}
+.pa-fini{opacity:.55}
 .pa-act{padding:8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)}.pa-act small{display:block;color:var(--muted)}
 .pa-badge{display:inline-block;min-width:20px;padding:1px 7px;border-radius:99px;background:var(--accent);color:var(--on-accent,#fff);font-size:11px;font-weight:700;text-align:center;margin-left:4px}`;
   document.head.appendChild(st);
