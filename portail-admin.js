@@ -1,0 +1,271 @@
+// ============================================================
+// PORTAIL-ADMIN.JS - « Portail équipe » : ce que Henzo (admin) gère
+//   - lien d'invitation à envoyer aux membres (page membre.html)
+//   - liste « en attente » : Accepter (avec un rôle) ou Refuser
+//   - membres : rôle, droits de base, retrait immédiat, rétablir, journal
+//   - rôles types (Assistant, Maquilleuse...) : droits de départ modifiables
+// La sécurité est dans la base (règles RLS, voir supabase/portail-equipe.sql) : cet écran ne fait que la piloter.
+// Le partage d'une séance précise (étape suivante) se règle dans la table portail_acces.
+// ============================================================
+(function(){
+if(typeof agSheet !== 'function' || typeof sb === 'undefined') return;
+const E = s => (typeof agEsc === 'function' ? agEsc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+const toast = (m, t) => { try { agToast(m, t); } catch(e){} };
+
+// Droits de base proposés (clé -> choix). Les droits « par séance » sont dans portail_acces.
+const DROITS = [
+  { k: 'checklist', t: 'Checklists', o: [['', 'Aucun'], ['voir', 'Voir'], ['cocher', 'Cocher'], ['noter', 'Cocher et noter']] },
+  { k: 'kits', t: 'Kits', o: [['', 'Aucun'], ['voir', 'Voir']] },
+  { k: 'planning', t: 'Séances et planning', o: [['', 'Aucun'], ['voir', 'Voir']] },
+  { k: 'taches', t: 'Tâches de l\'équipe', o: [['', 'Aucun'], ['voir', 'Voir'], ['valider', 'Voir et valider']] }
+];
+const ROLES_DEFAUT = [
+  { nom: 'Assistant', droits: { checklist: 'cocher', kits: 'voir', taches: 'voir' } },
+  { nom: 'Maquilleuse', droits: { checklist: 'voir' } },
+  { nom: 'Vidéaste', droits: { checklist: 'voir', kits: 'voir' } }
+];
+const STATUTS = { en_attente: 'En attente', accepte: 'Accepté', refuse: 'Refusé', retire: 'Accès retiré' };
+const ACTIONS = { demande: 'A demandé l\'accès', membre_modifie: 'Accès ou droits modifiés', acces_donne: 'Séance partagée', acces_retire: 'Séance retirée', coche: 'A coché un élément' };
+
+const ST = { uid: null, roles: [], membres: [], draft: {}, roleId: null };
+
+async function monId(){
+  if(ST.uid) return ST.uid;
+  try { const { data } = await sb.auth.getUser(); ST.uid = data && data.user ? data.user.id : null; } catch(e){}
+  return ST.uid;
+}
+const lienInvit = () => { try { return new URL('membre.html?a=' + ST.uid, location.href).href; } catch(e){ return (location.origin || '') + '/membre.html?a=' + ST.uid; } };
+const nomDe = m => m.nom || m.email || 'Sans nom';
+const quand = d => { try { return new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); } catch(e){ return ''; } };
+const nettoyer = d => { const o = {}; Object.keys(d || {}).forEach(k => { if(d[k]) o[k] = d[k]; }); return o; };
+
+async function charger(){
+  await monId();
+  const r = await sb.from('portail_roles').select('*').order('id');
+  const m = await sb.from('portail_membres').select('*').order('created_at', { ascending: false });
+  if(r.error) throw r.error; if(m.error) throw m.error;
+  ST.roles = r.data || []; ST.membres = m.data || [];
+  // Rôles types créés une seule fois, au premier usage (même s'il y a déjà des demandes). Si tu les supprimes, ils ne reviennent pas.
+  let deja = false; try { deja = !!localStorage.getItem('pa_roles_init'); } catch(e){}
+  if(ST.roles.length){ try { localStorage.setItem('pa_roles_init', '1'); } catch(e){} }
+  else if(!deja){
+    const ins = await sb.from('portail_roles').insert(ROLES_DEFAUT).select();
+    if(!ins.error){ ST.roles = ins.data || []; try { localStorage.setItem('pa_roles_init', '1'); } catch(e){} }
+  }
+}
+
+// ---------- Petits morceaux d'écran ----------
+function resume(d){
+  const l = DROITS.filter(x => d && d[x.k]).map(x => { const o = x.o.find(v => v[0] === d[x.k]); return x.t + ' : ' + (o ? o[1].toLowerCase() : d[x.k]); });
+  return l.length ? l.join(' - ') : 'Aucun droit';
+}
+function widget(d){
+  return DROITS.map(x => `<div class="pa-dr"><b>${E(x.t)}</b><div class="pa-seg" data-k="${x.k}">${x.o.map(o => `<button type="button" data-v="${o[0]}" class="${(d[x.k] || '') === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div></div>`).join('');
+}
+function ouvrir(id, html, on){
+  const bg = agSheet(id, html);
+  bg.addEventListener('click', ev => {
+    const seg = ev.target.closest('.pa-seg button');
+    if(seg){
+      const g = seg.parentElement; ST.draft[g.dataset.k] = seg.dataset.v;
+      Array.prototype.forEach.call(g.children, b => b.classList.toggle('on', b === seg));
+      return;
+    }
+    const a = ev.target.closest('[data-act]');
+    if(a && on) on(a.dataset.act, a, ev);
+  });
+  return bg;
+}
+
+// ---------- Écran principal ----------
+async function paOuvrir(){
+  ouvrir('paSheet', '<h3>Portail équipe</h3><div class="ag-empty">Chargement...</div>');
+  try { await charger(); } catch(e){ agCloseSheet('paSheet'); toast('Impossible de charger le portail équipe', 'error'); return; }
+  paEcran();
+}
+function ligneMembre(m){
+  const r = ST.roles.find(x => x.id === m.role_id);
+  return `<button type="button" class="pa-m" data-act="membre" data-id="${m.id}"><span class="pa-d"><b>${E(nomDe(m))}</b><small>${E(r ? r.nom : 'Sans rôle')}</small></span><span class="pa-chip ${m.statut}">${E(STATUTS[m.statut] || m.statut)}</span></button>`;
+}
+function paEcran(){
+  const att = ST.membres.filter(m => m.statut === 'en_attente');
+  const mem = ST.membres.filter(m => m.statut !== 'en_attente');
+  const lien = lienInvit();
+  ouvrir('paSheet', `<h3>Portail équipe</h3>
+    <p class="pa-p">Tes membres créent leur compte avec ton lien. <b>Tant que tu n'as pas accepté, ils n'ont accès à rien.</b> Ils ne voient jamais le reste de la Super App.</p>
+    <div class="pa-box"><b>${agIcon('link', 15)} Ton lien d'invitation</b>
+      <input id="paLien" readonly value="${E(lien)}" onfocus="this.select()">
+      <div class="pa-row"><button type="button" class="pa-b" data-act="copier">Copier le lien</button><button type="button" class="pa-b" data-act="wa">Envoyer par WhatsApp</button></div></div>
+    <div class="pa-sec">En attente (${att.length})</div>
+    ${att.length ? att.map(m => `<div class="pa-att"><span class="pa-d"><b>${E(nomDe(m))}</b><small>${E(m.email || '')} - demande du ${E(quand(m.created_at))}</small></span>
+      <span class="pa-row"><button type="button" class="pa-b ok" data-act="accepter" data-id="${m.id}">Accepter</button><button type="button" class="pa-b no" data-act="refuser" data-id="${m.id}">Refuser</button></span></div>`).join('') : '<div class="ag-empty">Aucune demande en attente.</div>'}
+    <div class="pa-sec">Membres (${mem.length})</div>
+    ${mem.length ? mem.map(ligneMembre).join('') : '<div class="ag-empty">Aucun membre pour l\'instant.</div>'}
+    <button type="button" class="pa-b wide" data-act="roles">${agIcon('users', 16)} Gérer les rôles</button>`,
+  async (act, el) => {
+    const id = Number(el.dataset.id);
+    if(act === 'copier') return copier(lien);
+    if(act === 'wa') return window.open('https://wa.me/?text=' + encodeURIComponent('Rejoins mon équipe sur Henzo Studio : ' + lien), '_blank', 'noopener');
+    if(act === 'accepter') return choisirRole(id);
+    if(act === 'refuser') return refuser(id);
+    if(act === 'membre') return ficheMembre(id);
+    if(act === 'roles') return ecranRoles();
+  });
+  paBadge();
+}
+async function copier(t){
+  try { await navigator.clipboard.writeText(t); toast('Lien copié'); }
+  catch(e){ const i = document.getElementById('paLien'); if(i){ i.select(); try { document.execCommand('copy'); toast('Lien copié'); } catch(x){ toast('Copie le lien à la main', 'info'); } } }
+}
+
+// ---------- Accepter / refuser ----------
+function choisirRole(id){
+  const m = ST.membres.find(x => x.id === id); if(!m) return;
+  ouvrir('paRoleSheet', `<h3>Accepter ${E(nomDe(m))}</h3><p class="pa-p">Choisis un rôle : il donne les droits de départ. Tu pourras les ajuster ensuite.</p>
+    ${ST.roles.map(r => `<button type="button" class="pa-m" data-act="r" data-r="${r.id}"><span class="pa-d"><b>${E(r.nom)}</b><small>${E(resume(r.droits))}</small></span></button>`).join('')}
+    <button type="button" class="pa-m" data-act="r" data-r=""><span class="pa-d"><b>Sans rôle</b><small>Aucun droit de départ : tu les choisis toi-même</small></span></button>`,
+  async (act, el) => {
+    const role = ST.roles.find(r => String(r.id) === el.dataset.r) || null;
+    const { error } = await sb.from('portail_membres').update({ statut: 'accepte', role_id: role ? role.id : null, droits: role ? role.droits : {}, updated_at: new Date().toISOString() }).eq('id', id);
+    if(error){ toast('Impossible d\'accepter', 'error'); return; }
+    agCloseSheet('paRoleSheet'); toast(nomDe(m) + ' est accepté'); await charger(); paEcran();
+  });
+}
+async function refuser(id){
+  const m = ST.membres.find(x => x.id === id); if(!m) return;
+  if(!await agConfirm('Refuser cette demande ?\n' + nomDe(m) + ' n\'aura aucun accès.', { ok: 'Refuser' })) return;
+  const { error } = await sb.from('portail_membres').update({ statut: 'refuse', updated_at: new Date().toISOString() }).eq('id', id);
+  if(error){ toast('Impossible de refuser', 'error'); return; }
+  toast('Demande refusée'); await charger(); paEcran();
+}
+
+// ---------- Fiche d'un membre ----------
+async function ficheMembre(id){
+  const m = ST.membres.find(x => x.id === id); if(!m) return;
+  ST.draft = Object.assign({}, m.droits || {}); ST.roleId = m.role_id || null;
+  const actif = m.statut === 'accepte';
+  ouvrir('paMembre', `<h3>${E(nomDe(m))}</h3>
+    <div class="pa-meta"><span class="pa-chip ${m.statut}">${E(STATUTS[m.statut] || m.statut)}</span> <small>${E(m.email || '')}</small></div>
+    <div class="pa-sec">Rôle</div>
+    <select id="paRoleSel" class="pa-sel"><option value="">Sans rôle</option>${ST.roles.map(r => `<option value="${r.id}" ${r.id === m.role_id ? 'selected' : ''}>${E(r.nom)}</option>`).join('')}</select>
+    <div class="pa-sec">Droits de base</div><div id="paWid">${widget(ST.draft)}</div>
+    <p class="pa-p small">Le partage d'une séance précise se règle séance par séance.</p>
+    <button type="button" class="pa-b ok wide" data-act="save">Enregistrer</button>
+    ${actif ? '<button type="button" class="pa-b no wide" data-act="retirer">Retirer tout l\'accès</button>' : `<button type="button" class="pa-b wide" data-act="retablir">${m.statut === 'retire' ? 'Rétablir l\'accès' : 'Accepter finalement'}</button>`}
+    <div class="pa-sec">Dernières actions</div><div id="paJ" class="ag-empty">Chargement...</div>`,
+  async act => {
+    const maj = async champs => {
+      const { error } = await sb.from('portail_membres').update(Object.assign({ updated_at: new Date().toISOString() }, champs)).eq('id', id);
+      if(error){ toast('Impossible d\'enregistrer', 'error'); return false; } return true;
+    };
+    if(act === 'save'){
+      const rid = document.getElementById('paRoleSel').value;
+      if(await maj({ role_id: rid ? Number(rid) : null, droits: nettoyer(ST.draft) })){ toast('Enregistré'); await charger(); paEcran(); agCloseSheet('paMembre'); }
+    } else if(act === 'retirer'){
+      if(!await agConfirm('Retirer tout l\'accès ?\n' + nomDe(m) + ' ne verra plus rien, tout de suite.', { ok: 'Retirer' })) return;
+      if(await maj({ statut: 'retire' })){ toast('Accès retiré'); await charger(); paEcran(); agCloseSheet('paMembre'); }
+    } else if(act === 'retablir'){
+      if(await maj({ statut: 'accepte' })){ toast('Accès rétabli'); await charger(); paEcran(); agCloseSheet('paMembre'); }
+    }
+  });
+  const sel = document.getElementById('paRoleSel');
+  if(sel) sel.onchange = () => {
+    const r = ST.roles.find(x => String(x.id) === sel.value);
+    ST.draft = Object.assign({}, r ? r.droits : {});
+    document.getElementById('paWid').innerHTML = widget(ST.draft);
+  };
+  const j = await sb.from('portail_journal').select('action,detail,created_at').eq('membre_id', m.membre_id).order('created_at', { ascending: false }).limit(8);
+  const el = document.getElementById('paJ'); if(!el) return;
+  el.className = '';
+  el.innerHTML = (j.data && j.data.length) ? j.data.map(x => `<div class="pa-j"><span>${E(ACTIONS[x.action] || x.action)}</span><small>${E(quand(x.created_at))}</small></div>`).join('') : '<div class="ag-empty">Rien pour l\'instant.</div>';
+}
+
+// ---------- Rôles ----------
+function ecranRoles(){
+  ouvrir('paRoles', `<h3>Rôles</h3><p class="pa-p">Un rôle donne les droits de départ. Le changer ici ne modifie pas les membres déjà acceptés : tu ajustes chaque personne sur sa fiche.</p>
+    ${ST.roles.map(r => `<button type="button" class="pa-m" data-act="role" data-id="${r.id}"><span class="pa-d"><b>${E(r.nom)}</b><small>${E(resume(r.droits))}</small></span></button>`).join('') || '<div class="ag-empty">Aucun rôle.</div>'}
+    <button type="button" class="pa-b ok wide" data-act="nouveau">Nouveau rôle</button>`,
+  (act, el) => { if(act === 'role') return editRole(Number(el.dataset.id)); if(act === 'nouveau') return editRole(null); });
+}
+function editRole(id){
+  const r = id ? ST.roles.find(x => x.id === id) : null;
+  ST.draft = Object.assign({}, r ? r.droits : {});
+  ouvrir('paRole', `<h3>${r ? 'Modifier le rôle' : 'Nouveau rôle'}</h3>
+    <label class="pa-lab" for="paNomR">Nom du rôle</label><input id="paNomR" class="pa-in" maxlength="40" value="${E(r ? r.nom : '')}" placeholder="Ex : Assistant">
+    <div class="pa-sec">Droits de départ</div>${widget(ST.draft)}
+    <button type="button" class="pa-b ok wide" data-act="save">Enregistrer</button>
+    ${r ? '<button type="button" class="pa-b no wide" data-act="suppr">Supprimer ce rôle</button>' : ''}`,
+  async act => {
+    if(act === 'save'){
+      const nom = document.getElementById('paNomR').value.trim();
+      if(!nom){ toast('Écris un nom pour le rôle', 'info'); return; }
+      const droits = nettoyer(ST.draft);
+      const q = r ? sb.from('portail_roles').update({ nom, droits }).eq('id', r.id) : sb.from('portail_roles').insert({ nom, droits });
+      const { error } = await q;
+      if(error){ toast(/duplicate|unique/i.test(error.message || '') ? 'Ce nom existe déjà' : 'Impossible d\'enregistrer', 'error'); return; }
+      toast('Rôle enregistré'); await charger(); agCloseSheet('paRole'); ecranRoles();
+    } else if(act === 'suppr'){
+      if(!await agConfirm('Supprimer le rôle « ' + r.nom + ' » ?\nLes membres qui l\'ont gardent leurs droits.', { ok: 'Supprimer' })) return;
+      const { error } = await sb.from('portail_roles').delete().eq('id', r.id);
+      if(error){ toast('Impossible de supprimer', 'error'); return; }
+      toast('Rôle supprimé'); await charger(); agCloseSheet('paRole'); ecranRoles();
+    }
+  });
+}
+
+// ---------- Les entrées (menu) + pastille « demandes en attente » ----------
+let nbAtt = 0;
+async function paBadge(){
+  try {
+    const { data } = await sb.auth.getSession(); if(!data || !data.session) return;
+    const r = await sb.from('portail_membres').select('id', { count: 'exact', head: true }).eq('statut', 'en_attente');
+    if(r.error) return; nbAtt = r.count || 0;
+    document.querySelectorAll('.pa-side .sl, .pa-drawer span:last-child').forEach(el => {
+      el.innerHTML = 'Portail équipe' + (nbAtt ? ` <span class="pa-badge">${nbAtt}</span>` : '');
+    });
+  } catch(e){}
+}
+function paBoutons(){
+  const foot = document.querySelector('#agSide .ag-side-foot');
+  if(foot && !foot.querySelector('.pa-side')){
+    const b = document.createElement('button'); b.className = 'ag-side-it pa-side'; b.type = 'button';
+    b.innerHTML = `<span class="si">${agIcon('users', 18)}</span><span class="sl">Portail équipe</span>`; b.onclick = () => paOuvrir();
+    foot.insertBefore(b, foot.firstChild);
+  }
+  const th = document.querySelector('.drawer-nav.ag-theme-btn');
+  if(th && !document.querySelector('.drawer-nav.pa-drawer')){
+    const b = document.createElement('button'); b.className = 'drawer-nav pa-drawer'; b.type = 'button';
+    b.innerHTML = `<span class="nav-icon">${agIcon('users', 16)}</span><span>Portail équipe</span>`;
+    b.onclick = () => { if(typeof closeDrawer === 'function') closeDrawer(); paOuvrir(); };
+    th.parentElement.insertBefore(b, th);
+  }
+  paBadge();
+}
+window.portailOuvrir = paOuvrir;
+paBoutons(); setTimeout(paBoutons, 1500); setTimeout(paBoutons, 4000); setInterval(paBadge, 60000);
+
+(function paCss(){
+  if(document.getElementById('paCss')) return;
+  const st = document.createElement('style'); st.id = 'paCss';
+  st.textContent = `
+.pa-p{font-size:13.5px;line-height:1.5;color:var(--muted);margin:6px 0 12px}.pa-p b{color:var(--text)}.pa-p.small{font-size:12.5px}
+.pa-box{padding:12px;border-radius:14px;background:var(--card2);border:1px solid var(--border)}.pa-box>b{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text)}
+.pa-box input,.pa-in,.pa-sel{width:100%;min-height:44px;margin:8px 0 0;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);padding:0 12px;font-size:14px}
+.pa-lab{display:block;margin:10px 0 0;font-size:12.5px;font-weight:700;color:var(--muted)}
+.pa-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pa-b{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto!important;margin:0}
+.pa-b.wide{display:flex;width:100%!important;margin-top:12px}.pa-b.ok{background:var(--accent);border-color:transparent;color:var(--on-accent,#fff)}.pa-b.no{color:#ff453a;border-color:#ff453a;background:transparent}
+.pa-sec{margin:18px 0 8px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.pa-att{padding:12px;border-radius:14px;background:var(--card2);margin:6px 0}
+.pa-d{display:block;flex:1;min-width:0;text-align:left}.pa-d b{display:block;font-size:14.5px;color:var(--text)}.pa-d small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;word-break:break-word}
+.pa-m{display:flex;align-items:center;gap:10px;width:100%!important;min-height:52px;margin:6px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);cursor:pointer;text-align:left}
+.pa-chip{flex:0 0 auto;font-size:11.5px;font-weight:700;border-radius:8px;padding:3px 9px;background:var(--card);color:var(--muted)}.pa-chip.accepte{color:#34c759}.pa-chip.retire,.pa-chip.refuse{color:#ff453a}
+.pa-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}.pa-meta small{color:var(--muted)}
+.pa-dr{margin:10px 0}.pa-dr>b{display:block;font-size:13.5px;margin-bottom:6px;color:var(--text)}
+.pa-seg{display:flex;flex-wrap:wrap;gap:6px}.pa-seg button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:13.5px;font-weight:600;cursor:pointer;width:auto!important;margin:0}
+.pa-seg button.on{background:var(--accent);border-color:transparent;color:var(--on-accent,#fff)}
+.pa-j{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)}.pa-j small{color:var(--muted)}
+.pa-badge{display:inline-block;min-width:20px;padding:1px 7px;border-radius:99px;background:var(--accent);color:var(--on-accent,#fff);font-size:11px;font-weight:700;text-align:center;margin-left:4px}`;
+  document.head.appendChild(st);
+})();
+})();
