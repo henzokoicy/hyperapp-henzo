@@ -26,8 +26,8 @@ const AG_KINDS = {
 const AG_GROUPS = {
   accueil: { label: 'Accueil', icon: 'home',     tabs: ['dash'] },
   argent:  { label: 'Argent',  icon: 'wallet',   tabs: ['argent', 'coffres', 'objectifs', 'historique'] },
-  studio:  { label: 'Studio',  icon: 'camera',   tabs: ['photo', 'clients', 'mood', 'galerie', 'tarifs', 'marketing', 'creations', 'materiel'] },
-  idees:   { label: 'Idées',   icon: 'bulb',     tabs: ['notes', 'business', 'inspiration', 'motiv'] },
+  studio:  { label: 'Studio',  icon: 'camera',   tabs: ['photo', 'clients', 'mood', 'galerie', 'tarifs', 'marketing', 'creations', 'materiel', 'business', 'inspiration', 'motiv'] },
+  idees:   { label: 'Idées',   icon: 'bulb',     tabs: ['notes'] },
   coach:   { label: 'Coach',   icon: 'sparkles', tabs: ['ia'] }
 };
 const AG_TAB_LABELS = {
@@ -1518,7 +1518,7 @@ const AG_STUDIO = [
   ['Factures et contrats', [['tool', 'proforma', 'Factures', 'card', 'pf'], ['tool', 'contrats', 'Contrats', 'note', 'ct']]],
   ['Préparation', [['tab', 'prep', 'Checklists'], ['tool', 'kits', 'Mes kits', 'bag', 'kt'], ['tab', 'materiel', 'Matériel']]],
   ['Image et création', [['tab', 'galerie', 'Galerie'], ['tab', 'mood', 'Moodboard'], ['tab', 'creations', 'Créations'], ['tab', 'marketing', 'Marketing']]],
-  ['Fichiers et liens', [['tool', 'files', 'Fichiers', 'cloud', 'hc'], ['tool', 'liens', 'Mes liens', 'link', 'lk'], ['tool', 'lecteur', 'Lecteur d\'images', 'image', 'lc'], ['tool', 'coffre', 'Coffre-fort', 'key', 'cf']]],
+  ['Business et inspiration', [['tab', 'business', 'Business'], ['tab', 'inspiration', 'Inspiration'], ['tab', 'motiv', 'Motivation']]],
   ['Équipe', [['tool', 'equipe', 'Espace équipe', 'users', 'eq'], ['tool', 'portail', 'Portail équipe', 'users', 'pa']]]
 ];
 function agStudioHtml(mode){
@@ -1557,6 +1557,7 @@ function agBuildSide(){
     ${grp('gestion', 'Gestion globale Henzo Studio', agStudioHtml('side'), true)}
     ${grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(item).join(''), false)}
     ${grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(item).join(''), false)}
+    ${grp('outils', 'Fichiers et liens', tool('hc-side', 'cloud', 'Fichiers', 'files') + tool('lk-side', 'link', 'Mes liens', 'liens') + tool('lc-side', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-side', 'key', 'Coffre-fort', 'coffre'), true)}
     ${item('ia')}
     <div class="ag-side-foot">
       ${grp('reglages', 'Réglages et aide',
@@ -1648,6 +1649,7 @@ function agFixDrawer(){
       + grp('gestion', 'Gestion globale Henzo Studio', agStudioHtml('drawer'), true)
       + grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(tab).join(''), false)
       + grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(tab).join(''), false)
+      + grp('outils', 'Fichiers et liens', tool('hc-drawer', 'cloud', 'Fichiers', 'files') + tool('lk-drawer', 'link', 'Mes liens', 'liens') + tool('lc-drawer', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-drawer', 'key', 'Coffre-fort', 'coffre'), true)
       + tab('ia')
       + grp('reglages', 'Réglages et aide',
           tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('ns-drawer', 'palette', 'Personnaliser', 'perso')
