@@ -139,8 +139,8 @@ h1{
 
 .header-icon-btn{
   width:40px;height:40px;padding:0;border-radius:10px;
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border:none;font-size:18px;cursor:pointer;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border:none;font-size:18px;cursor:pointer;
   display:flex;align-items:center;justify-content:center;
   transition:transform .2s var(--ease-spring), box-shadow .2s var(--ease);
   flex-shrink:0;min-width:40px;max-width:40px;
@@ -187,8 +187,8 @@ h1{
 .drawer-user{display:flex;align-items:center;gap:12px;}
 .user-avatar-large{
   width:52px;height:52px;border-radius:50%;
-  background:linear-gradient(135deg,var(--accent),var(--pink));
-  color:#fff;display:flex;align-items:center;justify-content:center;
+  background:var(--accent);
+  color:var(--on-accent,#fff);display:flex;align-items:center;justify-content:center;
   font-size:22px;font-weight:700;flex-shrink:0;
   box-shadow:0 4px 16px color-mix(in srgb,var(--accent) 40%,transparent);
 }
@@ -292,8 +292,8 @@ details.drawer-grp[data-g="gestion"]>summary.drawer-section-title{font-size:18px
 }
 .user-avatar{
   width:30px;height:30px;border-radius:50%;
-  background:linear-gradient(135deg,var(--accent),var(--pink));
-  color:#fff;display:flex;align-items:center;justify-content:center;
+  background:var(--accent);
+  color:var(--on-accent,#fff);display:flex;align-items:center;justify-content:center;
   font-size:13px;font-weight:700;flex-shrink:0;
 }
 .user-name{max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -372,8 +372,8 @@ details.drawer-grp[data-g="gestion"]>summary.drawer-section-title{font-size:18px
   border-color:var(--border-2);
 }
 .tab-btn.active{
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border-color:transparent;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border-color:transparent;
   box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 40%,transparent);
   transform:translateY(-1px);
 }
@@ -502,8 +502,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.7}
 }
 
 .btn-primary{
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border:none;font-weight:600;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border:none;font-weight:600;
   cursor:pointer;margin-top:12px;padding:13px;
   box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 35%,transparent);
   transition:transform .2s var(--ease-spring), box-shadow .2s var(--ease);
@@ -576,8 +576,8 @@ h2{
 
 .fab{
   position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border:none;border-radius:30px;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border:none;border-radius:30px;
   padding:14px 28px;font-size:15px;font-weight:600;cursor:pointer;
   box-shadow:0 10px 32px color-mix(in srgb,var(--accent) 50%,transparent), 0 2px 8px rgba(0,0,0,.4);
   z-index:20;width:auto;
@@ -629,8 +629,8 @@ h2{
 
 .profile-avatar-big{
   width:90px;height:90px;border-radius:50%;
-  background:linear-gradient(135deg,var(--accent),var(--pink));
-  color:#fff;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--accent);
+  color:var(--on-accent,#fff);display:inline-flex;align-items:center;justify-content:center;
   font-size:36px;font-weight:700;margin:0 auto;
   box-shadow:0 8px 28px color-mix(in srgb,var(--accent) 40%,transparent);
 }
@@ -1470,8 +1470,8 @@ body:not(.logged-out) #loginScreen{display:none;}
   background:var(--card3);color:var(--text);transform:translateY(-1px);
 }
 .shoot-filter-btn.active{
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border-color:transparent;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border-color:transparent;
   box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent);
 }
 .shoot-cancel-btn{
@@ -1512,8 +1512,8 @@ body:not(.logged-out) #loginScreen{display:none;}
 }
 .insp-avatar{
   width:44px;height:44px;border-radius:50%;
-  background:linear-gradient(135deg,var(--accent),var(--pink));
-  color:#fff;display:flex;align-items:center;justify-content:center;
+  background:var(--accent);
+  color:var(--on-accent,#fff);display:flex;align-items:center;justify-content:center;
   font-size:18px;font-weight:700;flex-shrink:0;
   box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 30%,transparent);
 }
@@ -1552,8 +1552,8 @@ body:not(.logged-out) #loginScreen{display:none;}
 }
 .insp-actions a:hover,.insp-actions button:hover{transform:translateY(-1px);}
 .insp-btn-link{
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 30%,transparent);
+  background:var(--accent);
+  color:var(--on-accent,#fff);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 30%,transparent);
 }
 .insp-btn-link:hover{box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 50%,transparent);}
 .insp-btn-call{
@@ -1704,8 +1704,8 @@ body:not(.logged-out) #loginScreen{display:none;}
 .ai-btn:active:not(:disabled){transform:translateY(0) scale(.97);}
 .ai-btn:disabled{opacity:.4;cursor:not-allowed;}
 .ai-btn-primary{
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  border-color:transparent;color:#fff;
+  background:var(--accent);
+  border-color:transparent;color:var(--on-accent,#fff);
   box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 35%,transparent);
 }
 .ai-btn-primary:hover:not(:disabled){
@@ -1813,8 +1813,8 @@ body:not(.logged-out) #loginScreen{display:none;}
 }
 .chat-msg.user{
   align-self:flex-end;
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border-bottom-right-radius:4px;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border-bottom-right-radius:4px;
   box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 30%,transparent);
 }
 .chat-msg.assistant{
@@ -1858,8 +1858,8 @@ body:not(.logged-out) #loginScreen{display:none;}
   transition:all .2s var(--ease);
 }
 .chat-suggestions button:hover{
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border-color:transparent;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border-color:transparent;
   transform:translateY(-1px);
   box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent);
 }
@@ -1880,8 +1880,8 @@ body:not(.logged-out) #loginScreen{display:none;}
 }
 .chat-send-btn{
   width:42px;height:42px;border-radius:50%;
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border:none;font-size:18px;cursor:pointer;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border:none;font-size:18px;cursor:pointer;
   display:flex;align-items:center;justify-content:center;padding:0;
   flex-shrink:0;min-width:42px;max-width:42px;
   box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 40%,transparent);
@@ -1952,8 +1952,8 @@ body:not(.logged-out) #loginScreen{display:none;}
   position:relative;
   width:40px;height:40px;padding:0;border-radius:10px;
   /* 🆕 CORRECTION : violet hors palette, remplacé par le bleu "accent" de l'app */
-  background:linear-gradient(135deg,var(--accent),var(--accent-dk));
-  color:#fff;border:none;font-size:18px;cursor:pointer;
+  background:var(--accent);
+  color:var(--on-accent,#fff);border:none;font-size:18px;cursor:pointer;
   display:flex;align-items:center;justify-content:center;
   transition:transform .2s var(--ease-spring), box-shadow .2s var(--ease);
   flex-shrink:0;min-width:40px;max-width:40px;
@@ -2086,8 +2086,8 @@ body:not(.logged-out) #loginScreen{display:none;}
 }
 
 .photo-subtab.active {
-  background: linear-gradient(135deg, var(--accent), var(--accent-dk));
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent,#fff);
   border-color: transparent;
   box-shadow: 0 6px 20px color-mix(in srgb,var(--accent) 40%,transparent);
   transform: translateY(-1px);
@@ -2126,8 +2126,8 @@ body:not(.logged-out) #loginScreen{display:none;}
 }
 
 .objectif-subtab.active {
-  background: linear-gradient(135deg, var(--accent), var(--accent-dk));
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent,#fff);
   border-color: transparent;
   box-shadow: 0 6px 20px color-mix(in srgb,var(--accent) 40%,transparent);
 }

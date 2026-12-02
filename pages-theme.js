@@ -20,6 +20,8 @@ window.appliquerApparencePage = function(a){
   set('bg', v.bg); set('card', v.card); set('card2', v.card2); set('line', v.line); set('txt', v.txt); set('muted', v.muted);
   set('accent', v.accent); set('light', v.light); set('deep', v.deep); set('forest', v.forest);
   set('pri-bg', v.pri_bg); set('pri-fg', v.pri_fg);
+  // Texte des boutons et pastilles colorés : noir sur un accent clair (vert vif), clair sur un accent foncé
+  set('on-accent', v.accent ? (lum(v.accent) > 0.45 ? '#0d0f0c' : '#ffffff') : '');
   // Le PDF est imprimé sur papier blanc : on garde des couleurs lisibles
   var acc = lum(v.accent) > 0.72 ? (lum(v.deep) < 0.5 ? v.deep : '#222222') : v.accent;
   var dp = lum(v.deep) < 0.55 ? v.deep : acc;

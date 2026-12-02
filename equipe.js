@@ -1629,7 +1629,7 @@ function eqStyle(){
 .eq-st.fait{color:var(--accent)}.eq-st.ok{color:var(--green)}.eq-st.ko,.eq-st.late{color:var(--red)}
 .eq-task-b{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .eq-task-b button{width:auto;margin:0;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:none;color:var(--text-2,var(--text));font:600 12px Inter,sans-serif;cursor:pointer}
-.eq-task-b button.ok{background:var(--green);border-color:var(--green);color:#fff}
+.eq-task-b button.ok{background:var(--green);border-color:var(--green);color:var(--on-green,#0d0f0c)}
 .eq-task-b button.ko{border-color:var(--red);color:var(--red)}
 .eq-task-mini{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:4px 2px;color:var(--text-2,var(--text))}.eq-task-mini span{margin-left:auto;color:var(--muted);font-size:11.5px}
 .eq-ck{display:inline-block;width:8px;height:12px;border:solid var(--green);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 2px 2px}

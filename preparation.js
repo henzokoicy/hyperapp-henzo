@@ -1949,7 +1949,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-main:disabled{cursor:default}
 .ck-more{position:absolute;right:4px;top:9px;width:44px;height:44px;border-radius:14px;background:none;border:0;color:var(--muted);font-size:24px;line-height:1;cursor:pointer;margin:0;padding:0;width:44px!important}
 .ck-box{flex:none;width:34px;height:34px;border-radius:50%;border:2.5px solid color-mix(in srgb,var(--text) 35%,transparent);display:grid;place-items:center;transition:background .25s,border-color .25s,transform .25s}
-.ck-box svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;transition:stroke-dashoffset .35s .08s ease}
+.ck-box svg{width:20px;height:20px;fill:none;stroke:#0d0f0c;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;transition:stroke-dashoffset .35s .08s ease}
 .ck-nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ck-t{align-self:flex-start;font-size:16.5px;font-weight:600;line-height:1.3;word-break:break-word;background:linear-gradient(currentColor,currentColor) no-repeat 0 58%/0 2px;transition:background-size .4s ease,color .3s}
 .ck-s{font-size:12px;color:var(--muted)}.ck-s .ag-i,.ck-qs .ag-i,.ck-gt .ag-i,.ck-ready .ag-i,.ck-mode .ag-i,.ck-tips summary .ag-i{vertical-align:-2px;margin-right:2px}

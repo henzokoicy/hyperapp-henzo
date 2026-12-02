@@ -1127,6 +1127,9 @@ function agVarsTheme(g, clair){
   Object.entries(AG_THEMES).forEach(([k, t]) => {
     if(!t.gen) return;
     const v = agVarsTheme(t.gen, t.clair);
+    // Texte lisible sur les boutons : noir sur un vert vif, clair sur un vert foncé (jamais du blanc sur du vert clair)
+    v['on-accent'] = agLum(t.gen.accent) > .45 ? '#0d0f0c' : '#ffffff';
+    v['on-green'] = agLum(v.green) > .45 ? '#0d0f0c' : '#ffffff';
     t.sw = t.clair ? [t.gen.bg, t.gen.card, t.gen.accent, t.gen.text] : [t.gen.bg, t.gen.deep, t.gen.accent, t.gen.light];
     css += `[data-theme="${k}"]{${Object.entries(v).map(([n, x]) => `--${n}:${x}`).join(';')}}\n`;
   });
@@ -1146,6 +1149,7 @@ function agVarsPerso(g, clair){
   if(g.text){ v.text = g.text; v['text-2'] = agMix(g.text, g.bg, .2); v.muted = agMix(g.text, g.bg, .5); }
   const on = agLum(g.accent) > .45 ? '#0d0f0c' : '#ffffff';
   v['on-accent'] = on; v['pri-bg'] = g.accent; v['pri-fg'] = on;
+  v['on-green'] = agLum(v.green) > .45 ? '#0d0f0c' : '#ffffff';
   v.pink = v['accent-2']; v.gold = v.yellow;
   return v;
 }
@@ -1710,7 +1714,7 @@ agSetupInstall();
 // Galerie clients integree (fichier galerie.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie.js?v=10'; document.body.appendChild(sc); })();
 // Clients, relances, promos et tarifs (fichier crm.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=42'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=43'; document.body.appendChild(sc); })();
 // Moodboard : idees de seance (fichier mood.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'mood.js?v=6'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'marketing.js?v=17'; document.body.appendChild(sc); })();
@@ -1720,9 +1724,9 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'contexte-henzo.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'business-ia.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'extras.js?v=8'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=39'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=5'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=4', 'contrats.js?v=4', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=40'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=5'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=4', 'contrats.js?v=4', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'coach2.js?v=7'; sc.onload = () => { const fm = document.createElement('script'); fm.src = 'formation.js?v=2'; document.body.appendChild(fm); const n = document.createElement('script'); n.src = 'negociation-devis.js?v=2'; document.body.appendChild(n); const j = document.createElement('script'); j.src = 'journee.js?v=1'; j.onload = () => { const b = document.createElement('script'); b.src = 'bienetre.js?v=1'; document.body.appendChild(b); }; document.body.appendChild(j); }; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'equipe.js?v=4'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'equipe.js?v=5'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'messages.js?v=4'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'patron.js?v=4'; document.body.appendChild(sc); })();
 // Suivi client : impressions et dettes (fichier suivi.js)

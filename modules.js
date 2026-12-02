@@ -7310,7 +7310,7 @@ function ouvrirRecuModal(linkId) {
       </div>
 
       <div style="text-align:center;margin-bottom:20px">
-        <div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--green),#10b981);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:42px;box-shadow:0 10px 30px color-mix(in srgb,var(--green) 40%,transparent)">✓</div>
+        <div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--green),#10b981);color:var(--on-green,#0d0f0c);display:inline-flex;align-items:center;justify-content:center;font-size:42px;box-shadow:0 10px 30px color-mix(in srgb,var(--green) 40%,transparent)">✓</div>
       </div>
 
       <div style="background:var(--card2);border-radius:14px;padding:16px;margin-bottom:16px">

@@ -33,7 +33,7 @@ h3{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ligh
 .f{position:relative;display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:18px;margin-bottom:12px;cursor:pointer;transition:border-color .15s,background .15s}
 .f.star{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
 .f.on{border-color:var(--accent);background:linear-gradient(160deg,color-mix(in srgb,var(--deep) 55%,transparent),var(--card))}
-.tag{position:absolute;top:-10px;right:16px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--accent);color:#fff}
+.tag{position:absolute;top:-10px;right:16px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--accent);color:var(--on-accent,#fff)}
 .f-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .f-h b{font-size:17px;font-weight:700}
 .f-p{font-size:21px;font-weight:800;white-space:nowrap;color:var(--light)}
@@ -66,13 +66,13 @@ h3{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ligh
 .bonus svg{flex-shrink:0;color:var(--accent);margin-top:1px}
 .up{margin:-4px 0 14px;padding:12px 14px;border-radius:16px;background:var(--card2);border:1px solid var(--accent)}
 .up b{display:block;font-size:14px}.up ul{list-style:none;margin:6px 0 10px}.up li{font-size:13px;color:var(--muted);padding:2px 0}.up li:before{content:'+ ';color:var(--accent);font-weight:800}
-.up button{border:0;border-radius:12px;padding:10px 14px;font:700 13.5px Inter,sans-serif;cursor:pointer;background:var(--accent);color:#fff}
+.up button{border:0;border-radius:12px;padding:10px 14px;font:700 13.5px Inter,sans-serif;cursor:pointer;background:var(--accent);color:var(--on-accent,#fff)}
 .ban{margin-top:14px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:13.5px;line-height:1.45}
 .ban svg{flex-shrink:0;margin-top:1px;color:var(--accent)}.ban b{color:var(--txt)}.ban.offre{border-color:var(--accent)}.ban.offre svg{color:var(--accent)}.ban.plein{border-color:var(--red)}
 .cren{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.cren span{font-size:12.5px;padding:4px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line)}.cren span.peu{border-color:var(--accent);color:var(--accent)}.cren span.zero{opacity:.6;text-decoration:line-through}
 .avis{margin-top:28px}.avis h3{margin-top:0}.av{padding:14px;border-radius:16px;background:var(--card);border:1px solid var(--line);margin-bottom:8px}.av p{font-size:14px;line-height:1.5;font-style:italic}.av b{display:block;margin-top:6px;font-size:13px;color:var(--light)}
 .gar{margin-top:12px;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid var(--accent);font-size:14px;line-height:1.5}
-.top-b .pdf.main{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.top-b .pdf.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:700}
 .rdv-bas{display:block;width:100%;margin-top:22px;padding:13px;border-radius:14px;border:1px dashed var(--line);background:transparent;color:var(--light);font:600 14px Inter,sans-serif;cursor:pointer}
 .nav-f{position:fixed;right:12px;z-index:55;display:flex;flex-direction:column;gap:8px;bottom:calc(150px + env(safe-area-inset-bottom))}
 .nav-f button{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 92%,transparent);color:var(--txt);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3);transition:opacity .2s}
@@ -88,7 +88,7 @@ body.pdfmode .nav-f{display:none}
 .rdv li{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .rdv li:last-child{border-bottom:0}
 .rdv .ri{position:relative;width:36px;height:36px;border-radius:12px;background:var(--card2);color:var(--light);display:grid;place-items:center;flex-shrink:0}
-.rdv .ri i{position:absolute;top:-6px;left:-6px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;font:700 10.5px Inter,sans-serif;font-style:normal;display:grid;place-items:center}
+.rdv .ri i{position:absolute;top:-6px;left:-6px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent,#fff);font:700 10.5px Inter,sans-serif;font-style:normal;display:grid;place-items:center}
 .rdv li b{display:block;font-size:15px;font-weight:600;line-height:1.35}
 .rdv li span{display:block;font-size:13.5px;color:var(--muted);margin-top:3px;line-height:1.5}
 .rdv-mh{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--light);opacity:.85;margin:14px 0 8px}
@@ -210,7 +210,7 @@ body.pdfmode #gr-btn,body.pdfmode [id^="gr-"]{display:none !important}
   body.pdfmode .pg{box-sizing:content-box;padding:12mm;height:272.4mm;margin:0;box-shadow:none}
 }
 </style>
-<link href="charte-pages.css?v=5" rel="stylesheet">
+<link href="charte-pages.css?v=6" rel="stylesheet">
 <style id="choix">
 /* ===== Ce que le client choisit RESSORT : couleur d'accent, halo, coche, petite animation (comme « Réserver ma séance ») ===== */
 #app .cols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
@@ -224,21 +224,21 @@ body.pdfmode #gr-btn,body.pdfmode [id^="gr-"]{display:none !important}
   background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 30%,var(--card)),color-mix(in srgb,var(--accent) 12%,var(--card)));
   box-shadow:0 0 0 2px var(--accent),0 12px 30px -10px color-mix(in srgb,var(--accent) 60%,transparent);
 }
-#app .f.on .f-h b,#app .cols button.on b,#app .o.on>.d>b{color:var(--accent-2,var(--light))}
-#app .f.on .f-p{color:var(--accent-2,var(--light))}
+#app .f.on .f-h b,#app .cols button.on b,#app .o.on>.d>b{color:var(--txt)}
+#app .f.on .f-p{color:var(--txt)}
 #app [data-g="packs"]:has(.f.on) .f:not(.on),#app [data-g="cols"]:has(button.on) button:not(.on){opacity:.66}
 #app [data-g="packs"] .f:not(.on):hover,#app [data-g="cols"] button:not(.on):hover{opacity:1}
 #app .chk{transition:background .2s ease,border-color .2s ease,transform .25s cubic-bezier(.2,1.5,.4,1)}
 #app .f.on .chk{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);transform:scale(1.12)}
-#app .cols button .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--accent);display:grid;place-items:center}
+#app .cols button .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent,#fff);display:grid;place-items:center}
 #app .cols button.on{padding-right:38px}
 #app .o.on .st{background:color-mix(in srgb,var(--accent) 34%,var(--card2))}
-#app .o.on .st b{color:var(--accent-2,var(--light));font-size:17px}
-#app .o .tt{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:var(--accent-2,var(--light));margin-top:2px}
+#app .o.on .st b{color:var(--txt);font-size:17px}
+#app .o .tt{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:var(--txt);margin-top:2px}
 #app .st button{transition:transform .12s ease,background .2s ease}
 #app .st button:active{transform:scale(.88);background:var(--accent)}
 #app h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#app h3 .stp{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent-2,var(--light));font:700 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;opacity:1}
+#app h3 .stp{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--txt);font:700 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;opacity:1}
 #app h3 .stp svg{flex:none}
 @keyframes choixPop{0%{transform:scale(.95)}55%{transform:scale(1.03)}100%{transform:scale(1)}}
 @keyframes choixHalo{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 75%,transparent)}100%{box-shadow:0 0 0 16px color-mix(in srgb,var(--accent) 0%,transparent)}}
@@ -250,6 +250,8 @@ body.pdfmode #gr-btn,body.pdfmode [id^="gr-"]{display:none !important}
 #app .cols button.just .ck{animation:choixCocheCol .4s .05s cubic-bezier(.2,1.2,.4,1) both}
 #app .st b.bump{display:inline-block;animation:choixSaut .32s ease-out}
 @media (prefers-reduced-motion:reduce){#app .just,#app .f.just .chk,#app .cols button.just .ck,#app .st b.bump{animation:none}#app .cols button,#app .f,#app .o{transition:none}}
+/* texte secondaire des choix retenus : assez contrasté sur le fond teinté */
+#app .f.on span,#app .f.on .ls li,#app .o.on .d span,#app .cols button.on span{color:color-mix(in srgb,var(--txt) 85%,transparent)}
 </style>
 </head>
 <body>
@@ -271,7 +273,7 @@ function F(n){ return N(n) + ' F'; }
 function byPos(a, b){ return ((Number(a.position) || 0) - (Number(b.position) || 0)) || (a.id - b.id); }
 var OK = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 var NO = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-var tick = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+var tick = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 // ---------- Infos d'un pack (meme logique que l'app, prix.js) ----------
 var DET = [
@@ -696,7 +698,7 @@ function openPdf(auto){
 function closePdf(){ document.body.classList.remove('pdfmode'); document.getElementById('pdf').innerHTML = ''; render(); }
 init();
 </script>
-<script src="pages-theme.js?v=3"></script>
+<script src="pages-theme.js?v=4"></script>
 <script src="guide-resa.js?v=3"></script>
 </body>
 </html>
