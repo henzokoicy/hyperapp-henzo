@@ -89,7 +89,7 @@ Choix de Henzo : même site, page à part pour les membres (`membre.html`), e-ma
 - **Règle de sécurité** : ne jamais ouvrir aux membres argent, factures, clients, numéros de téléphone, coffre-fort, « Mes données ». Toute nouvelle partie du portail passe par une fonction à champs choisis + un test RLS.
 
 ## 9. MENU RANGÉ : « Gestion globale Henzo Studio » (rien à voir avec le portail équipe)
-Henzo voulait ranger la Super App : un seul groupe repliable qui rassemble tout ce qui gère son studio, dans la barre de gauche (PC) ET le tiroir du téléphone. Les titres de groupes sont en **grand et gras** (20 px, 24 px pour le groupe principal), les rubriques en petites majuscules vertes.
+Henzo voulait ranger la Super App : un seul groupe repliable qui rassemble tout ce qui gère son studio, dans la barre de gauche (PC) ET le tiroir du téléphone. Les titres de groupes sont en **grand et gras** (en MAJUSCULES : 15 px, 18 px pour le groupe principal), les rubriques en petites majuscules vertes.
 - **Où c'est codé** : `argent.js`, tableau `AG_STUDIO` + `agStudioHtml(mode)` (une seule description pour les 2 menus). Pour déplacer un outil, modifier ce tableau.
 - **Rubriques** : Séances et clients (Séances, Clients, Tarifs et devis) ; Factures et contrats (Factures, Contrats) ; Préparation (Checklists, Mes kits, Matériel) ; Image et création (Galerie, Moodboard, Créations, Marketing) ; Fichiers et liens (Fichiers, Mes liens, Lecteur d'images, Coffre-fort) ; Équipe (Espace équipe, Portail équipe).
 - **Restent à leur place** : Argent (Comptes, Coffres, Objectifs, Historique), Idées (Notes, Business, Inspiration, Motivation), IA, Réglages et aide.
