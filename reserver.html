@@ -77,6 +77,48 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .rdv-m b{font-weight:600}.rdv-m small{font-size:12.5px;color:var(--muted)}
 </style>
 <link href="charte-pages.css?v=5" rel="stylesheet">
+<style id="choix">
+/* ===== Ce que le client a choisi doit RESSORTIR : couleur d'accent, halo, coche, petite animation ===== */
+#app .cols button,#app .f,#app .o,#app .src button{position:relative;transition:transform .18s ease,box-shadow .25s ease,border-color .2s ease,background .25s ease,opacity .25s ease;-webkit-tap-highlight-color:transparent}
+#app .cols button:active,#app .f:active,#app .src button:active{transform:scale(.975)}
+#app .f.on,#app .cols button.on,#app .src button.on,#app .o.on{
+  border-color:var(--accent);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 30%,var(--card)),color-mix(in srgb,var(--accent) 12%,var(--card)));
+  box-shadow:0 0 0 2px var(--accent),0 12px 30px -10px color-mix(in srgb,var(--accent) 60%,transparent);
+}
+#app .f.on b,#app .cols button.on b,#app .o.on>.d>b{color:var(--accent-2,var(--accent))}
+#app .f.on .p{color:var(--accent-2,var(--accent))}
+#app .src button.on{color:var(--text);font-weight:700}
+/* les choix non retenus s'estompent un peu, le choix retenu ressort davantage */
+#app [data-g="packs"]:has(.f.on) .f:not(.on),#app [data-g="cols"]:has(button.on) button:not(.on){opacity:.66}
+#app [data-g="packs"] .f:not(.on):hover,#app [data-g="cols"] button:not(.on):hover{opacity:1}
+/* coche */
+#app .chk{transition:background .2s ease,border-color .2s ease,transform .25s cubic-bezier(.2,1.5,.4,1)}
+#app .f.on .chk{background:var(--accent);border-color:var(--accent);color:var(--on-accent);transform:scale(1.12)}
+#app .cols button .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+#app .cols button.on{padding-right:38px}
+/* options : une ligne choisie (quantité > 0) est colorée, son compteur aussi */
+#app .o.on .st{background:color-mix(in srgb,var(--accent) 34%,var(--card2))}
+#app .o.on .st b{color:var(--accent-2,var(--accent));font-size:17px}
+#app .o .tt{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:var(--accent-2,var(--accent));margin-top:2px}
+#app .st button{transition:transform .12s ease,background .2s ease}
+#app .st button:active{transform:scale(.88);background:var(--accent);color:var(--on-accent)}
+/* rappel de ce qui est choisi, à côté du titre de chaque étape */
+#app h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#app h2 .stp{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent-2,var(--accent));font:700 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;opacity:1}
+#app h2 .stp svg{flex:none}
+/* animation au moment du choix */
+@keyframes choixPop{0%{transform:scale(.95)}55%{transform:scale(1.03)}100%{transform:scale(1)}}
+@keyframes choixHalo{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 75%,transparent)}100%{box-shadow:0 0 0 16px color-mix(in srgb,var(--accent) 0%,transparent)}}
+@keyframes choixCoche{0%{transform:scale(0) rotate(-40deg)}60%{transform:scale(1.35) rotate(8deg)}100%{transform:scale(1.12) rotate(0)}}
+@keyframes choixCocheCol{0%{transform:scale(0)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes choixSaut{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}
+#app .just{animation:choixPop .4s cubic-bezier(.2,1.3,.4,1),choixHalo .65s ease-out}
+#app .f.just .chk{animation:choixCoche .45s .05s cubic-bezier(.2,1.2,.4,1) both}
+#app .cols button.just .ck{animation:choixCocheCol .4s .05s cubic-bezier(.2,1.2,.4,1) both}
+#app .st b.bump{display:inline-block;animation:choixSaut .32s ease-out}
+@media (prefers-reduced-motion:reduce){#app .just,#app .f.just .chk,#app .cols button.just .ck,#app .st b.bump{animation:none}#app .cols button,#app .f,#app .o,#app .src button{transition:none}}
+</style>
 </head>
 <body>
 <div class="wrap" id="app"><div class="empty">Chargement...</div></div>
@@ -92,6 +134,10 @@ var sb;
 function notif(o){ try { fetch(SUPABASE_URL + '/functions/v1/notifier', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify(o), keepalive: true }).catch(function(){}); } catch(e){} }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function F(n){ return new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) || 0)) + ' F'; }
+// Ce que le client vient de toucher (pour jouer l'animation une seule fois, sur le bon élément)
+function J(g, id){ return S.just && S.just.g === g && String(S.just.id) === String(id); }
+function chip(nom){ return nom ? '<span class="stp">' + tick + esc(nom) + '</span>' : ''; }
+function buzz(){ try { if(navigator.vibrate) navigator.vibrate(12); } catch(e){} }
 var tick = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 async function init(){
@@ -190,9 +236,11 @@ function setLists(){
   S.o = c ? (c.options || []).map(function(id){ return S.allO.filter(function(o){ return o.id === Number(id); })[0]; }).filter(Boolean) : [];
 }
 function pickCol(id){
-  var y = window.scrollY;
-  if(S.col !== id){ S.col = id; S.sel = null; S.qty = {}; setLists(); }
+  var y = window.scrollY, change = S.col !== id;
+  if(change){ S.col = id; S.sel = null; S.qty = {}; setLists(); S.just = { g: 'col', id: id }; buzz(); }
   render(); window.scrollTo(0, y);
+  // Le client voit tout de suite les packs de la séance choisie (on l'amène doucement à l'étape suivante)
+  if(change) setTimeout(function(){ var g = document.querySelector('[data-g="packs"]'), t = g && g.previousElementSibling; if(t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 260);
 }
 function detLines(t){
   var d = t.details && typeof t.details === 'object' ? t.details : null;
@@ -227,34 +275,35 @@ function parHtml(){
 function srcHtml(){
   var fm = S.form;
   return '<label>Comment nous avez-vous connu ? (facultatif)</label><div class="src" data-g="src">' + SOURCES.map(function(x){
-    return '<button type="button" class="' + (fm.source === x[0] ? 'on' : '') + '" onclick="setSrc(\'' + x[0].replace(/'/g, "\\'") + '\')">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
+    return '<button type="button" class="' + (fm.source === x[0] ? 'on' : '') + (J('src', x[0]) ? ' just' : '') + '" aria-pressed="' + (fm.source === x[0]) + '" onclick="setSrc(\'' + x[0].replace(/'/g, "\\'") + '\')">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
     (fm.source === 'Autre' ? '<input id="autre" value="' + esc(fm.autre) + '" oninput="S.form.autre=this.value" placeholder="Dites-nous où (radio, salon, site...)" style="margin-top:8px" maxlength="50">' : '');
 }
-function setSrc(v){ var y = window.scrollY; S.form.source = S.form.source === v ? '' : v; render(); window.scrollTo(0, y); }
+function setSrc(v){ var y = window.scrollY; S.form.source = S.form.source === v ? '' : v; S.just = S.form.source ? { g: 'src', id: v } : null; if(S.just) buzz(); render(); window.scrollTo(0, y); }
 function srcValue(){ var fm = S.form; if(fm.source !== 'Autre') return fm.source || ''; return fm.autre.trim() ? 'Autre : ' + fm.autre.trim().slice(0, 50) : 'Autre'; }
 function render(){
   if(S.sent) return renderOk();
   var P = S.page, c = calc(), fm = S.form;
   var h = '<div class="brand"><img class="hz-on-dark" src="logos/logo-horizontal-clair-fondsombre.png" alt="' + esc(P.marque || 'Henzo Studio') + '"><img class="hz-on-light" src="logos/logo-horizontal-sombre-fondclair.png" alt="' + esc(P.marque || 'Henzo Studio') + '"></div><h1>Réserver ma séance</h1>' + (P.intro ? '<p class="intro">' + esc(P.intro) + '</p>' : '') + parHtml() + promoHtml();
-  var col = curCol(), k = 1;
+  var col = curCol(), k = 1, selF = S.f.filter(function(x){ return x.id === S.sel; })[0];
   if(S.cols.length > 1){
-    h += '<h2>' + (k++) + '. Votre séance</h2><div class="cols" data-g="cols">' + S.cols.map(function(x){
+    h += '<h2>' + (k++) + '. Votre séance' + chip(col ? col.nom : '') + '</h2><div class="cols" data-g="cols">' + S.cols.map(function(x){
       var pr = S.all.filter(function(t){ return t.collection_id === x.id; }).map(function(t){ return Number(t.price) || 0; });
-      return '<button class="' + (S.col === x.id ? 'on' : '') + '" onclick="pickCol(' + x.id + ')"><b>' + esc(x.nom) + '</b><span>' + (pr.length ? 'À partir de ' + F(Math.min.apply(null, pr)) : '') + '</span></button>';
+      return '<button class="' + (S.col === x.id ? 'on' : '') + (J('col', x.id) ? ' just' : '') + '" aria-pressed="' + (S.col === x.id) + '" onclick="pickCol(' + x.id + ')"><b>' + esc(x.nom) + '</b><span>' + (pr.length ? 'À partir de ' + F(Math.min.apply(null, pr)) : '') + '</span>' + (S.col === x.id ? '<i class="ck">' + tick + '</i>' : '') + '</button>';
     }).join('') + '</div>';
   }
   if(S.f.length){
-    h += '<h2>' + (k++) + '. Votre ' + (S.cols.length ? 'pack' : 'formule') + (col && S.cols.length === 1 ? ' - ' + esc(col.nom) : '') + '</h2><div data-g="packs">';
+    h += '<h2>' + (k++) + '. Votre ' + (S.cols.length ? 'pack' : 'formule') + (col && S.cols.length === 1 ? ' - ' + esc(col.nom) : '') + chip(selF ? selF.name : '') + '</h2><div data-g="packs">';
     S.f.forEach(function(x){
       var d = detLines(x).join(' · '), star = col && col.vedette_id === x.id;
-      h += '<button class="f' + (S.sel === x.id ? ' on' : '') + '" onclick="pick(' + x.id + ')"><span class="chk">' + (S.sel === x.id ? tick : '') + '</span><div class="d"><b>' + esc(x.name) + (star ? '<i class="tag">Le plus choisi</i>' : '') + '</b>' + (d ? '<span class="x">' + esc(d) + '</span>' : '') + '</div><span class="p">' + (Number(x.prix_barre) > Number(x.price) ? '<del style="display:block;font-size:12px;font-weight:600;opacity:.6">' + F(x.prix_barre) + '</del>' : '') + F(x.price) + '</span></button>';
+      h += '<button class="f' + (S.sel === x.id ? ' on' : '') + (J('f', x.id) ? ' just' : '') + '" aria-pressed="' + (S.sel === x.id) + '" onclick="pick(' + x.id + ')"><span class="chk">' + (S.sel === x.id ? tick : '') + '</span><div class="d"><b>' + esc(x.name) + (star ? '<i class="tag">Le plus choisi</i>' : '') + '</b>' + (d ? '<span class="x">' + esc(d) + '</span>' : '') + '</div><span class="p">' + (Number(x.prix_barre) > Number(x.price) ? '<del style="display:block;font-size:12px;font-weight:600;opacity:.6">' + F(x.prix_barre) + '</del>' : '') + F(x.price) + '</span></button>';
     });
     h += '</div>';
   } else if(S.cols.length > 1) h += '<p class="intro" style="margin-top:12px;font-size:14px">Choisissez d\'abord le type de séance.</p>';
   if(S.o.length){
     h += '<h2>Options (facultatif)</h2><div data-g="opts">';
     S.o.forEach(function(x){
-      h += '<div class="o"><div class="d"><b>' + esc(x.name) + '</b><span>+' + F(x.price) + (UNITS[x.unit] ? ' ' + UNITS[x.unit] : '') + '</span></div><div class="st"><button onclick="qty(' + x.id + ',-1)">-</button><b>' + (S.qty[x.id] || 0) + '</b><button onclick="qty(' + x.id + ',1)">+</button></div></div>';
+      var n = S.qty[x.id] || 0;
+      h += '<div class="o' + (n ? ' on' : '') + (J('o', x.id) && n ? ' just' : '') + '"><div class="d"><b>' + esc(x.name) + '</b><span>+' + F(x.price) + (UNITS[x.unit] ? ' ' + UNITS[x.unit] : '') + '</span>' + (n ? '<em class="tt">Ajouté : ' + F(Number(x.price) * n) + '</em>' : '') + '</div><div class="st"><button aria-label="Moins" onclick="qty(' + x.id + ',-1)">-</button><b class="' + (J('o', x.id) ? 'bump' : '') + '">' + n + '</b><button aria-label="Plus" onclick="qty(' + x.id + ',1)">+</button></div></div>';
     });
     h += '</div>';
   }
@@ -274,9 +323,10 @@ function render(){
     (P.notes ? '<p class="intro" style="margin-top:8px;font-size:13px">' + esc(P.notes) + '</p>' : '') +
     '<div class="foot">' + esc(P.marque || 'Henzo Studio') + ' · ' + esc(P.adresse || 'Ahougnansou, en face du Restaurant Le Rosier · Bouaké') + '</div>';
   document.getElementById('app').innerHTML = h;
+  S.just = null;                      // l'animation ne joue qu'une fois
 }
-function pick(id){ S.sel = S.sel === id ? null : id; render(); }
-function qty(id, d){ S.qty[id] = Math.max(0, (S.qty[id] || 0) + d); render(); }
+function pick(id){ S.sel = S.sel === id ? null : id; S.just = S.sel ? { g: 'f', id: id } : null; if(S.sel) buzz(); render(); }
+function qty(id, d){ var avant = S.qty[id] || 0; S.qty[id] = Math.max(0, avant + d); S.just = S.qty[id] !== avant ? { g: 'o', id: id } : null; if(S.just) buzz(); render(); }
 async function envoyer(){
   var fm = S.form, err = document.getElementById('err'); err.textContent = '';
   if(S.cols.length > 1 && !curCol()){ err.textContent = 'Choisissez le type de séance.'; return; }
