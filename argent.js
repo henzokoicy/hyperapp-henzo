@@ -1466,6 +1466,7 @@ function agSideDo(k){
     kits: () => call(window.prKits),
     contrats: () => call(window.ctListe),
     portail: () => call(window.portailOuvrir),
+    identite: () => call(window.identiteOuvrir),
     equipe: () => { if(typeof CRM === 'undefined' || typeof crmRender !== 'function') return false; CRM.view = 'equipe'; agGoTab('clients'); setTimeout(() => { try { CRM.view = 'equipe'; crmRender(); } catch(e){} }, 150); return true; }
   }[k];
   let ok = false;
@@ -1474,7 +1475,7 @@ function agSideDo(k){
   if(!ok && !agSideDo.silent){ try { agToast('Chargement en cours... réessaie dans un instant'); } catch(e){} }
 }
 // ---- On se souvient de l'outil ouvert (Fichiers, Mes liens, Coffre-fort, une checklist...) : au retour dans l'app, on le rouvre ----
-const AG_TOOLS = { files: '#hcSheet', liens: '#lkSheet', lecteur: '#lcSheet', coffre: '#cfWrap', notifs: '#otNt', data: '#otData', perso: '#nsApp', vision: '#hzVision', aide: '#caSheet', legende: '#lgSheet', proforma: '#pfSheet', prvue: '#prVue' };
+const AG_TOOLS = { identite: '#idvSheet', files: '#hcSheet', liens: '#lkSheet', lecteur: '#lcSheet', coffre: '#cfWrap', notifs: '#otNt', data: '#otData', perso: '#nsApp', vision: '#hzVision', aide: '#caSheet', legende: '#lgSheet', proforma: '#pfSheet', prvue: '#prVue' };
 const AG_TOOL_KEY = 'ag_tool';
 let agToolSeen = false;
 function agToolRead(){ try { const o = JSON.parse(localStorage.getItem(AG_TOOL_KEY) || 'null'); return o && AG_TOOLS[o.k] ? o : null; } catch(e){ return null; } }
@@ -1522,7 +1523,7 @@ const AG_STUDIO = [
   ['Séances et clients', [['tab', 'photo', 'Séances'], ['tab', 'clients', 'Clients'], ['tab', 'tarifs', 'Tarifs et devis']]],
   ['Factures et contrats', [['tool', 'proforma', 'Factures', 'card', 'pf'], ['tool', 'contrats', 'Contrats', 'note', 'ct']]],
   ['Préparation', [['tab', 'prep', 'Checklists'], ['tool', 'kits', 'Mes kits', 'bag', 'kt'], ['tab', 'materiel', 'Matériel']]],
-  ['Image et création', [['tab', 'galerie', 'Galerie'], ['tab', 'mood', 'Moodboard'], ['tab', 'creations', 'Créations'], ['tab', 'marketing', 'Marketing']]],
+  ['Image et création', [['tool', 'identite', 'Identité visuelle', 'palette', 'idv'], ['tab', 'galerie', 'Galerie'], ['tab', 'mood', 'Moodboard'], ['tab', 'creations', 'Créations'], ['tab', 'marketing', 'Marketing']]],
   ['Business et inspiration', [['tab', 'business', 'Business'], ['tab', 'inspiration', 'Inspiration'], ['tab', 'motiv', 'Motivation']]],
   ['Équipe', [['tool', 'equipe', 'Espace équipe', 'users', 'eq'], ['tool', 'portail', 'Portail équipe', 'users', 'pa']]]
 ];
@@ -1739,6 +1740,8 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Portail équipe (côté admin) : invitations, demandes en attente, rôles et droits (fichier portail-admin.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=8'; document.body.appendChild(sc); })();
+// Identité visuelle : couleurs, polices, logos, guide et atelier de retouche (fichier identite.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'identite.js?v=1'; document.body.appendChild(sc); })();
 // Page Séances : chaque séance est une ligne qui s'ouvre, boutons larges avec leur nom (fichier seances-liste.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'seances-liste.js?v=4'; document.body.appendChild(sc); })();
 // Numéro WhatsApp de préférence, case « sans WhatsApp », appel ou SMS à la place (fichier tel-whatsapp.js)

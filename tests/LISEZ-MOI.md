@@ -18,6 +18,8 @@ Chaque test doit finir par `N OK, 0 ECHEC`.
 | `test_genre_eq.js` | genre dans le formulaire d'une personne de l'équipe |
 | `test_wa_galerie.js` | case « sans WhatsApp » dans les formulaires de la galerie |
 | `test_demarrage_rapide.js` | ouverture rapide : copie des données sur l'appareil (vraies fonctions de `app.js`) |
+| `test_identite.js` | `identite.js` : page Identité visuelle (couleurs, polices, logos, guide, atelier, IA, enregistrement), lisibilité dans les 3 thèmes |
+| `test_identite_app.js` | la vraie `index.html` : le bouton « Identité visuelle » est dans le menu et ouvre la page |
 | `test_sw.js` | service worker (`OneSignalSDKWorker.js`) : copie d'abord, mise à jour derrière, hors ligne |
 
 ## Mesures (pas des tests « réussi / échoué »)
