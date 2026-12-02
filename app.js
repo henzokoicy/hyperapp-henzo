@@ -173,6 +173,7 @@ async function handleLogout(){
     console.warn(e);
   }
 
+  try { if(typeof hzSnapEffacer === 'function') await hzSnapEffacer(); } catch(e){}   // la copie des données de cet appareil est effacée
   await sb.auth.signOut();
   location.reload();
 }
@@ -243,15 +244,36 @@ async function loadAllData(){
     sb.from('goal_reminders').select('*').order('created_at', {ascending:false})
   ]);
 
-  txs           = txRes.data       || [];
-  coffres       = goalRes.data     || [];
-  clients       = clientRes.data   || [];
-  shoots        = shootRes.data    || [];
-  reminders     = reminderRes.data || [];
-  savedIdeas    = ideaRes.data     || [];
-  inspirations  = inspRes.data     || [];
-  notes         = noteRes.data     || [];
-  goalReminders = goalRemRes.data  || [];
+  // Une réponse en erreur (réseau coupé...) ne vide JAMAIS ce qui est déjà affiché
+  if(!txRes.error)      txs           = txRes.data       || [];
+  if(!goalRes.error)    coffres       = goalRes.data     || [];
+  if(!clientRes.error)  clients       = clientRes.data   || [];
+  if(!shootRes.error)   shoots        = shootRes.data    || [];
+  if(!reminderRes.error) reminders    = reminderRes.data || [];
+  if(!ideaRes.error)    savedIdeas    = ideaRes.data     || [];
+  if(!inspRes.error)    inspirations  = inspRes.data     || [];
+  if(!noteRes.error)    notes         = noteRes.data     || [];
+  if(!goalRemRes.error) goalReminders = goalRemRes.data  || [];
+
+  // Copie sur cet appareil pour le prochain démarrage instantané (seulement si tout est arrivé sans erreur)
+  const toutOk = [txRes, goalRes, clientRes, shootRes, reminderRes, ideaRes, inspRes, noteRes, goalRemRes].every(r => r && !r.error);
+  if(toutOk && typeof hzSnapEcrire === 'function'){
+    try { hzSnapEcrire(user.id, { txs, coffres, clients, shoots, reminders, savedIdeas, inspirations, notes, goalReminders }); } catch(e){}
+  }
+}
+
+// Mise à jour en arrière-plan après un démarrage instantané : vraies données du serveur, puis l'écran se rafraîchit
+async function hzActualiserEnFond(){
+  try {
+    await loadAllData();
+    const ecrit = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    const feuille = typeof otSheetOpen === 'function' && otSheetOpen();
+    if(!ecrit && !feuille && typeof refreshAll === 'function'){
+      const y = window.scrollY;
+      refreshAll();
+      window.scrollTo(0, y);
+    }
+  } catch(e){ console.warn('mise à jour en arrière-plan', e); }
 }
 
 // ============================================================
@@ -314,10 +336,33 @@ async function startApp(){
 
   const L = window.hzChargement;           // écran de chargement (chargement.js) : 0 à 100 %
   const user = await getCurrentUser();
+
+  // Démarrage instantané : si cet appareil garde une copie de tes données, on s'en sert tout de suite
+  // et on les met à jour en arrière-plan (snap-donnees.js). Sinon (1re ouverture) : chargement normal.
+  let snap = null;
+  if(user && typeof hzSnapLire === 'function'){ try { snap = await hzSnapLire(user.id); } catch(e){ snap = null; } }
+
   if(user){
-    if(L) L.etape(60, 'Ouverture de ton profil...');
-    await loadProfileFromSupabase();
-    updateUserDisplay(user);
+    if(snap){
+      updateUserDisplay(user);
+      loadProfileFromSupabase();           // le profil se met à jour sans qu'on l'attende
+    } else {
+      if(L) L.etape(60, 'Ouverture de ton profil...');
+      await loadProfileFromSupabase();
+      updateUserDisplay(user);
+    }
+  }
+
+  if(snap){
+    const d = snap.donnees || {};
+    txs = d.txs || []; coffres = d.coffres || []; clients = d.clients || []; shoots = d.shoots || [];
+    reminders = d.reminders || []; savedIdeas = d.savedIdeas || []; inspirations = d.inspirations || [];
+    notes = d.notes || []; goalReminders = d.goalReminders || [];
+    if(L) L.etape(92, 'Mise en place de ton espace...');
+    init();
+    restoreLastTab();
+    hzActualiserEnFond();                  // sans attendre : les vraies données arrivent et l'écran se met à jour
+    return;
   }
 
   if(L) L.etape(70, 'Chargement de tes données...');
