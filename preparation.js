@@ -100,9 +100,9 @@ function prConseils(p){
 function prNiveau(pct){ return pct === 100 ? 'pret' : pct >= 75 ? 'presque' : pct >= 40 ? 'moitie' : 'debut'; }
 const PR_NIV = { pret: 'Tout est prêt', presque: 'Presque prêt', moitie: 'À moitié prêt', debut: 'À préparer' };
 
-// ---------- La page Idées > Préparer ----------
+// ---------- La page Studio > Checklists (dans « Gestion globale Henzo Studio ») ----------
 (function prPage(){
-  if(!AG_GROUPS.idees.tabs.includes('prep')) AG_GROUPS.idees.tabs.splice(1, 0, 'prep');
+  if(!AG_GROUPS.studio.tabs.includes('prep')) AG_GROUPS.studio.tabs.push('prep');
   AG_TAB_LABELS.prep = 'Checklist'; AG_TITLES.prep = 'Checklist'; if(typeof AG_TAB_ICONS !== 'undefined') AG_TAB_ICONS.prep = 'check';
   if(!document.getElementById('page-prep')){
     const ref = document.getElementById('page-notes'); const d = document.createElement('div');

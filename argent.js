@@ -25,8 +25,8 @@ const AG_KINDS = {
 
 const AG_GROUPS = {
   accueil: { label: 'Accueil', icon: 'home',     tabs: ['dash'] },
-  argent:  { label: 'Argent',  icon: 'wallet',   tabs: ['argent', 'coffres', 'objectifs', 'historique', 'materiel'] },
-  studio:  { label: 'Studio',  icon: 'camera',   tabs: ['photo', 'clients', 'mood', 'galerie', 'tarifs', 'marketing', 'creations'] },
+  argent:  { label: 'Argent',  icon: 'wallet',   tabs: ['argent', 'coffres', 'objectifs', 'historique'] },
+  studio:  { label: 'Studio',  icon: 'camera',   tabs: ['photo', 'clients', 'mood', 'galerie', 'tarifs', 'marketing', 'creations', 'materiel'] },
   idees:   { label: 'Idées',   icon: 'bulb',     tabs: ['notes', 'business', 'inspiration', 'motiv'] },
   coach:   { label: 'Coach',   icon: 'sparkles', tabs: ['ia'] }
 };
@@ -1457,11 +1457,15 @@ function agSideDo(k){
     vision: () => call(window.visionOuvrir),
     aide: () => call(window.caOuvrir),
     legende: () => call(window.legendeOuvrir),
-    proforma: () => call(window.pfOuvrir)
+    proforma: () => call(window.pfOuvrir),
+    kits: () => call(window.prKits),
+    contrats: () => call(window.ctListe),
+    portail: () => call(window.portailOuvrir),
+    equipe: () => { if(typeof CRM === 'undefined' || typeof crmRender !== 'function') return false; CRM.view = 'equipe'; agGoTab('clients'); setTimeout(() => { try { CRM.view = 'equipe'; crmRender(); } catch(e){} }, 150); return true; }
   }[k];
   let ok = false;
   try { ok = !!(run && run()); } catch(e){ ok = false; }
-  if(ok) agToolNote({ k });
+  if(ok && AG_TOOLS[k]) agToolNote({ k });
   if(!ok && !agSideDo.silent){ try { agToast('Chargement en cours... réessaie dans un instant'); } catch(e){} }
 }
 // ---- On se souvient de l'outil ouvert (Fichiers, Mes liens, Coffre-fort, une checklist...) : au retour dans l'app, on le rouvre ----
@@ -1504,6 +1508,41 @@ function agTidyUserMenu(){
     new MutationObserver(() => { um.querySelectorAll(AG_UM_OUT).forEach(b => b.remove()); }).observe(um, { childList: true });
   }
 }
+// ------------------------------------------------------------
+// GESTION GLOBALE HENZO STUDIO : un seul groupe qui rassemble tout ce qui gère le studio
+// Chaque ligne : ['tab', onglet, nom] (une page) ou ['tool', clé, nom, icône, préfixe] (une fenêtre / un outil).
+// Le préfixe garde les anciens noms de classes (pf-side, hc-drawer...) que d'autres fichiers utilisent.
+// ------------------------------------------------------------
+const AG_STUDIO = [
+  ['Séances et clients', [['tab', 'photo', 'Séances'], ['tab', 'clients', 'Clients'], ['tab', 'tarifs', 'Tarifs et devis']]],
+  ['Factures et contrats', [['tool', 'proforma', 'Factures', 'card', 'pf'], ['tool', 'contrats', 'Contrats', 'note', 'ct']]],
+  ['Préparation', [['tab', 'prep', 'Checklists'], ['tool', 'kits', 'Mes kits', 'bag', 'kt'], ['tab', 'materiel', 'Matériel']]],
+  ['Image et création', [['tab', 'galerie', 'Galerie'], ['tab', 'mood', 'Moodboard'], ['tab', 'creations', 'Créations'], ['tab', 'marketing', 'Marketing']]],
+  ['Fichiers et liens', [['tool', 'files', 'Fichiers', 'cloud', 'hc'], ['tool', 'liens', 'Mes liens', 'link', 'lk'], ['tool', 'lecteur', 'Lecteur d\'images', 'image', 'lc'], ['tool', 'coffre', 'Coffre-fort', 'key', 'cf']]],
+  ['Équipe', [['tool', 'equipe', 'Espace équipe', 'users', 'eq'], ['tool', 'portail', 'Portail équipe', 'users', 'pa']]]
+];
+function agStudioHtml(mode){
+  const side = mode === 'side';
+  return AG_STUDIO.map(([titre, L]) => {
+    const lignes = L.map(l => {
+      if(l[0] === 'tab'){
+        const t = l[1];
+        if(!AG_TAB_LABELS[t] && t !== 'prep') return '';
+        if(t === 'prep' && !AG_TAB_LABELS.prep) return '';   // la page Checklist s'ajoute un peu plus tard : le menu est refait à ce moment
+        const ic = AG_TAB_ICONS[t] || 'bag';
+        return side
+          ? `<button class="ag-side-it" data-tab="${t}" onclick="agGoTab('${t}')"><span class="si">${agIcon(ic, 18)}</span><span class="sl">${l[2]}</span><span class="sc">${agIcon('chev', 16)}</span></button>`
+          : `<button class="drawer-nav" data-tab="${t}" onclick="drawerNavigate('${t}')"><span class="nav-icon">${agIcon(ic, 16)}</span><span>${l[2]}</span></button>`;
+      }
+      const [, k, label, ic, pre] = l;
+      return side
+        ? `<button class="ag-side-it ${pre}-side" type="button" onclick="agSideDo('${k}')"><span class="si">${agIcon(ic, 18)}</span><span class="sl">${label}</span></button>`
+        : `<button class="drawer-nav ${pre}-drawer" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agSideDo('${k}')"><span class="nav-icon">${agIcon(ic, 16)}</span><span>${label}</span></button>`;
+    }).join('');
+    return lignes ? `<div class="${side ? 'ag-side-sub' : 'drawer-sub'}">${titre}</div>${lignes}` : '';
+  }).join('');
+}
+
 function agBuildSide(){
   if(document.getElementById('agSide')) return;
   const side = document.createElement('aside');
@@ -1511,14 +1550,12 @@ function agBuildSide(){
   const item = t => `<button class="ag-side-it" data-tab="${t}" onclick="agGoTab('${t}')"><span class="si">${agIcon(AG_TAB_ICONS[t], 18)}</span><span class="sl">${AG_TAB_LABELS[t]}</span><span class="sc">${agIcon('chev', 16)}</span></button>`;
   const tool = (cls, ic, label, k) => `<button class="ag-side-it ${cls}" type="button" onclick="agSideDo('${k}')"><span class="si">${agIcon(ic, 18)}</span><span class="sl">${label}</span></button>`;
   const saved = agSideState();
-  const grp = (id, label, body, dflt) => `<details class="ag-side-grp" data-g="${id}"${(saved ? saved[id] : dflt) ? ' open' : ''}><summary class="ag-side-sec">${label}</summary>${body}</details>`;
+  const grp = (id, label, body, dflt) => `<details class="ag-side-grp" data-g="${id}"${(saved && id in saved ? saved[id] : dflt) ? ' open' : ''}><summary class="ag-side-sec">${label}</summary>${body}</details>`;
   side.innerHTML = `
     <div class="ag-side-brand"><span class="lg">H</span><span><b>Henzo Studio</b><small>Super App</small></span></div>
     ${item('dash')}
-    ${tool('pf-side', 'card', 'Factures', 'proforma')}
-    ${grp('outils', 'Fichiers et liens', tool('hc-side', 'cloud', 'Fichiers', 'files') + tool('lk-side', 'link', 'Mes liens', 'liens') + tool('lc-side', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-side', 'key', 'Coffre-fort', 'coffre'), true)}
+    ${grp('gestion', 'Gestion globale Henzo Studio', agStudioHtml('side'), true)}
     ${grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(item).join(''), false)}
-    ${grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(item).join(''), false)}
     ${grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(item).join(''), false)}
     ${item('ia')}
     <div class="ag-side-foot">
@@ -1606,11 +1643,10 @@ function agFixDrawer(){
     const saved = (() => { try { return JSON.parse(localStorage.getItem('ag_drawer_open') || 'null'); } catch(e){ return null; } })();
     const tab = t => `<button class="drawer-nav" data-tab="${t}" onclick="drawerNavigate('${t}')"><span class="nav-icon">${agIcon(AG_TAB_ICONS[t], 16)}</span><span>${AG_TAB_LABELS[t]}</span></button>`;
     const tool = (cls, ic, label, k) => `<button class="drawer-nav ${cls}" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agSideDo('${k}')"><span class="nav-icon">${agIcon(ic, 16)}</span><span>${label}</span></button>`;
-    const grp = (id, label, body, dflt) => `<details class="drawer-grp" data-g="${id}"${(saved ? saved[id] : dflt) ? ' open' : ''}><summary class="drawer-section-title">${label}</summary>${body}</details>`;
-    sec.innerHTML = tab('dash') + tool('pf-drawer', 'card', 'Factures', 'proforma')
-      + grp('outils', 'Fichiers et liens', tool('hc-drawer', 'cloud', 'Fichiers', 'files') + tool('lk-drawer', 'link', 'Mes liens', 'liens') + tool('lc-drawer', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-drawer', 'key', 'Coffre-fort', 'coffre'), true)
+    const grp = (id, label, body, dflt) => `<details class="drawer-grp" data-g="${id}"${(saved && id in saved ? saved[id] : dflt) ? ' open' : ''}><summary class="drawer-section-title">${label}</summary>${body}</details>`;
+    sec.innerHTML = tab('dash')
+      + grp('gestion', 'Gestion globale Henzo Studio', agStudioHtml('drawer'), true)
       + grp('argent', 'Argent', AG_GROUPS.argent.tabs.map(tab).join(''), false)
-      + grp('studio', 'Studio', AG_GROUPS.studio.tabs.map(tab).join(''), false)
       + grp('idees', 'Idées', AG_GROUPS.idees.tabs.map(tab).join(''), false)
       + tab('ia')
       + grp('reglages', 'Réglages et aide',
@@ -1681,7 +1717,7 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'contexte-henzo.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'business-ia.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'extras.js?v=6'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=37'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=3'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=3', 'contrats.js?v=2', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=38'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=3'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=3', 'contrats.js?v=2', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'coach2.js?v=5'; sc.onload = () => { const fm = document.createElement('script'); fm.src = 'formation.js?v=1'; document.body.appendChild(fm); const n = document.createElement('script'); n.src = 'negociation-devis.js?v=1'; document.body.appendChild(n); const j = document.createElement('script'); j.src = 'journee.js?v=1'; j.onload = () => { const b = document.createElement('script'); b.src = 'bienetre.js?v=1'; document.body.appendChild(b); }; document.body.appendChild(j); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'equipe.js?v=4'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'messages.js?v=4'; document.body.appendChild(sc); })();
@@ -1695,7 +1731,7 @@ agSetupInstall();
 // Légende des boutons : l'image de chaque bouton sans nom et ce qu'il fait (fichier legende.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Portail équipe (côté admin) : invitations, demandes en attente, rôles et droits (fichier portail-admin.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=4'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=5'; document.body.appendChild(sc); })();
 // Créations : affiches, stories, mosaïques, cadres, carrousels (fichier creations.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'creations.js?v=9'; sc.onload = () => { const a = document.createElement('script'); a.src = 'animations.js?v=8'; a.onload = () => { const b = document.createElement('script'); b.src = 'montage.js?v=7'; b.onload = () => { const c = document.createElement('script'); c.src = 'styles-montage.js?v=6'; c.onload = () => { const d = document.createElement('script'); d.src = 'video-plus.js?v=2'; d.onload = () => { const e = document.createElement('script'); e.src = 'rushs.js?v=2'; e.onload = () => { const m1 = document.createElement('script'); m1.src = 'montage-plus.js?v=1'; m1.onload = () => { const m2 = document.createElement('script'); m2.src = 'rythme.js?v=1'; m2.onload = () => { const m3 = document.createElement('script'); m3.src = 'musique-libre.js?v=1'; m3.onload = () => { const f = document.createElement('script'); f.src = 'crea-brouillons.js?v=5'; f.onload = () => { const h = document.createElement('script'); h.src = 'brouillons-ligne.js?v=1'; h.onload = () => { const g = document.createElement('script'); g.src = 'editeur.js?v=2'; g.onload = () => { const mp = document.createElement('script'); mp.src = 'montage-pro.js?v=1'; mp.onload = () => { const mb = document.createElement('script'); mb.src = 'montage-pistes.js?v=1'; mb.onload = () => { const mc = document.createElement('script'); mc.src = 'montage-medias.js?v=2'; mc.onload = () => { const md = document.createElement('script'); md.src = 'montage-reglages.js?v=1'; md.onload = () => { const me = document.createElement('script'); me.src = 'montage-securite.js?v=1'; me.onload = () => { const mf = document.createElement('script'); mf.src = 'montage-transitions.js?v=1'; document.body.appendChild(mf); }; document.body.appendChild(me); }; document.body.appendChild(md); }; document.body.appendChild(mc); }; document.body.appendChild(mb); }; document.body.appendChild(mp); }; document.body.appendChild(g); }; document.body.appendChild(h); }; document.body.appendChild(f); }; document.body.appendChild(m3); }; document.body.appendChild(m2); }; document.body.appendChild(m1); }; document.body.appendChild(e); }; document.body.appendChild(d); }; document.body.appendChild(c); }; document.body.appendChild(b); }; document.body.appendChild(a); }; document.body.appendChild(sc); })();
 

@@ -391,22 +391,8 @@ async function paBadge(){
     });
   } catch(e){}
 }
-function paBoutons(){
-  const foot = document.querySelector('#agSide .ag-side-foot');
-  if(foot && !foot.querySelector('.pa-side')){
-    const b = document.createElement('button'); b.className = 'ag-side-it pa-side'; b.type = 'button';
-    b.innerHTML = `<span class="si">${agIcon('users', 18)}</span><span class="sl">Portail équipe</span>`; b.onclick = () => paOuvrir();
-    foot.insertBefore(b, foot.firstChild);
-  }
-  const th = document.querySelector('.drawer-nav.ag-theme-btn');
-  if(th && !document.querySelector('.drawer-nav.pa-drawer')){
-    const b = document.createElement('button'); b.className = 'drawer-nav pa-drawer'; b.type = 'button';
-    b.innerHTML = `<span class="nav-icon">${agIcon('users', 16)}</span><span>Portail équipe</span>`;
-    b.onclick = () => { if(typeof closeDrawer === 'function') closeDrawer(); paOuvrir(); };
-    th.parentElement.insertBefore(b, th);
-  }
-  paBadge();
-}
+// Les boutons « Portail équipe » sont dans le groupe « Gestion globale Henzo Studio » (voir argent.js) : ici on ne met à jour que la pastille.
+function paBoutons(){ paBadge(); }
 window.portailOuvrir = paOuvrir;
 paBoutons(); setTimeout(paBoutons, 1500); setTimeout(paBoutons, 4000); setInterval(paBadge, 60000);
 
