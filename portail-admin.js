@@ -19,14 +19,27 @@ const DROITS = [
   { k: 'planning', t: 'Séances et planning', o: [['', 'Aucun'], ['voir', 'Voir']] },
   { k: 'taches', t: 'Tâches de l\'équipe', o: [['', 'Aucun'], ['voir', 'Voir'], ['valider', 'Voir et valider']] }
 ];
+// Actions précises (cases à cocher). Vérifiées par la base : le membre ne peut rien faire qui ne soit pas coché.
+// Par séance : s'appliquent à chaque séance partagée (réglables séance par séance).
+const ACT_SEANCE = [
+  { g: 'Checklist', L: [['item_ajouter', 'Proposer d\'ajouter un élément'], ['item_retirer', 'Proposer de retirer un élément'], ['valider_tout', 'Valider toute la checklist'], ['retour', 'Confirmer le retour du matériel']] },
+  { g: 'Séance et planning', L: [['presence', 'Confirmer sa présence'], ['arrive', 'Marquer « arrivé »'], ['termine', 'Marquer « séance terminée »']] },
+  { g: 'Rapport et photos', L: [['rapport', 'Écrire un rapport de fin de séance'], ['photo_joindre', 'Joindre des photos à la séance']] }
+];
+// Globales : sur la fiche du membre.
+const ACT_GLOBAL = [{ g: 'Tâches', L: [['tache_creer', 'Créer une tâche pour lui-même'], ['tache_joindre', 'Joindre une photo à une tâche']] }];
+const CLES_SEANCE = ACT_SEANCE.reduce((a, g) => a.concat(g.L.map(x => x[0])), []);
+const nomAction = k => { let n = k; ACT_SEANCE.concat(ACT_GLOBAL).forEach(g => g.L.forEach(x => { if(x[0] === k) n = x[1]; })); return n; };
 const ROLES_DEFAUT = [
-  { nom: 'Assistant', droits: { checklist: 'cocher', kits: 'voir', taches: 'voir' } },
-  { nom: 'Maquilleuse', droits: { checklist: 'voir' } },
-  { nom: 'Vidéaste', droits: { checklist: 'voir', kits: 'voir' } }
+  { nom: 'Assistant', droits: { checklist: 'cocher', kits: 'voir', taches: 'voir', valider_tout: true, retour: true, arrive: true, termine: true, presence: true, item_ajouter: true, tache_creer: true } },
+  { nom: 'Maquilleuse', droits: { checklist: 'voir', presence: true, arrive: true, termine: true } },
+  { nom: 'Vidéaste', droits: { checklist: 'voir', kits: 'voir', presence: true, arrive: true, termine: true, rapport: true, photo_joindre: true } }
 ];
 const STATUTS = { en_attente: 'En attente', accepte: 'Accepté', refuse: 'Refusé', retire: 'Accès retiré' };
 const ACTIONS = { demande: 'A demandé l\'accès', membre_modifie: 'Accès ou droits modifiés', acces_donne: 'Séance partagée', acces_modifie: 'Niveau sur une séance modifié', acces_retire: 'Séance retirée', coche: 'A coché un élément',
-  kit_partage: 'Kit partagé', kit_retire: 'Kit retiré', tache_donnee: 'Tâche donnée', tache_faite: 'A fait une tâche', tache_validee: 'Tâche validée', tache_rouverte: 'Tâche rouverte' };
+  kit_partage: 'Kit partagé', kit_retire: 'Kit retiré', tache_donnee: 'Tâche donnée', tache_faite: 'A fait une tâche', tache_validee: 'Tâche validée', tache_rouverte: 'Tâche rouverte',
+  action_presence: 'A confirmé sa présence', action_arrive: 'Est arrivé', action_termine: 'A terminé la séance', action_item_ajoute: 'Propose un élément', action_item_retire: 'Propose de retirer un élément',
+  action_valide_tout: 'A validé toute la checklist', action_retour_materiel: 'A confirmé le retour du matériel', action_rapport: 'A écrit un rapport', action_photo: 'A ajouté une photo' };
 
 const ST = { uid: null, roles: [], membres: [], draft: {}, roleId: null };
 
@@ -58,10 +71,17 @@ async function charger(){
 // ---------- Petits morceaux d'écran ----------
 function resume(d){
   const l = DROITS.filter(x => d && d[x.k]).map(x => { const o = x.o.find(v => v[0] === d[x.k]); return x.t + ' : ' + (o ? o[1].toLowerCase() : d[x.k]); });
+  const nb = Object.keys(d || {}).filter(k => d[k] === true).length;
+  if(nb) l.push(nb + ' action' + (nb > 1 ? 's' : '') + ' précise' + (nb > 1 ? 's' : ''));
   return l.length ? l.join(' - ') : 'Aucun droit';
 }
+function cases(d, groupes){
+  return groupes.map(g => `<div class="pa-dr"><b>${E(g.g)}</b><div class="pa-cks">${g.L.map(x => `<button type="button" class="pa-ck${d[x[0]] === true ? ' on' : ''}" data-ck="${x[0]}" aria-pressed="${d[x[0]] === true}"><span class="pa-bx"></span>${E(x[1])}</button>`).join('')}</div></div>`).join('');
+}
 function widget(d){
-  return DROITS.map(x => `<div class="pa-dr"><b>${E(x.t)}</b><div class="pa-seg" data-k="${x.k}">${x.o.map(o => `<button type="button" data-v="${o[0]}" class="${(d[x.k] || '') === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div></div>`).join('');
+  return DROITS.map(x => `<div class="pa-dr"><b>${E(x.t)}</b><div class="pa-seg" data-k="${x.k}">${x.o.map(o => `<button type="button" data-v="${o[0]}" class="${(d[x.k] || '') === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div></div>`).join('') +
+    '<div class="pa-sec">Actions précises sur une séance</div><p class="pa-p small">Cochées d\'office quand tu partages une séance. Tu peux les changer séance par séance.</p>' + cases(d, ACT_SEANCE) +
+    '<div class="pa-sec">Actions précises sur les tâches</div>' + cases(d, ACT_GLOBAL);
 }
 function ouvrir(id, html, on){
   const bg = agSheet(id, html);
@@ -70,6 +90,12 @@ function ouvrir(id, html, on){
     if(seg){
       const g = seg.parentElement; ST.draft[g.dataset.k] = seg.dataset.v;
       Array.prototype.forEach.call(g.children, b => b.classList.toggle('on', b === seg));
+      return;
+    }
+    const ck = ev.target.closest('.pa-ck[data-ck]');
+    if(ck && !ck.closest('.pa-acts')){
+      const k = ck.dataset.ck; ST.draft[k] = ST.draft[k] === true ? false : true;
+      ck.classList.toggle('on', ST.draft[k]); ck.setAttribute('aria-pressed', String(ST.draft[k]));
       return;
     }
     const a = ev.target.closest('[data-act]');
@@ -232,24 +258,49 @@ async function paPartager(prepId){
     if(r.error) throw r.error; acces = r.data || [];
   } catch(e){ agCloseSheet('paPart'); toast('Impossible de charger le partage', 'error'); return; }
   const actifs = ST.membres.filter(m => m.statut === 'accepte');
-  const niv = mid => { const a = acces.find(x => x.membre_id === mid); return a && a.droits ? (a.droits.checklist || 'voir') : ''; };
+  const dr = mid => { const a = acces.find(x => x.membre_id === mid); return a && a.droits ? a.droits : null; };
+  const niv = mid => { const d = dr(mid); return d ? (d.checklist || 'voir') : ''; };
   ouvrir('paPart', `<h3>Partager cette séance</h3>
     <p class="pa-p">Choisis ce que chaque personne peut faire <b>sur cette séance seulement</b>. Elle ne voit rien d'autre de toi. « Aucun » retire l'accès tout de suite.</p>
     ${actifs.length ? actifs.map(m => {
-      const r = ST.roles.find(x => x.id === m.role_id);
-      return `<div class="pa-dr"><b>${E(nomDe(m))}${r ? ' <small class="pa-sm">' + E(r.nom) + '</small>' : ''}</b><div class="pa-lvs" data-m="${E(m.membre_id)}">${NIVEAUX.map(o => `<button type="button" data-act="lv" data-v="${o[0]}" class="${niv(m.membre_id) === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div></div>`;
+      const r = ST.roles.find(x => x.id === m.role_id), d = dr(m.membre_id) || {};
+      return `<div class="pa-dr" data-bloc="${E(m.membre_id)}"><b>${E(nomDe(m))}${r ? ' <small class="pa-sm">' + E(r.nom) + '</small>' : ''}</b>
+        <div class="pa-lvs" data-m="${E(m.membre_id)}">${NIVEAUX.map(o => `<button type="button" data-act="lv" data-v="${o[0]}" class="${niv(m.membre_id) === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div>
+        <div class="pa-acts" ${niv(m.membre_id) ? '' : 'hidden'}><div class="pa-sec">Actions précises</div>${cases(d, ACT_SEANCE).replace(/class="pa-ck/g, 'data-act="ck" class="pa-ck')}</div></div>`;
     }).join('') : '<div class="ag-empty">Aucun membre accepté pour l\'instant.</div><button type="button" class="pa-b wide" data-act="portail">Ouvrir le portail équipe</button>'}`,
   async (act, el) => {
     if(act === 'portail'){ agCloseSheet('paPart'); return paOuvrir(); }
-    if(act !== 'lv') return;
-    const g = el.parentElement, mid = g.dataset.m, v = el.dataset.v;
-    if(el.classList.contains('on')) return;
+    if(act !== 'lv' && act !== 'ck') return;
+    const bloc = el.closest('[data-bloc]'), mid = bloc.dataset.bloc, g = bloc.querySelector('.pa-lvs');
+    const zone = bloc.querySelector('.pa-acts');
+    const lire = () => {
+      const on = g.querySelector('button.on'), d = { checklist: on ? on.dataset.v : '' };
+      Array.prototype.forEach.call(zone.querySelectorAll('.pa-ck.on'), c => { d[c.dataset.ck] = true; });
+      return d;
+    };
+    let v;
+    if(act === 'lv'){
+      v = el.dataset.v;
+      if(el.classList.contains('on')) return;
+      const avant = g.querySelector('button.on'), avantV = avant ? avant.dataset.v : '';
+      Array.prototype.forEach.call(g.children, b => b.classList.toggle('on', b === el));
+      // Premier partage : on coche d'office les actions de base de cette personne
+      if(!avantV && v){
+        const m = ST.membres.find(x => x.membre_id === mid), base = (m && m.droits) || {};
+        Array.prototype.forEach.call(zone.querySelectorAll('.pa-ck'), c => { const on = base[c.dataset.ck] === true; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+      }
+      zone.hidden = !v;
+    } else {
+      const cur = g.querySelector('button.on');
+      if(!cur || !cur.dataset.v) return;
+      el.classList.toggle('on'); el.setAttribute('aria-pressed', String(el.classList.contains('on')));
+      v = cur.dataset.v;
+    }
     let error;
     if(!v) ({ error } = await sb.from('portail_acces').delete().eq('membre_id', mid).eq('preparation_id', prepId));
-    else ({ error } = await sb.from('portail_acces').upsert({ admin_id: ST.uid, membre_id: mid, preparation_id: prepId, droits: { checklist: v } }, { onConflict: 'membre_id,preparation_id' }));
+    else ({ error } = await sb.from('portail_acces').upsert({ admin_id: ST.uid, membre_id: mid, preparation_id: prepId, droits: lire() }, { onConflict: 'membre_id,preparation_id' }));
     if(error){ toast('Impossible d\'enregistrer', 'error'); return; }
-    Array.prototype.forEach.call(g.children, b => b.classList.toggle('on', b === el));
-    toast(v ? 'Séance partagée' : 'Accès retiré');
+    toast(v ? 'Enregistré' : 'Accès retiré');
   });
 }
 window.portailPartager = paPartager;
@@ -289,7 +340,7 @@ async function paTaches(mid, nom){
     ouvrir('paTaches', `<h3>Tâches de ${E(nom)}</h3>
       <div class="pa-box"><b>Nouvelle tâche</b><input id="paTT" class="pa-in" maxlength="200" placeholder="Ex : recharger les batteries"><input id="paTD" class="pa-in" maxlength="500" placeholder="Détail (facultatif)"><label class="pa-lab" for="paTE">Pour le (facultatif)</label><input id="paTE" class="pa-in" type="date"><button type="button" class="pa-b ok wide" data-act="add">Donner la tâche</button></div>
       <div class="pa-sec">Tâches (${L.length})</div>
-      ${L.length ? L.map(t => `<div class="pa-att"><span class="pa-d"><b>${E(t.titre)}</b><small>${E(TACHE_FR[t.statut] || t.statut)}${t.echeance ? ' - pour le ' + E(t.echeance) : ''}${t.fait_le ? ' - faite le ' + E(quand(t.fait_le)) : ''}</small>${t.detail ? `<small>${E(t.detail)}</small>` : ''}${t.commentaire ? `<small>Commentaire : ${E(t.commentaire)}</small>` : ''}</span>
+      ${L.length ? L.map(t => `<div class="pa-att"><span class="pa-d"><b>${E(t.titre)}</b><small>${E(TACHE_FR[t.statut] || t.statut)}${t.echeance ? ' - pour le ' + E(t.echeance) : ''}${t.fait_le ? ' - faite le ' + E(quand(t.fait_le)) : ''}</small>${t.detail ? `<small>${E(t.detail)}</small>` : ''}${t.commentaire ? `<small>Commentaire : ${E(t.commentaire)}</small>` : ''}${t.photo_url && /^data:image\//.test(t.photo_url) ? `<img class="pa-big" src="${E(t.photo_url)}" alt="Photo jointe">` : ''}</span>
         <span class="pa-row">${t.statut === 'fait' ? `<button type="button" class="pa-b ok" data-act="valider" data-id="${t.id}">Valider</button>` : ''}${t.statut !== 'a_faire' ? `<button type="button" class="pa-b" data-act="rouvrir" data-id="${t.id}">Rouvrir</button>` : ''}<button type="button" class="pa-b no" data-act="suppr" data-id="${t.id}">Supprimer</button></span></div>`).join('') : '<div class="ag-empty">Aucune tâche.</div>'}`,
     async (act, el) => {
       const id = Number(el.dataset.id);
@@ -333,7 +384,10 @@ async function paSuivi(prepId){
       const p = await sb.from('preparations').select('titre,items').eq('id', prepId).maybeSingle();
       const c = await sb.from('portail_coches').select('*').eq('preparation_id', prepId).order('id');
       const a = await sb.from('portail_acces').select('membre_id,droits').eq('preparation_id', prepId);
-      if(p.error || c.error || a.error) throw (p.error || c.error || a.error);
+      const ax = await sb.from('portail_actions').select('*').eq('preparation_id', prepId).order('id');
+      if(p.error || c.error || a.error || ax.error) throw (p.error || c.error || a.error || ax.error);
+      const actions = ax.data || [];
+      actions.forEach(x => { if(x.photo_url) ST.photos['a' + x.id] = x.photo_url; });
       const items = ((p.data && p.data.items) || []).filter(i => i && i.nom && !i.inutile);
       const nomItem = {}; items.forEach(i => { nomItem[String(i.id)] = i.nom; });
       const coches = c.data || [], acces = a.data || [];
@@ -352,6 +406,9 @@ async function paSuivi(prepId){
           ${niv === 'voir' ? '' : `<div class="pa-bar"><i style="width:${pct}%"></i></div>`}
           ${sig.map(i => { const x = last[String(i.id)]; return `<div class="pa-sig"><b>${E(i.nom)}</b>${x.note ? '<span>' + E(x.note) + '</span>' : ''}${x.photo_url ? `<button type="button" data-act="img" data-id="${x.id}" class="pa-th"><img src="${E(x.photo_url)}" alt="Photo"></button>` : ''}</div>`; }).join('')}</div>`;
       });
+      if(actions.length){
+        h += '<div class="pa-sec">Actions de l\'équipe</div>' + actions.slice().reverse().map(x => `<div class="pa-act"><b>${E(nomM(x.membre_id))}</b> - ${E(ACTIONS['action_' + x.type] || x.type)}${x.item_ref ? ' : ' + E(x.item_ref) : ''}${x.note ? `<small>${E(x.note)}</small>` : ''}${x.photo_url ? `<button type="button" data-act="img" data-id="a${x.id}" class="pa-th"><img src="${E(x.photo_url)}" alt="Photo"></button>` : ''}<small>${E(quand(x.created_at))}</small></div>`).join('');
+      }
       const recents = coches.slice(-15).reverse();
       h += '<div class="pa-sec">Dernières actions</div>' + (recents.length ? recents.map(x => `<div class="pa-j"><span>${E(nomM(x.membre_id))} ${E(ETAT_FR[x.etat] || x.etat)} ${E(nomItem[x.item_ref] || 'un élément')}</span><small>${E(quand(x.created_at))}</small></div>`).join('') : '<div class="ag-empty">Rien pour l\'instant.</div>');
       h += '<button type="button" class="pa-b wide" data-act="maj">Actualiser</button>';
@@ -421,6 +478,14 @@ paBoutons(); setTimeout(paBoutons, 1500); setTimeout(paBoutons, 4000); setInterv
 .pa-sig{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)}.pa-sig b{font-size:13.5px;color:#ff453a}.pa-sig span{flex:1;font-size:13px;color:var(--text)}
 .pa-th{width:44px;height:44px;border-radius:10px;border:1px solid var(--border);padding:0;overflow:hidden;background:var(--card);cursor:pointer;flex:0 0 auto;width:44px!important}.pa-th img{width:100%;height:100%;object-fit:cover;display:block}
 .pa-big{width:100%;border-radius:12px;margin-top:8px}
+.pa-cks{display:flex;flex-direction:column;gap:6px}
+.pa-ck{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:13.5px;font-weight:600;text-align:left;cursor:pointer;width:100%!important;margin:0}
+.pa-ck.on{color:var(--text);border-color:var(--accent)}
+.pa-bx{flex:0 0 auto;width:22px;height:22px;border-radius:7px;border:2px solid var(--border);display:inline-block;position:relative}
+.pa-ck.on .pa-bx{background:var(--accent);border-color:var(--accent)}
+.pa-ck.on .pa-bx:after{content:'';position:absolute;left:6px;top:2px;width:5px;height:11px;border:solid var(--on-accent,#fff);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.pa-acts[hidden]{display:none}
+.pa-act{padding:8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)}.pa-act small{display:block;color:var(--muted)}
 .pa-badge{display:inline-block;min-width:20px;padding:1px 7px;border-radius:99px;background:var(--accent);color:var(--on-accent,#fff);font-size:11px;font-weight:700;text-align:center;margin-left:4px}`;
   document.head.appendChild(st);
 })();

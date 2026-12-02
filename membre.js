@@ -190,6 +190,14 @@
     vue('<div class="card"><span class="etat ok">Accès confirmé</span><h1>Mon espace</h1><div class="tabs">' + tabs + '</div><div id="mm"></div>' + corps + '<button class="lien" id="so">Se déconnecter</button></div>');
     Array.prototype.forEach.call(app.querySelectorAll('.seance'), function(b){ b.onclick = function(){ seance(Number(b.getAttribute('data-id'))); }; });
     app.onclick = clicEspace;
+    app.onchange = async function(ev){
+      var f = ev.target; if(!f || f.type !== 'file' || !f.getAttribute('data-tp') || !f.files || !f.files[0] || occupe) return;
+      occupe = true; var rp;
+      try { rp = await sb.rpc('portail_tache_photo', { p_id: Number(f.getAttribute('data-tp')), p_photo: await reduire(f.files[0]) }); } catch(e){ rp = { error: e }; }
+      occupe = false;
+      if(rp && rp.error) return refuse(rp.error);
+      espace('taches');
+    };
     document.getElementById('so').onclick = sortir;
   }
 
@@ -228,15 +236,19 @@
   async function corpsTaches(){
     var r = await sb.from('portail_taches').select('*').order('id', { ascending: false });
     if(r.error) throw r.error;
-    var l = r.data || [];
-    if(!l.length) return '<p>Henzo ne t\'a donné aucune tâche pour l\'instant.</p>';
+    var l = r.data || [], D = (courant && courant.membre && courant.membre.droits) || {};
+    var creer = D.tache_creer === true ? '<button type="button" class="act" data-t="nouvelle"><b>Nouvelle tâche</b></button>' +
+      '<div class="np" data-id="nouvelle"><input type="text" id="ntT" maxlength="200" placeholder="Ce que tu dois faire"><textarea id="ntD" maxlength="500" rows="2" placeholder="Détail (facultatif)"></textarea><div class="pm"></div><div class="rb"><button type="button" class="btn" data-t="creer">Ajouter</button><button type="button" class="btn sec" data-t="annuler">Annuler</button></div></div>' : '';
+    if(!l.length) return creer + '<p>Henzo ne t\'a donné aucune tâche pour l\'instant.</p>';
     var auj = new Date().toISOString().slice(0, 10);
-    return l.map(function(t){
+    return creer + l.map(function(t){
       var e = TACHE_ETAT[t.statut] || [t.statut, ''], retard = t.statut === 'a_faire' && t.echeance && t.echeance < auj;
       return '<div class="tache" data-id="' + esc(t.id) + '"><div class="nm"><b>' + esc(t.titre) + '</b>' +
         '<span class="etat ' + (retard ? 'bad' : e[1]) + '">' + esc(retard ? 'En retard' : e[0]) + '</span>' +
         (t.detail ? '<small>' + esc(t.detail) + '</small>' : '') + (t.echeance ? '<small>Pour le ' + esc(jolie(t.echeance)) + '</small>' : '') +
-        (t.commentaire ? '<small>Ton commentaire : ' + esc(t.commentaire) + '</small>' : '') + '</div>' +
+        (t.commentaire ? '<small>Ton commentaire : ' + esc(t.commentaire) + '</small>' : '') +
+        (estImage(t.photo_url) ? '<img class="th" src="' + esc(t.photo_url) + '" alt="Photo jointe">' : '') +
+        (D.tache_joindre === true && t.statut !== 'valide' ? '<label class="ph petit">' + (t.photo_url ? 'Changer la photo' : 'Joindre une photo') + '<input type="file" accept="image/*" capture="environment" data-tp="' + esc(t.id) + '"></label>' : '') + '</div>' +
         (t.statut === 'a_faire' ? '<button type="button" class="mini" data-t="faire">Marquer fait</button>' : t.statut === 'fait' ? '<button type="button" class="mini" data-t="defaire">Pas encore fait</button>' : '') +
         '</div>' +
         (t.statut === 'a_faire' ? '<div class="np" data-id="' + esc(t.id) + '"><textarea maxlength="300" rows="2" placeholder="Un mot pour Henzo (facultatif)"></textarea><div class="pm"></div><div class="rb"><button type="button" class="btn" data-t="confirmer">Confirmer</button><button type="button" class="btn sec" data-t="annuler">Annuler</button></div></div>' : '');
@@ -249,6 +261,16 @@
     var b = ev.target.closest('[data-t]'); if(!b || !courant) return;
     var zone = b.closest('.tache, .np'), id = zone ? Number(zone.getAttribute('data-id')) : NaN, a = b.getAttribute('data-t');
     var np = Array.prototype.filter.call(app.querySelectorAll('.np'), function(x){ return Number(x.getAttribute('data-id')) === id; })[0];
+    if(a === 'nouvelle'){ var nn = app.querySelector('.np[data-id="nouvelle"]'); if(nn){ nn.classList.toggle('ouvert'); var ti = nn.querySelector('input'); if(nn.classList.contains('ouvert') && ti) ti.focus(); } return; }
+    if(a === 'creer'){
+      var nz = app.querySelector('.np[data-id="nouvelle"]'), titre = nz.querySelector('#ntT').value.trim(), pmm = nz.querySelector('.pm');
+      if(!titre){ pmm.textContent = 'Écris la tâche.'; return; }
+      if(occupe) return; occupe = true; b.disabled = true;
+      var rc; try { rc = await sb.rpc('portail_tache_creer', { p_titre: titre, p_detail: nz.querySelector('#ntD').value.trim() || null }); } catch(e){ rc = { error: e }; }
+      occupe = false;
+      if(rc && rc.error){ b.disabled = false; return refuse(rc.error); }
+      return espace('taches');
+    }
     if(a === 'faire'){ if(np){ np.classList.toggle('ouvert'); var ta = np.querySelector('textarea'); if(np.classList.contains('ouvert') && ta) ta.focus(); } return; }
     if(a === 'annuler'){ if(np) np.classList.remove('ouvert'); return; }
     if(occupe) return;
@@ -264,7 +286,7 @@
 
   // ---------- Une séance : la checklist à vérifier ----------
   // Ce que le membre coche n'est JAMAIS écrit dans ta checklist : tout va dans portail_coches (et le journal).
-  var occupe = false;
+  var occupe = false, droitsM = {}, actionsM = [];
   async function seance(id, doux){
     if(!courant || courant.membre.statut !== 'accepte') return;
     courant.vue = { id: id };
@@ -272,6 +294,10 @@
     try {
       s = await sb.rpc('portail_ma_seance', { p_prep: id });
       c = await sb.from('portail_coches').select('id,item_ref,etat,note,photo_url').eq('preparation_id', id).order('id');
+      var dd = await sb.rpc('portail_mes_droits', { p_prep: id });
+      var aa = await sb.from('portail_actions').select('id,type,item_ref,created_at').eq('preparation_id', id).order('id');
+      droitsM = (dd && dd.data && typeof dd.data === 'object') ? dd.data : {};
+      actionsM = (aa && aa.data) || [];
     } catch(e){ s = { error: e }; c = {}; }
     if(!courant || courant.membre.statut !== 'accepte' || !courant.vue || courant.vue.id !== id) return;
     if(s.error || c.error){
@@ -282,7 +308,7 @@
     if(!row){ courant.vue = null; return espace(); }   // l'accès à cette séance a été retiré
     var etat = {};
     (c.data || []).forEach(function(x){ etat[x.item_ref] = x; });   // la plus récente gagne
-    var sig = row.droit + '|' + (c.data || []).length + '|' + (Array.isArray(row.items) ? row.items.length : 0);
+    var sig = row.droit + '|' + (c.data || []).length + '|' + (Array.isArray(row.items) ? row.items.length : 0) + '|' + actionsM.length + '|' + JSON.stringify(droitsM);
     if(doux && courant.sig === sig) return;
     if(doux && app.querySelector('.np.ouvert')) return;   // il est en train d'écrire : on ne touche à rien
     courant.sig = sig; courant.seance = { row: row, etat: etat };
@@ -301,7 +327,7 @@
     var h = '<div class="card"><button type="button" class="lien gauche" id="ret">Retour aux séances</button><h1>' + esc(row.titre || 'Séance') + '</h1>' +
       '<p>' + esc([jolie(row.date_evt), row.heure, row.lieu].filter(Boolean).join(' - ')) + '</p><span class="etat ok">' + esc(NIV[droit] || '') + '</span>';
     if(peutCocher) h += '<div class="bar"><i style="width:' + pct + '%"></i></div><p class="prog"><b>' + ver + ' sur ' + items.length + '</b> vérifiés' + (man ? ' - <span class="mq">' + man + ' à signaler</span>' : '') + '</p>';
-    h += '<div id="mm"></div>';
+    h += '<div id="mm"></div>' + blocActions();
     if(!items.length) h += '<p>Cette checklist est vide pour l\'instant.</p>';
     groupes.forEach(function(g){
       h += '<div class="grp">' + esc(g.nom) + '</div>';
@@ -313,7 +339,8 @@
           '<div class="nm"><b>' + esc(i.nom) + '</b>' + ((Number(i.qte) || 1) > 1 ? ' <span class="q">x' + Number(i.qte) + '</span>' : '') +
           (i.detail ? '<small>' + esc(i.detail) + '</small>' : '') +
           (manque ? '<span class="mq">Signalé' + (e.note ? ' : ' + esc(e.note) : '') + '</span>' : '') + '</div>' +
-          (peutNoter ? '<button type="button" class="mini" data-a="manque">Il manque</button>' : '') + '</div>' +
+          (peutNoter ? '<button type="button" class="mini" data-a="manque">Il manque</button>' : '') +
+          (droitsM.item_retirer === true ? (deja('item_retire', i.nom) ? '<span class="mq">Retrait proposé</span>' : '<button type="button" class="mini" data-x="retirer" data-nom="' + esc(i.nom) + '">Retirer ?</button>') : '') + '</div>' +
           (peutNoter ? '<div class="np" data-ref="' + esc(ref) + '"><textarea maxlength="300" rows="2" placeholder="Ce qui manque ou ce qui ne va pas"></textarea>' +
             '<label class="ph"><input type="file" accept="image/*" capture="environment">Ajouter une photo</label><div class="phn"></div><div class="pm"></div>' +
             '<div class="rb"><button type="button" class="btn" data-a="envoyer">Envoyer</button><button type="button" class="btn sec" data-a="annuler">Annuler</button></div></div>' : '');
@@ -331,6 +358,65 @@
     };
   }
 
+  // ---------- Actions précises (vérifiées par la base : portail_agir) ----------
+  function deja(type, ref){ return actionsM.some(function(x){ return x.type === type && (ref == null || x.item_ref === ref); }); }
+  function derniere(type){ var l = actionsM.filter(function(x){ return x.type === type; }); return l.length ? l[l.length - 1] : null; }
+  function heure(d){ try { return new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); } catch(e){ return ''; } }
+  var SIMPLES = [['presence', 'presence', 'Je confirme ma présence', 'Présence confirmée'], ['arrive', 'arrive', 'Je suis arrivé', 'Arrivée notée'], ['termine', 'termine', 'La séance est terminée', 'Séance terminée'],
+    ['valider_tout', 'valide_tout', 'Tout est vérifié', 'Checklist validée'], ['retour', 'retour_materiel', 'Le matériel est bien rentré', 'Retour confirmé']];
+  var PANNEAUX = [['item_ajouter', 'item_ajoute', 'Proposer un élément', 'Nom de l\'élément à ajouter', false], ['rapport', 'rapport', 'Écrire un rapport de fin de séance', 'Comment s\'est passée la séance ?', true], ['photo_joindre', 'photo', 'Ajouter une photo', 'Un mot sur la photo (facultatif)', true]];
+  function blocActions(){
+    var h = '', D = droitsM || {};
+    SIMPLES.forEach(function(a){
+      if(D[a[0]] !== true) return;
+      var f = derniere(a[1]);
+      h += '<button type="button" class="act' + (f ? ' fait' : '') + '" data-x="simple" data-type="' + a[1] + '"' + (f ? ' disabled' : '') + '><b>' + esc(f ? a[3] : a[2]) + '</b>' + (f ? '<small>à ' + esc(heure(f.created_at)) + '</small>' : '') + '</button>';
+    });
+    PANNEAUX.forEach(function(a){
+      if(D[a[0]] !== true) return;
+      var n = actionsM.filter(function(x){ return x.type === a[1]; }).length;
+      h += '<button type="button" class="act" data-x="ouvrir" data-type="' + a[1] + '"><b>' + esc(a[2]) + '</b>' + (n ? '<small>' + n + ' envoyé' + (n > 1 ? 's' : '') + '</small>' : '') + '</button>' +
+        '<div class="np" data-px="' + a[1] + '"><' + (a[1] === 'item_ajoute' ? 'input type="text" maxlength="120"' : 'textarea maxlength="800" rows="3"') + ' placeholder="' + esc(a[3]) + '"' + (a[1] === 'item_ajoute' ? '>' : '></textarea>') +
+        (a[4] ? '<label class="ph"><input type="file" accept="image/*" capture="environment">Ajouter une photo</label><div class="phn"></div>' : '') +
+        '<div class="pm"></div><div class="rb"><button type="button" class="btn" data-x="envoyer" data-type="' + a[1] + '">Envoyer</button><button type="button" class="btn sec" data-x="annuler" data-type="' + a[1] + '">Annuler</button></div></div>';
+    });
+    return h ? '<div class="grp">Ce que tu peux faire</div><div class="acts">' + h + '</div>' : '';
+  }
+  async function agir(type, item, note, photo){
+    var r;
+    try { r = await sb.rpc('portail_agir', { p_prep: courant.seance.row.id, p_type: type, p_item: item || null, p_note: note || null, p_photo: photo || null }); } catch(e){ r = { error: e }; }
+    return r && r.error ? r.error : null;
+  }
+  async function clicAction(ev, b){
+    var a = b.getAttribute('data-x'), type = b.getAttribute('data-type');
+    var pn = type ? app.querySelector('.np[data-px="' + type + '"]') : null;
+    if(a === 'ouvrir'){ if(pn){ pn.classList.toggle('ouvert'); var f0 = pn.querySelector('textarea,input[type=text]'); if(pn.classList.contains('ouvert') && f0) f0.focus(); } return; }
+    if(a === 'annuler'){ if(pn) pn.classList.remove('ouvert'); return; }
+    if(occupe) return;
+    var err;
+    if(a === 'simple'){
+      occupe = true; b.disabled = true; err = await agir(type); occupe = false;
+      if(err){ b.disabled = false; return refuse(err); }
+    } else if(a === 'retirer'){
+      var nom = b.getAttribute('data-nom');
+      if(!window.confirm('Proposer à Henzo de retirer « ' + nom + ' » de la liste ?')) return;
+      occupe = true; b.disabled = true; err = await agir('item_retire', nom, 'Retrait proposé'); occupe = false;
+      if(err){ b.disabled = false; return refuse(err); }
+    } else if(a === 'envoyer'){
+      var champ = pn.querySelector('textarea,input[type=text]'), texte = champ.value.trim(), fi = pn.querySelector('input[type=file]'), fichier = fi && fi.files ? fi.files[0] : null, pm = pn.querySelector('.pm');
+      if(type === 'item_ajoute' && !texte){ pm.textContent = 'Écris le nom de l\'élément.'; return; }
+      if(type === 'rapport' && !texte && !fichier){ pm.textContent = 'Écris ton rapport ou ajoute une photo.'; return; }
+      if(type === 'photo' && !fichier){ pm.textContent = 'Choisis une photo.'; return; }
+      occupe = true; b.disabled = true; pm.textContent = 'Envoi...';
+      var photo = null;
+      try { photo = fichier ? await reduire(fichier) : null; } catch(e){ occupe = false; b.disabled = false; pm.textContent = 'Cette photo ne peut pas être lue. Essaie-en une autre.'; return; }
+      err = type === 'item_ajoute' ? await agir(type, texte) : await agir(type, null, texte, photo);
+      occupe = false;
+      if(err){ b.disabled = false; pm.textContent = ''; return refuse(err); }
+    } else return;
+    courant.alerte = null; courant.sig = null; seance(courant.seance.row.id);
+  }
+
   function panneau(ref){ return Array.prototype.filter.call(app.querySelectorAll('.np'), function(x){ return x.getAttribute('data-ref') === ref; })[0]; }
   async function enregistrerCoche(ref, champs){
     var S = courant.seance;
@@ -344,6 +430,8 @@
     if(err && err.code === '42501') rafraichir();
   }
   async function clicSeance(ev){
+    var bx = ev.target.closest('[data-x]');
+    if(bx && courant && courant.seance) return clicAction(ev, bx);
     var b = ev.target.closest('[data-a]'); if(!b || !courant || !courant.seance) return;
     var a = b.getAttribute('data-a'), zone = b.closest('.it, .np'), ref = zone ? zone.getAttribute('data-ref') : null;
     if(a === 'manque'){ var np = panneau(ref); if(np){ np.classList.toggle('ouvert'); var ta = np.querySelector('textarea'); if(np.classList.contains('ouvert') && ta) ta.focus(); } return; }

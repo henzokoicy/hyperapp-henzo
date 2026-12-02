@@ -64,6 +64,10 @@ input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .mq{display:block;font-size:13px;font-weight:600;color:var(--red);margin-top:2px}
 .prog .mq{display:inline}
 .mini{flex:0 0 auto;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:13px;font-weight:700;cursor:pointer}
+.act{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;min-height:52px;margin:6px 0;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:15px;cursor:pointer;text-align:left}
+.act small{color:var(--muted);font-size:12.5px;margin-top:2px}.act.fait{color:var(--green);border-color:var(--green);opacity:.9}.act:disabled{cursor:default}
+.ph.petit{min-height:44px;margin-top:8px;font-size:13px}
+.np input[type=text],.np textarea{width:100%;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:10px;font-size:15px;margin-bottom:8px;font-family:inherit}
 .np{display:none;background:var(--card2);border-radius:12px;padding:12px;margin:0 0 8px}
 .np.ouvert{display:block}
 textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 12px;font-size:16px;resize:vertical}
@@ -85,6 +89,6 @@ details.kit summary b{font-size:16px}details.kit summary span,details.kit summar
 <body>
 <div class="top"><b>Henzo Studio</b><small id="qui"></small></div>
 <div class="wrap" id="app"><div class="card"><p>Chargement...</p></div></div>
-<script src="membre.js?v=4"></script>
+<script src="membre.js?v=5"></script>
 </body>
 </html>

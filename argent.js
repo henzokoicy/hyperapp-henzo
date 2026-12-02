@@ -1733,7 +1733,7 @@ agSetupInstall();
 // Légende des boutons : l'image de chaque bouton sans nom et ce qu'il fait (fichier legende.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Portail équipe (côté admin) : invitations, demandes en attente, rôles et droits (fichier portail-admin.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=5'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=6'; document.body.appendChild(sc); })();
 // Page Séances : chaque séance est une ligne qui s'ouvre, boutons larges avec leur nom (fichier seances-liste.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'seances-liste.js?v=4'; document.body.appendChild(sc); })();
 // Numéro WhatsApp de préférence, case « sans WhatsApp », appel ou SMS à la place (fichier tel-whatsapp.js)
