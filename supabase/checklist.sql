@@ -9,3 +9,6 @@ alter table public.kits add column if not exists expire_le date;                
 
 -- Suivi du jour J et retour (heure de fin, événement terminé, rappels) — déjà appliquée
 alter table public.preparations add column if not exists suivi jsonb not null default '{}'::jsonb;
+
+-- Cadenas des kits : un kit protégé ne peut pas être supprimé (déjà appliquée ; les kits existants sont protégés)
+alter table public.kits add column if not exists protege boolean not null default true;

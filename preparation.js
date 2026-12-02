@@ -865,7 +865,7 @@ window.prModeleOrigine = async function(){
 window.prKits = async function(){
   if(!PR.charge) await prCharger();
   const perm = PR.kits.filter(k => !k.temporaire), temp = PR.kits.filter(k => k.temporaire);
-  const carte = k => `<div class="pr-card" onclick="prKitForm(${k.id})"><div class="ic">${agIcon('briefcase', 18)}</div><div class="d"><b>${E(k.nom)}</b><span>${k.items.length} chose${k.items.length > 1 ? 's' : ''} : ${E(k.items.slice(0, 4).map(i => i.nom).join(', '))}${k.items.length > 4 ? '...' : ''}</span>${k.temporaire ? `<small class="ck-tag">Temporaire${k.expire_le ? ' · jusqu\'au ' + E(dateFr(k.expire_le)) : ''}</small>` : ''}</div>${agIcon('chev', 16)}</div>`;
+  const carte = k => `<div class="pr-card" onclick="prKitForm(${k.id})"><div class="ic">${agIcon('briefcase', 18)}</div><div class="d"><b>${k.protege !== false ? agIcon('lock', 13) + ' ' : ''}${E(k.nom)}</b><span>${k.items.length} chose${k.items.length > 1 ? 's' : ''} : ${E(k.items.slice(0, 4).map(i => i.nom).join(', '))}${k.items.length > 4 ? '...' : ''}</span>${k.temporaire ? `<small class="ck-tag">Temporaire${k.expire_le ? ' · jusqu\'au ' + E(dateFr(k.expire_le)) : ''}</small>` : ''}</div>${agIcon('chev', 16)}</div>`;
   const lieux = [...new Set(perm.map(k => k.lieu || ''))].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0) || a.localeCompare(b));
   agSheet('prKits', `<h3>Mes kits</h3>
     <div class="ag-hint" style="margin-top:0">Un kit, c'est un ensemble rangé au même endroit (un sac, un carton). Ex : « Appareil photo » dans le sac noir, avec ses piles et son chargeur. Tu l'ajoutes en un geste à une checklist.</div>
@@ -879,7 +879,7 @@ window.prKitForm = function(id, o){
   o = o || {};
   const k = id ? PR.kits.find(x => x.id === id) : null;
   PR.kfOpen = new WeakSet(); PR.kq = ''; PR.kv = null; PR.kvs = null;
-  PR.kf = { id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x })) } : {}) })) : [], addTo: o.addTo || null };
+  PR.kf = { prot: k ? k.protege !== false : !(o && o.temp), id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x })) } : {}) })) : [], addTo: o.addTo || null };
   const temp = k ? !!k.temporaire : !!o.temp, exp = k ? k.expire_le || '' : o.expire || '';
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
@@ -897,8 +897,9 @@ window.prKitForm = function(id, o){
     ${mat.length ? `<div class="ag-hint" style="margin:10px 0 4px">Depuis Mon matériel :</div><div class="ag-pills">${mat.slice(0, 40).map(m => `<button type="button" onclick="prKitAjout(${JSON.stringify(m.nom).replace(/"/g, '&quot;')})">${E(m.nom)}</button>`).join('')}</div>` : ''}
     ${PR.kits.filter(x => !k || x.id !== k.id).length ? `<div class="ag-hint" style="margin:10px 0 4px">Mettre un kit entier dedans (sous-kit) :</div><div class="ag-pills">${PR.kits.filter(x => !k || x.id !== k.id).map(x => `<button type="button" onclick="prSousKit(${x.id})">${E(x.nom)}</button>`).join('')}</div>` : ''}
     <button class="ck-big ok" id="prKBtn" style="margin-top:14px" onclick="prKitGo()">Enregistrer le kit</button>
-    ${k ? `<button class="btn-danger" style="width:100%;margin-top:8px;padding:12px" onclick="prKitSuppr(${k.id})">Supprimer le kit</button>` : ''}`);
+    <div id="prKProt"></div>`);
   if(kitBox && kitBox.setAttribute) kitBox.setAttribute('data-no-draft', '');
+  prKitProtUI();
   prKitItems();
   prKitDraftOuvrir(kitBox);
 };
@@ -1164,6 +1165,7 @@ window.prKitAjout = function(depuisMat){
 // extra : { lieu, temporaire, expire_le } (seulement ce qui est donné est modifié)
 async function prKitSauver(id, nom, description, items, extra){
   const data = { nom, description: description || null, items, updated_at: new Date().toISOString(), ...(extra || {}) };
+  if(!id && data.protege === undefined) data.protege = !(extra && extra.temporaire); // tout nouveau kit est protégé d'office
   const r = id ? await dbUpdate('kits', id, data) : await dbInsert('kits', data);
   if(!r) return null;
   const n = { ...r, items: prArr(r.items) }, i = PR.kits.findIndex(x => x.id === n.id);
@@ -1178,7 +1180,7 @@ window.prKitGo = async function(){
   const temporaire = document.getElementById('prKTemp').checked;
   let expire = document.getElementById('prKExp').value || null;
   if(temporaire && !expire){ const d = new Date(); d.setDate(d.getDate() + 7); expire = ymd(d); agToast('Pas de date : le kit temporaire disparaîtra dans 7 jours'); }
-  const extra = { lieu: nd(document.getElementById('prKLieu').value.trim()) || null, temporaire, expire_le: temporaire ? expire : null };
+  const extra = { lieu: nd(document.getElementById('prKLieu').value.trim()) || null, temporaire, expire_le: temporaire ? expire : null, protege: !!PR.kf.prot };
   const b = document.getElementById('prKBtn'); if(b) b.disabled = true;
   const addTo = PR.kf.addTo;
   const r = await prKitSauver(PR.kf.id, nom, nd(document.getElementById('prKDesc').value.trim()), PR.kf.items, extra);
@@ -1188,9 +1190,26 @@ window.prKitGo = async function(){
   if(addTo && prGet(addTo)){ const p = prGet(addTo); if(!p.items.some(i => i.kit_id === r.id)){ p.items.push(...prItemsDuKit(r)); prSauverItems(p); } prVueMaj(addTo); }
   prRender(); agToast('Kit enregistré : ' + nom);
 };
+// ----- Cadenas : un kit protégé ne peut pas être supprimé (tout le reste reste modifiable) -----
+function prKitProtUI(){
+  const el = document.getElementById('prKProt'); if(!el || !PR.kf) return;
+  const prot = PR.kf.prot, id = PR.kf.id;
+  el.innerHTML = `<button type="button" class="kp-lock ${prot ? 'on' : ''}" onclick="prKitCadenas()">${agIcon(prot ? 'lock' : 'unlock', 22)}<span><b>${prot ? 'Kit protégé' : 'Kit non protégé'}</b><small>${prot ? 'Impossible à supprimer. Tu peux tout modifier. Touche pour enlever le cadenas.' : 'Il peut être supprimé. Touche pour remettre le cadenas.'}</small></span></button>
+    ${id ? `<button type="button" class="kp-del ${prot ? 'off' : ''}" onclick="prKitSuppr(${id})">${agIcon(prot ? 'lock' : 'trash', 18)} ${prot ? 'Supprimer le kit (cadenas à enlever d\'abord)' : 'Supprimer le kit'}</button>` : ''}`;
+}
+window.prKitCadenas = async function(){
+  if(!PR.kf) return;
+  if(PR.kf.prot){
+    if(!await agConfirm('Vous allez enlever le cadenas et rendre ce kit vulnérable : il pourra être supprimé.\n\nContinuer ?')) return;
+    PR.kf.prot = false;
+  } else { PR.kf.prot = true; agToast('Cadenas remis : le kit est protégé'); }
+  if(PR.kf.id){ const r = await dbUpdate('kits', PR.kf.id, { protege: PR.kf.prot }); if(r){ const x = PR.kits.find(y => y.id === PR.kf.id); if(x) x.protege = PR.kf.prot; } }
+  prKitProtUI();
+};
 window.prKitSuppr = async function(id){
   const k = PR.kits.find(x => x.id === id); if(!k) return;
-  if(!await agConfirm(`Supprimer le kit "${k.nom}" ? Les checklists déjà faites gardent leur liste.`)) return;
+  if(k.protege !== false){ agToast('Kit protégé : enlève d\'abord le cadenas', 'info'); return; }
+  if(!await agConfirm(`Vous allez supprimer le kit « ${k.nom} » et tout son contenu.\n\nC'est définitif. Les checklists déjà faites gardent leur liste.`)) return;
   if(!await dbDelete('kits', id)) return;
   PR.kits = PR.kits.filter(x => x.id !== id);
   prKitDraftClear(); agCloseSheet('prKitF'); prKits(); prRender();
@@ -1199,7 +1218,7 @@ window.prKitSuppr = async function(id){
 async function prNettoyer(){
   const t = auj();
   try {
-    for(const k of PR.kits.filter(k => k.temporaire && k.expire_le && k.expire_le < t)){ if(await dbDelete('kits', k.id)) PR.kits = PR.kits.filter(x => x.id !== k.id); }
+    for(const k of PR.kits.filter(k => k.temporaire && k.protege === false && k.expire_le && k.expire_le < t)){ if(await dbDelete('kits', k.id)) PR.kits = PR.kits.filter(x => x.id !== k.id); }
     for(const p of PR.preps.slice()){ if(p.date_evt && p.date_evt < t && p.items.some(i => i.temp)) await prMaj(p, { items: p.items.filter(i => !i.temp) }); }
   } catch(e){ console.warn('nettoyage checklist', e); }
 }
@@ -1664,6 +1683,11 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .cr-row{display:flex;align-items:center;gap:10px;width:100%}.cr-asp{display:flex;gap:8px;flex:1}.cr-asp button{flex:1;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font-weight:700;font-size:14px;cursor:pointer;margin:0;padding:0}.cr-asp button.on{background:var(--accent);color:#141414;border-color:var(--accent)}
 .cr-rot{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;margin:0}
 .cr .cr-ok{background:var(--accent);color:#141414;border-color:var(--accent)}
+.kp-lock{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px;margin:18px 0 0!important;border-radius:16px;border:1px solid var(--border);background:var(--card2);color:var(--text);cursor:pointer}
+.kp-lock.on{border-color:color-mix(in srgb,var(--accent) 50%,var(--border));background:color-mix(in srgb,var(--accent) 12%,var(--card2))}.kp-lock.on .ag-i{color:var(--accent)}
+.kp-lock span{display:flex;flex-direction:column;gap:3px}.kp-lock b{font-size:16px}.kp-lock small{font-size:12.5px;color:var(--muted);line-height:1.35}
+.kp-del{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin:10px 0 4px!important;padding:8px 12px;border-radius:14px;border:1px solid rgba(229,72,77,.5);background:rgba(229,72,77,.1);color:#ff7b7f;font-weight:800;font-size:14.5px;cursor:pointer}
+.kp-del.off{border-color:var(--border);background:transparent;color:var(--muted);font-weight:600;font-size:13px}
 .case-btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.case-btns button{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-radius:11px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;margin:0!important;width:auto!important}.case-btns button b{font-size:13px;color:var(--accent);font-weight:800}
 .ttl-in{font-weight:800!important}
 .ck-gt b,.pr-card b{font-weight:800}
