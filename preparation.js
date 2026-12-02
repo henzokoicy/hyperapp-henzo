@@ -324,7 +324,7 @@ const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.fi
 function prRowHtml(p, it){
   const id = p.id, sub = [it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(PR.vue === 'grand' ? it.lieu : prChemin(it.lieu)) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
   const sl = it.chef ? prSousDe(p, it) : [], badge = it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '';
-  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}"${prLSt(it.lieu)}>
+  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}" data-sur="${it.sur_id || ''}"${prLSt(it.lieu)}>
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
       <span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       ${it.photo ? `<img class="ck-pic" src="${E(it.photo)}" alt="" onclick="prImgVoir(${id},'${it.id}',event)">` : ''}<span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>
@@ -344,6 +344,7 @@ function prRowHtml(p, it){
 }
 function prVueMaj(id){
   const p = prGet(id), el = document.getElementById('prVueIn'); if(!p || !el) return;
+  el.dataset.pid = id;
   if(prSv(p).fin_at && !PR.depart){ el.innerHTML = prRetourHtml(p); return; }
   const S = prScore(p), j = jours(p.date_evt), niv = prNiveau(S.pct), fini = p.date_evt && j < 0;
   const G = prGroupes(p), aLieu = p.items.some(i => i.lieu), conseils = prConseils(p);
@@ -918,6 +919,7 @@ window.prKitForm = function(id, o){
   prKitDraftOuvrir(kitBox);
 };
 const prMv = (up, down, canUp, canDown) => `<span class="kc-mv"><button type="button" onclick="${up}" aria-label="Monter" title="Monter" ${canUp ? '' : 'disabled'}>${agIcon('up', 18)}</button><button type="button" onclick="${down}" aria-label="Descendre" title="Descendre" ${canDown ? '' : 'disabled'}>${agIcon('down', 18)}</button></span>`;
+const prSwapTo = (arr, de, vers) => { if(de === vers || de < 0 || vers < 0 || de >= arr.length || vers >= arr.length) return false; const x = arr.splice(de, 1)[0]; arr.splice(vers, 0, x); return true; };
 const prSwap = (arr, i, j) => { if(i < 0 || j < 0 || i >= arr.length || j >= arr.length) return false; const t = arr[i]; arr[i] = arr[j]; arr[j] = t; return true; };
 window.prKitMove = function(k, d){ if(prSwap(PR.kf.items, k, k + d)) prKitItems(); };
 window.prSousMove = function(k, m, d){ const s = PR.kf.items[k] && PR.kf.items[k].sous; if(s && prSwap(s, m, m + d)) prKitItems(); };
@@ -1010,7 +1012,7 @@ function prKitItems(){
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
   const n = PR.kf.items.length;
   el.innerHTML = '<datalist id="prKMat">' + mat.map(m => `<option value="${E(m.nom)}">`).join('') + '</datalist>'
-    + (n > 4 ? `<div class="kl-search">${agIcon('search', 18)}<input id="prKQ" data-iac-off type="search" placeholder="Retrouver un objet…" value="${E(PR.kq)}" oninput="prKitFiltre(this.value)"><b>${n} objets</b></div>` : (n ? `<div class="kl-count">${n} objet${n > 1 ? 's' : ''} · touche-en un pour le modifier</div>` : ''))
+    + (n > 4 ? `<div class="kl-search">${agIcon('search', 18)}<input id="prKQ" data-iac-off type="search" placeholder="Retrouver un objet…" value="${E(PR.kq)}" oninput="prKitFiltre(this.value)"><b>${n} objets</b></div>` : (n ? `<div class="kl-count">${n} objet${n > 1 ? 's' : ''} · touche pour modifier, maintiens et glisse pour déplacer</div>` : ''))
     + `<div id="prKList">${prKitRows()}</div>`;
   prKitDraftSave();
   prKObjRefresh();
@@ -1055,6 +1057,8 @@ function prKObjRender(){
   el.parentNode.scrollTop = y;
 }
 window.prKObjVa = function(d){ if(!PR.kv) return; const k = PR.kv.k + d; if(PR.kf.items[k]){ PR.kv.k = k; prKObjRender(); const s = document.getElementById('prKObj'); if(s) s.scrollTop = 0; } };
+window.prKitReorder = function(de, vers){ if(!PR.kf || !prSwapTo(PR.kf.items, de, vers)) return; prKitItems(); };
+window.prSousReorder = function(k, de, vers){ const s = PR.kf && PR.kf.items[k] && PR.kf.items[k].sous; if(s && prSwapTo(s, de, vers)) prKitItems(); };
 window.prKObjMove = function(d){ if(!PR.kv) return; const k = PR.kv.k; if(prSwap(PR.kf.items, k, k + d)){ PR.kv.k = k + d; prKitItems(); } };
 window.prKObjSuppr = async function(){
   if(!PR.kv) return; const i = PR.kf.items[PR.kv.k]; if(!i) return;
