@@ -118,6 +118,14 @@ input:focus,textarea:focus{border-color:var(--accent)}
 #app .cols button.just .ck{animation:choixCocheCol .4s .05s cubic-bezier(.2,1.2,.4,1) both}
 #app .st b.bump{display:inline-block;animation:choixSaut .32s ease-out}
 @media (prefers-reduced-motion:reduce){#app .just,#app .f.just .chk,#app .cols button.just .ck,#app .st b.bump{animation:none}#app .cols button,#app .f,#app .o,#app .src button{transition:none}}
+/* ===== Numéro : WhatsApp de préférence, sinon numéro normal ===== */
+#app .pref{font-style:normal;font-weight:700;color:var(--accent-2,var(--accent))}
+#app .telaide{font-size:12.5px;line-height:1.45;color:var(--muted);margin:7px 2px 0}
+#app .nowa{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;min-height:48px;padding:10px 14px;border-radius:14px;border:1.5px dashed var(--line);background:transparent;color:var(--muted);font:600 14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer;transition:border-color .2s ease,background .25s ease,color .2s ease,transform .15s ease;-webkit-tap-highlight-color:transparent}
+#app .nowa:active{transform:scale(.98)}
+#app .nowa .bx{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line);display:grid;place-items:center;flex:none;color:var(--on-accent);transition:background .2s ease,border-color .2s ease}
+#app .nowa.on{border-style:solid;border-color:var(--accent);color:var(--text);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+#app .nowa.on .bx{background:var(--accent);border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -126,7 +134,7 @@ input:focus,textarea:focus{border-color:var(--accent)}
 var SUPABASE_URL = 'https://lzxvktkryxizclkdetaa.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
 var UNITS = { personne: 'par personne', tirage: 'par tirage', photo: 'par photo', heure: 'par heure', tenue: 'par tenue' };
-var S = { page: null, cols: [], col: null, all: [], allO: [], f: [], o: [], sel: null, qty: {}, promo: null, code: '', par: '', parNom: '', sent: null, form: { nom: '', tel: '', date: '', msg: '', source: '', autre: '' } };
+var S = { page: null, cols: [], col: null, all: [], allO: [], f: [], o: [], sel: null, qty: {}, promo: null, code: '', par: '', parNom: '', sent: null, form: { nom: '', tel: '', sansWa: false, date: '', msg: '', source: '', autre: '' } };
 // Valeurs gardees telles quelles dans la base (memes noms que dans l'app)
 var SOURCES = [['Facebook', 'Facebook'], ['Instagram', 'Instagram'], ['TikTok', 'TikTok'], ['Statut WhatsApp', 'Statut WhatsApp'], ['Google Maps', 'Google Maps'],
   ['Bouche à oreille / un ami', 'Un ami, la famille'], ['Recommandé par un client', 'Un client m\'a recommandé'], ['Déjà client', 'Je suis déjà client'], ['Affiche / flyer', 'Une affiche, un flyer'], ['Autre', 'Autre']];
@@ -278,6 +286,7 @@ function srcHtml(){
     return '<button type="button" class="' + (fm.source === x[0] ? 'on' : '') + (J('src', x[0]) ? ' just' : '') + '" aria-pressed="' + (fm.source === x[0]) + '" onclick="setSrc(\'' + x[0].replace(/'/g, "\\'") + '\')">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
     (fm.source === 'Autre' ? '<input id="autre" value="' + esc(fm.autre) + '" oninput="S.form.autre=this.value" placeholder="Dites-nous où (radio, salon, site...)" style="margin-top:8px" maxlength="50">' : '');
 }
+function setSansWa(){ var y = window.scrollY; S.form.sansWa = !S.form.sansWa; S.just = S.form.sansWa ? { g: 'nowa', id: 1 } : null; render(); window.scrollTo(0, y); try { document.getElementById('tel').focus({ preventScroll: true }); } catch(e){} }
 function setSrc(v){ var y = window.scrollY; S.form.source = S.form.source === v ? '' : v; S.just = S.form.source ? { g: 'src', id: v } : null; if(S.just) buzz(); render(); window.scrollTo(0, y); }
 function srcValue(){ var fm = S.form; if(fm.source !== 'Autre') return fm.source || ''; return fm.autre.trim() ? 'Autre : ' + fm.autre.trim().slice(0, 50) : 'Autre'; }
 function render(){
@@ -309,7 +318,9 @@ function render(){
   }
   h += '<h2>' + (S.f.length || S.cols.length > 1 ? k + '. ' : '') + 'Vos informations</h2>' +
     '<label>Votre nom</label><input id="nom" value="' + esc(fm.nom) + '" oninput="S.form.nom=this.value" autocomplete="name">' +
-    '<label>Votre numéro WhatsApp</label><input id="tel" type="tel" value="' + esc(fm.tel) + '" oninput="S.form.tel=this.value" placeholder="07 00 00 00 00" autocomplete="tel">' +
+    '<label>' + (fm.sansWa ? 'Votre numéro de téléphone' : 'Votre numéro WhatsApp <em class="pref">(de préférence)</em>') + '</label><input id="tel" type="tel" value="' + esc(fm.tel) + '" oninput="S.form.tel=this.value" placeholder="07 00 00 00 00" autocomplete="tel" inputmode="tel">' +
+    '<p class="telaide">' + (fm.sansWa ? 'Nous vous appellerons ou vous enverrons un SMS pour confirmer votre rendez-vous.' : 'C\'est sur WhatsApp que nous vous écrivons pour confirmer votre rendez-vous et vous envoyer vos photos.') + '</p>' +
+    '<button type="button" class="nowa' + (fm.sansWa ? ' on' : '') + (J('nowa', 1) ? ' just' : '') + '" aria-pressed="' + !!fm.sansWa + '" onclick="setSansWa()"><span class="bx">' + (fm.sansWa ? tick : '') + '</span>Je n\'ai pas WhatsApp</button>' +
     '<label>Date et heure souhaitées</label><input id="date" type="datetime-local" value="' + esc(fm.date) + '" oninput="S.form.date=this.value">' +
     '<label>Un message ? (facultatif)</label><textarea id="msg" rows="3" oninput="S.form.msg=this.value" placeholder="Nombre de personnes, idée de photos...">' + esc(fm.msg) + '</textarea>' + srcHtml();
   h += '<div class="sum">' + c.l.map(function(x){ return '<div class="l"><span>' + esc(x.n) + (x.q > 1 ? ' x' + x.q : '') + '</span><span>' + F(x.p * x.q) + '</span></div>'; }).join('') +
@@ -332,12 +343,12 @@ async function envoyer(){
   if(S.cols.length > 1 && !curCol()){ err.textContent = 'Choisissez le type de séance.'; return; }
   if(S.f.length && !S.sel){ err.textContent = S.cols.length ? 'Choisissez un pack.' : 'Choisissez une formule.'; return; }
   if(fm.nom.trim().length < 2){ err.textContent = 'Indiquez votre nom.'; return; }
-  if(fm.tel.replace(/\D/g, '').length < 8){ err.textContent = 'Indiquez votre numéro WhatsApp.'; return; }
+  if(fm.tel.replace(/\D/g, '').length < 8){ err.textContent = fm.sansWa ? 'Indiquez votre numéro de téléphone.' : 'Indiquez votre numéro WhatsApp (ou touchez « Je n\'ai pas WhatsApp »).'; return; }
   var b = document.getElementById('go'); b.disabled = true; b.textContent = 'Envoi...';
   var opts = S.o.filter(function(x){ return S.qty[x.id]; }).map(function(x){ return { id: x.id, qty: S.qty[x.id] }; });
   try {
     var r = await sb.rpc('creer_reservation2', { p_slug: S.page.slug, p_nom: fm.nom.trim(), p_tel: fm.tel.trim(), p_formule_id: S.sel, p_options: opts,
-      p_date: fm.date ? new Date(fm.date).toISOString() : '', p_message: (curCol() ? 'Collection : ' + curCol().nom + (fm.msg.trim() ? '\n' : '') : '') + fm.msg.trim(), p_code: S.promo && S.promo.valid ? S.code : '',
+      p_date: fm.date ? new Date(fm.date).toISOString() : '', p_message: [curCol() ? 'Collection : ' + curCol().nom : '', fm.sansWa ? 'Numéro sans WhatsApp : appeler ou envoyer un SMS.' : '', fm.msg.trim()].filter(Boolean).join('\n'), p_code: S.promo && S.promo.valid ? S.code : '',
       p_parrain: S.parNom ? S.par : '', p_source: srcValue() });
     if(r.error) throw new Error(r.error.message);
     S.sent = r.data; if(r.data && r.data.id) notif({ type: 'resa', id: r.data.id }); render();

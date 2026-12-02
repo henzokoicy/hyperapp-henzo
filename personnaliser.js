@@ -328,8 +328,11 @@ const fenetreNs = window.open;
 // Sur Android, Chrome ouvre alors directement l'application WhatsApp. Avec window.open, il ouvrait d'abord un
 // onglet vide qui renvoyait vers WhatsApp, puis qui se refermait tout seul sans que le message parte.
 const NS_EST_WA = /^(https:\/\/(wa\.me|api\.whatsapp\.com)\/|whatsapp:\/\/)/i;
-window.hzOuvrirWhatsApp = function(url){
+window.hzOuvrirWhatsApp = function(url, force){
   try {
+    // Numéro noté « sans WhatsApp » (tel-whatsapp.js) : on propose d'appeler ou d'envoyer un SMS à la place
+    const mn = String(url).match(/^https:\/\/wa\.me\/(\d{6,})/);
+    if(!force && mn && typeof window.telSansWa === 'function' && window.telSansWa(mn[1]) && typeof window.telDemander === 'function') return window.telDemander(url, window.telNorm ? window.telNorm(mn[1]) : mn[1]);
     // Le « geste » du doigt est périmé (clic après une longue attente) : un onglet serait bloqué, on ouvre dans la page
     if(navigator.userActivation && navigator.userActivation.isActive === false){ location.href = url; return null; }
     const a = document.createElement('a');
