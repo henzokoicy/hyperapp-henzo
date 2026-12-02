@@ -206,7 +206,7 @@ Réponds UNIQUEMENT en JSON : {"categories":[{"nom":"","items":[{"nom":"","qte":
 
 // ---------- Nouvelle checklist ----------
 window.prNouvelle = function(o){
-  o = o || {};
+  o = o || {}; PR.nMode = '';
   if(!PR.charge) prCharger();
   const sh = (typeof shoots !== 'undefined' ? shoots : []).filter(s => s.status !== 'annule' && s.date && String(s.date).slice(0, 10) >= auj()).sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 15);
   const nomCl = s => { const c = s.client_id && typeof clients !== 'undefined' ? clients.find(x => x.id === s.client_id) : null; return (c ? c.name : 'Séance') + (s.type ? ' · ' + s.type : ''); };
@@ -229,14 +229,17 @@ window.prThemeMaj = function(){
   const box = document.getElementById('prNDetect'); if(!box) return;
   const th = prThemeDe((document.getElementById('prNTheme') || {}).value) || prThemeDe((document.getElementById('prNTitre') || {}).value);
   const txt = ((document.getElementById('prNTheme') || {}).value || '').trim();
-  const keep = id => { const e = document.getElementById(id); return e ? e.checked : true; };
-  if(th){
-    box.innerHTML = `<label class="ag-check"><input type="checkbox" id="prNModele" ${keep('prNModele') ? 'checked' : ''}> <span>Partir de ${Array.isArray(PR.modeles[th.k]) ? 'ton modèle' : 'du modèle'} <b>${E(th.nom)}</b> <small>(${prItemsTheme(th).length} choses, tu modifies tout ensuite)</small></span></label>
-      <button type="button" class="ck-link" style="margin:2px 0 0;padding:6px" onclick="prModeleEdit('${th.k}')">Modifier ce modèle (ma liste de base)</button>`;
-  } else if(txt){
-    box.innerHTML = `<label class="ag-check"><input type="checkbox" id="prNIA" ${keep('prNIA') ? 'checked' : ''}> <span>Pas de modèle pour « ${E(txt)} » : <b>laisser l'IA créer la liste</b> <small>(il faut internet, tu modifies tout ensuite)</small></span></label>`;
-  } else box.innerHTML = '<div class="ag-hint" style="margin:6px 0">Tape un thème : un modèle apparaît, ou l\'IA crée la liste pour toi.</div>';
+  const nb = th ? prItemsTheme(th).length : 0;
+  const m = PR.nMode || (!th && !txt ? 'vide' : '');
+  const carte = (v, titre, sub, ic) => `<label class="nm-card ${m === v ? 'on' : ''}"><input type="radio" name="prNMode" value="${v}" ${m === v ? 'checked' : ''} onchange="prNModeSet('${v}')"><span class="nm-ic">${agIcon(ic, 22)}</span><span class="nm-t"><b>${titre}</b><small>${sub}</small></span><span class="nm-ck">${agIcon('check', 18)}</span></label>`;
+  box.innerHTML = `<div class="kd-sec" style="margin:14px 0 8px">Comment démarrer ?</div><div class="nm-grp">
+    ${carte('vide', 'Checklist vide', 'Je n\'ai rien dedans : j\'ajoute moi-même mes éléments.', 'plus')}
+    ${th ? carte('liste', `Avec les éléments proposés`, `${Array.isArray(PR.modeles[th.k]) ? 'Ton modèle' : 'Le modèle'} « ${E(th.nom)} » : ${nb} choses déjà dedans. Tu modifies tout ensuite.`, 'note')
+        : txt ? carte('liste', 'Liste proposée par l\'IA', `Pas de modèle pour « ${E(txt)} » : l'IA crée une liste (il faut internet). Tu modifies tout ensuite.`, 'sparkles') : ''}
+  </div>${th ? `<button type="button" class="ck-link" style="margin:6px 0 0;padding:6px" onclick="prModeleEdit('${th.k}')">Modifier ce modèle (ma liste de base)</button>` : ''}
+  ${!m ? '<div class="kd-note">Choisis comment démarrer pour créer la checklist.</div>' : ''}`;
 };
+window.prNModeSet = function(v){ PR.nMode = v; prThemeMaj(); };
 window.prCreer = async function(){
   const theme = nd(document.getElementById('prNTheme').value.trim());
   const titre = nd(document.getElementById('prNTitre').value.trim()) || (theme ? theme.charAt(0).toUpperCase() + theme.slice(1) : '');
@@ -245,10 +248,10 @@ window.prCreer = async function(){
   const lieuV = nd(document.getElementById('prNLieu').value.trim()), dateV = document.getElementById('prNDate').value || '';
   const b = document.getElementById('prNBtn'); if(b){ b.disabled = true; }
   let items = [], iaMsg = '';
-  const modele = document.getElementById('prNModele');
-  if(th && modele && modele.checked) items = prItemsTheme(th);
-  const ia = document.getElementById('prNIA');
-  if(!th && ia && ia.checked){
+  const mode = PR.nMode || (!th && !theme ? 'vide' : '');
+  if(!mode){ agToast('Choisis : checklist vide ou avec les éléments proposés', 'info'); if(b) b.disabled = false; const bx = document.getElementById('prNDetect'); if(bx) bx.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if(th && mode === 'liste') items = prItemsTheme(th);
+  if(!th && theme && mode === 'liste'){
     if(b) b.textContent = 'L\'IA prépare ta liste...';
     try { items = await prGenererIA({ theme, titre, lieu: lieuV, date: dateV }); } catch(e){ iaMsg = 'L\'IA n\'a pas pu créer la liste (' + (e.message || e) + '). Ta checklist est créée vide.'; }
   }
@@ -1688,6 +1691,13 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kp-lock span{display:flex;flex-direction:column;gap:3px}.kp-lock b{font-size:16px}.kp-lock small{font-size:12.5px;color:var(--muted);line-height:1.35}
 .kp-del{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin:10px 0 4px!important;padding:8px 12px;border-radius:14px;border:1px solid rgba(229,72,77,.5);background:rgba(229,72,77,.1);color:#ff7b7f;font-weight:800;font-size:14.5px;cursor:pointer}
 .kp-del.off{border-color:var(--border);background:transparent;color:var(--muted);font-weight:600;font-size:13px}
+.nm-grp{display:flex;flex-direction:column;gap:10px}
+.nm-card{display:flex;align-items:center;gap:14px;padding:14px;border-radius:16px;border:1px solid var(--border);background:var(--card2);cursor:pointer;position:relative;margin:0!important}
+.nm-card input{position:absolute;opacity:0;pointer-events:none}
+.nm-ic{flex:none;width:44px;height:44px;border-radius:13px;background:var(--card);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.nm-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.nm-t b{font-size:16px;color:var(--text)}.nm-t small{font-size:12.5px;color:var(--muted);line-height:1.35}
+.nm-ck{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;color:transparent}
+.nm-card.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card2))}.nm-card.on .nm-ck{background:var(--accent);border-color:var(--accent);color:#141414}.nm-card.on .nm-ic{color:var(--accent)}
 .case-btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.case-btns button{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-radius:11px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;margin:0!important;width:auto!important}.case-btns button b{font-size:13px;color:var(--accent);font-weight:800}
 .ttl-in{font-weight:800!important}
 .ck-gt b,.pr-card b{font-weight:800}
