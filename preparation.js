@@ -255,12 +255,14 @@ window.prCreer = async function(){
     if(b) b.textContent = 'L\'IA prépare ta liste...';
     try { items = await prGenererIA({ theme, titre, lieu: lieuV, date: dateV }); } catch(e){ iaMsg = 'L\'IA n\'a pas pu créer la liste (' + (e.message || e) + '). Ta checklist est créée vide.'; }
   }
-  document.querySelectorAll('#prNKits button.on').forEach(bt => { const k = PR.kits.find(x => x.id === Number(bt.dataset.id)); if(k) prItemsDuKit(k).forEach(i => items.push(i)); });
+  const kitsChoisis = [];
+  document.querySelectorAll('#prNKits button.on').forEach(bt => { const k = PR.kits.find(x => x.id === Number(bt.dataset.id)); if(k){ kitsChoisis.push(k); prItemsDuKit(k).forEach(i => items.push(i)); } });
   const data = { titre, type: th ? th.type : 'autre', notes: theme || null, date_evt: dateV || null, heure: document.getElementById('prNHeure').value || null, lieu: lieuV || null, shoot_id: Number((document.getElementById('prNShoot') || {}).value) || null, items, rappels: [], statut: 'prevue', suivi: (document.getElementById('prNFin') || {}).value ? { heure_fin: document.getElementById('prNFin').value } : {} };
   const r = await dbInsert('preparations', data);
   if(b){ b.disabled = false; b.textContent = 'Créer la checklist'; }
   if(!r) return;
   const p = prNorm(r); PR.preps.push(p);
+  kitsChoisis.forEach(k => prVusNote(p, k));
   agCloseSheet('prNew');
   prRender(); prMajAccueil();
   prVoir(p.id);
@@ -268,15 +270,23 @@ window.prCreer = async function(){
   if(iaMsg) agToast(iaMsg);
   if(p.date_evt && jours(p.date_evt) >= 1) setTimeout(() => prRappels(p.id, true), 400);
 };
+// Chaque chose d'un kit a un repère invisible : c'est ce qui permet de retrouver, dans une checklist, la même chose après une modification du kit
+function prKitEnsureIds(k){
+  let neuf = false;
+  k.items.forEach(i => { if(!i._k){ i._k = uid(); neuf = true; } prArr(i.sous).forEach(x => { if(!x._k){ x._k = uid(); neuf = true; } }); });
+  if(neuf && k.id && !k._idSauve){ k._idSauve = true; try { dbUpdate('kits', k.id, { items: k.items }); } catch(e){} }
+  return k;
+}
 function prItemsDuKit(k){
+  prKitEnsureIds(k);
   const base = { pris: false, cat: k.nom, kit_id: k.id, ...(k.lieu ? { lieu: k.lieu } : {}) }, out = [];
   k.items.forEach(i => {
     const q = Number(i.qte) || 1, det = i.detail ? String(i.detail) : '', sous = prArr(i.sous).filter(x => x && x.nom);
     const lieuI = i.lieu || k.lieu || '';
-    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), ...base, ...(lieuI ? { lieu: lieuI } : {}) }); return; }
+    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, ...base, ...(lieuI ? { lieu: lieuI } : {}) }); return; }
     const sid = uid();
-    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), chef: sid, sur_id: sid, ...base, ...(lieuI ? { lieu: lieuI } : {}) });
-    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), sur_id: sid, ...base, ...((x.lieu || lieuI) ? { lieu: x.lieu || lieuI } : {}) }));
+    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, chef: sid, sur_id: sid, ...base, ...(lieuI ? { lieu: lieuI } : {}) });
+    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), kref: x._k, sur_id: sid, ...base, ...((x.lieu || lieuI) ? { lieu: x.lieu || lieuI } : {}) }));
   });
   return out;
 }
@@ -354,7 +364,7 @@ function prVueMaj(id){
     ${conseils.length ? `<details class="ck-tips"><summary>${agIcon('bulb', 14)} Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
     ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' && PR.vue !== 'grand' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par catégorie</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par rangement</button>${p.items.some(i => i.lieu && prChaine(i.lieu).length > 1) ? `<button type="button" class="${PR.vue === 'grand' ? 'on' : ''}" onclick="prMode(${id},'grand')">${agIcon('bag', 14)} Par grand sac</button>` : ''}</div>` : ''}
     ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? prLSt(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom) : ''}><div class="ck-gt"><b>${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? (g.mode === 'lieu' ? g.nom.split(' › ') : [g.nom]).map(n => `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(n))},()=>prVueMaj(${id}))" title="Photo : ${E(n)}">${prLieuImg(n, 30) || agIcon('camera', 15)}</span>`).join('') : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
-        <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? `<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>` : ''}</div></div>
+        <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? (() => { const kit = PR.kits.find(x => x.id === g.kitId), dif = kit ? prKitDiff(p, kit) : null; return `${kit ? `<button type="button" class="ck-gall" onclick="prKitDepuisCk(${id},${g.kitId})" title="Ouvrir ce kit pour le modifier, puis revenir ici">${agIcon('edit', 14)} Modifier le kit</button>` : ''}${dif && dif.n ? `<button type="button" class="ck-gall sync" onclick="prKitSync(${id},${g.kitId})" title="Le kit a changé depuis que tu l'as ajouté">${agIcon('refresh', 14)} Kit modifié : mettre à jour (${dif.n})</button>` : ''}<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>`; })() : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
     <div class="ck-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
       <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> <span>Juste pour cet événement <small>(disparaît après)</small></span></label></div>
@@ -537,10 +547,11 @@ window.prAjouter = function(id){
   prApres(p);
   setTimeout(() => { const x = document.getElementById('prAddNom'); if(x) x.focus(); }, 30);
 };
+function prVusNote(p, k){ try { const krefs = prItemsDuKit(k).map(x => x.kref).filter(Boolean); const vus = { ...(prSv(p).kits_vus || {}) }; vus[k.id] = krefs; prSuiviSave(p, { kits_vus: vus }); } catch(e){} }
 window.prAjouterKit = function(id, kid){
   const p = prGet(id), k = PR.kits.find(x => x.id === kid); if(!p || !k) return;
   if(p.items.some(i => i.kit_id === kid)){ agToast(`Le kit "${k.nom}" est déjà dans la liste`, 'info'); return; }
-  p.items.push(...prItemsDuKit(k)); prApres(p); agToast(`Kit "${k.nom}" ajouté (${k.items.length})`);
+  p.items.push(...prItemsDuKit(k)); prApres(p); prVusNote(p, k); agToast(`Kit "${k.nom}" ajouté (${k.items.length})`);
 };
 // Kit temporaire : un kit pour cet événement seulement (il disparaît après), ajouté tout de suite à la checklist
 window.prKitTemp = function(id){
@@ -882,7 +893,7 @@ window.prKitForm = function(id, o){
   o = o || {};
   const k = id ? PR.kits.find(x => x.id === id) : null;
   PR.kfOpen = new WeakSet(); PR.kq = ''; PR.kv = null; PR.kvs = null;
-  PR.kf = { prot: k ? k.protege !== false : !(o && o.temp), id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x })) } : {}) })) : [], addTo: o.addTo || null };
+  PR.kf = { back: o.back || null, prot: k ? k.protege !== false : !(o && o.temp), id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x })) } : {}) })) : [], addTo: o.addTo || null };
   const temp = k ? !!k.temporaire : !!o.temp, exp = k ? k.expire_le || '' : o.expire || '';
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
@@ -1188,12 +1199,15 @@ window.prKitGo = async function(){
   const extra = { lieu: nd(document.getElementById('prKLieu').value.trim()) || null, temporaire, expire_le: temporaire ? expire : null, protege: !!PR.kf.prot };
   const b = document.getElementById('prKBtn'); if(b) b.disabled = true;
   const addTo = PR.kf.addTo;
+  PR.kf.items.forEach(i => { if(!i._k) i._k = uid(); prArr(i.sous).forEach(x => { if(!x._k) x._k = uid(); }); });
   const r = await prKitSauver(PR.kf.id, nom, nd(document.getElementById('prKDesc').value.trim()), PR.kf.items, extra);
   if(b) b.disabled = false;
   if(!r) return;
   prKitDraftClear(); agCloseSheet('prKitF'); if(document.getElementById('prKits')) prKits();
-  if(addTo && prGet(addTo)){ const p = prGet(addTo); if(!p.items.some(i => i.kit_id === r.id)){ p.items.push(...prItemsDuKit(r)); prSauverItems(p); } prVueMaj(addTo); }
+  if(addTo && prGet(addTo)){ const p = prGet(addTo); if(!p.items.some(i => i.kit_id === r.id)){ p.items.push(...prItemsDuKit(r)); prSauverItems(p); prVusNote(p, r); } prVueMaj(addTo); }
   prRender(); agToast('Kit enregistré : ' + nom);
+  const back = PR.kf && PR.kf.back; // on revient dans la checklist d'où on est parti, et on propose la mise à jour
+  if(back && prGet(back)){ prVueMaj(back); setTimeout(() => prKitSync(back, r.id, true), 250); }
 };
 // ----- Cadenas : un kit protégé ne peut pas être supprimé (tout le reste reste modifiable) -----
 function prKitProtUI(){
@@ -1629,6 +1643,43 @@ function prRetoursAttente(){
   };
 })();
 
+
+// ----- Garder une checklist à jour avec son kit -----
+function prKitDiff(p, k){
+  const exp = prItemsDuKit(k), cur = p.items.filter(i => i.kit_id === k.id);
+  const vus = new Set(((prSv(p).kits_vus || {})[k.id]) || []);
+  const parK = new Map(cur.filter(i => i.kref).map(i => [i.kref, i])), used = new Set(), pairs = [], ajout = [], change = [];
+  exp.forEach(e => {
+    let c = e.kref && parK.get(e.kref);
+    if(!c) c = cur.find(i => !used.has(i) && !i.kref && i.nom === e.nom && (i.detail || '') === (e.detail || '')) || null;
+    if(c){ used.add(c); pairs.push([e, c]); if(c.nom !== e.nom || (c.detail || '') !== (e.detail || '') || (c.photo || '') !== (e.photo || '') || (c.lieu || '') !== (e.lieu || '') || (Number(c.qte) || 1) !== (Number(e.qte) || 1)) change.push([e, c]); }
+    else if(!(e.kref && vus.has(e.kref))) ajout.push(e);
+  });
+  const retire = cur.filter(c => !used.has(c) && c.kref && !exp.some(e => e.kref === c.kref));
+  return { exp, pairs, ajout, change, retire, n: ajout.length + change.length + retire.length };
+}
+window.prKitDepuisCk = function(id, kid){ prKitForm(kid, { back: id }); };
+window.prKitSync = async function(id, kid, auto){
+  const p = prGet(id), k = PR.kits.find(x => x.id === kid); if(!p || !k) return;
+  const d = prKitDiff(p, k); if(!d.n){ if(!auto) agToast('Cette checklist est déjà à jour', 'info'); return; }
+  const lignes = [d.ajout.length ? `${d.ajout.length} à ajouter (${d.ajout.slice(0, 3).map(x => x.nom).join(', ')}${d.ajout.length > 3 ? '...' : ''})` : '', d.retire.length ? `${d.retire.length} à retirer (${d.retire.slice(0, 3).map(x => x.nom).join(', ')}${d.retire.length > 3 ? '...' : ''})` : '', d.change.length ? `${d.change.length} à mettre à jour (nom, photo, rangement…)` : ''].filter(Boolean);
+  if(!await prAsk(`Le kit « ${k.nom} » a changé. Mettre à jour cette checklist ?\n\n- ${lignes.join('\n- ')}\n\nTes cases cochées sont gardées.`)) return;
+  // mises à jour des choses déjà présentes
+  d.pairs.forEach(([e, c]) => { c.kref = e.kref; c.nom = e.nom; c.qte = e.qte; if(e.detail) c.detail = e.detail; else delete c.detail; if(e.photo) c.photo = e.photo; else delete c.photo; if(e.lieu) c.lieu = e.lieu; else delete c.lieu; });
+  // sacs (groupes) : un nouvel élément dedans rejoint l'objet déjà présent
+  const sid = new Map(); d.pairs.forEach(([e, c]) => { if(e.chef && c.sur_id) sid.set(e.chef, c.sur_id); });
+  const neufs = d.ajout.map(e => { const c = { ...e }; if(c.sur_id && sid.has(c.sur_id)) c.sur_id = sid.get(c.sur_id); if(c.chef && sid.has(c.chef)) c.chef = sid.get(c.chef); return c; });
+  const ids = new Set(d.retire.map(x => x.id)); p.items = p.items.filter(x => !ids.has(x.id));
+  neufs.forEach(c => {
+    const dernierGroupe = c.sur_id ? Math.max(-1, ...p.items.map((x, i) => x.sur_id === c.sur_id ? i : -1)) : -1;
+    const dernierKit = Math.max(-1, ...p.items.map((x, i) => x.kit_id === kid ? i : -1));
+    const pos = dernierGroupe >= 0 ? dernierGroupe : dernierKit;
+    if(pos >= 0) p.items.splice(pos + 1, 0, c); else p.items.push(c);
+  });
+  const vus = { ...(prSv(p).kits_vus || {}) }; vus[kid] = d.exp.map(x => x.kref).filter(Boolean);
+  await prSuiviSave(p, { kits_vus: vus }); prVueMaj(id); prRender(); agToast('Checklist mise à jour avec le kit');
+};
+
 setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.auth.getSession()).data : null; if(s && s.session){ await prCharger(); prMajAccueil(); if(document.getElementById('page-prep') && document.getElementById('page-prep').classList.contains('active')) prRender(); } } catch(e){} }, 1600);
 
 (function prCss(){
@@ -1700,6 +1751,8 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .nm-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.nm-t b{font-size:16px;color:var(--text)}.nm-t small{font-size:12.5px;color:var(--muted);line-height:1.35}
 .nm-ck{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;color:transparent}
 .nm-card.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card2))}.nm-card.on .nm-ck{background:var(--accent);border-color:var(--accent);color:#141414}.nm-card.on .nm-ic{color:var(--accent)}
+.ck-gall.sync{background:color-mix(in srgb,#f5a524 20%,var(--card2))!important;border-color:#f5a524!important;color:var(--text)!important}
+.ck-gb{flex-wrap:wrap}
 .case-btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.case-btns button{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-radius:11px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;margin:0!important;width:auto!important}.case-btns button b{font-size:13px;color:var(--accent);font-weight:800}
 .ttl-in{font-weight:800!important}
 .ck-gt b,.pr-card b{font-weight:800}
