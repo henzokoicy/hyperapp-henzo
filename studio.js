@@ -81,7 +81,7 @@ function stMarqueDefaut(){
     // Mise en forme fixe des textes (choisie par Henzo) : titre gras, mentions et copyright en lettres fines
     mentions: 'leger', copyright: { on: true, texte: '© Henzo Studio', style: 'leger' },
     exemples: ['', '', ''], biblio: [], mots: { evite: {}, prefere: {} }, contexte: { r: {}, extra: [] }, style: [], police: 'montserrat',
-    couleurs: { fond: '', texte: '#ffffff', accent: '' }, logo: null
+    couleurs: { fond: '', texte: '', accent: '' }, logo: null
   };
 }
 function stMarqueFusion(m){
@@ -1740,17 +1740,29 @@ function stMarqueHtml(){
         <small>${stE(p.nom)} · ${stE(p.note)}</small><span class="st-chk">${m.police === k ? agIcon('check', 13) : ''}</span></button>`).join('')}</div>
     </div>
     <div class="st-card"><h3>${agIcon('palette', 18)} Couleurs et logo</h3>
-      <div class="st-g3">${[['fond', 'Bandeau'], ['texte', 'Texte'], ['accent', 'Accent']].map(([k, l]) => `<label>${l}<div class="st-col"><input type="color" value="${stE(col[k])}" oninput="ST.m.couleurs['${k}']=this.value;stMSwatch()"><span style="font-size:11px;color:var(--muted)">${stE(col[k])}</span></div></label>`).join('')}</div>
+      <div class="st-g3">${[['fond', 'Bandeau'], ['texte', 'Texte'], ['accent', 'Accent']].map(([k, l]) => `<label>${l}<div class="st-col"><input type="color" value="${stE(col[k])}" oninput="ST.m.couleurs['${k}']=this.value;stMSwatch();if(window.idvPalRafraichir)idvPalRafraichir('studio')"><span style="font-size:11px;color:var(--muted)">${stE(col[k])}</span></div></label>`).join('')}</div>
       <div class="st-swatch" id="stSwatch">${stMSwatchHtml(col, m)}</div>
-      <button class="st-link" style="margin-top:8px" onclick="ST.m.couleurs={fond:'',texte:'#ffffff',accent:''};stRefresh()">Couleurs de l'app</button>
-      <div class="st-logo"><div class="st-lb">${m.logo ? `<img id="stLogoPrev" alt="Logo">` : `<span style="font-size:11px;color:var(--muted)">Pas de logo</span>`}</div>
-        <div><button class="st-link" onclick="stLogoChoisir()">${m.logo ? 'Changer le logo' : 'Ajouter mon logo (PNG)'}</button>${m.logo ? `<button class="st-link" style="margin-left:6px;color:var(--red)" onclick="ST.m.logo=null;stRefresh()">Retirer</button>` : ''}
-        <div class="ag-hint" style="margin-top:6px">Facultatif. Un PNG avec fond transparent est le plus joli.</div></div></div>
+      ${typeof idvPalHtml === 'function' ? idvPalHtml('studio', stPalReg()) : ''}
+      <button class="st-link" style="margin-top:8px" onclick="ST.m.couleurs={fond:'',texte:'',accent:''};stRefresh()">Remettre les couleurs de ma marque</button>
+      <div class="st-logo"><div class="st-lb">${m.logo ? `<img id="stLogoPrev" alt="Logo">` : `<img src="logos/logo-horizontal-clair-fondsombre.png" alt="Logo Henzo Studio" style="background:#0d0f0c;border-radius:8px;padding:6px">`}</div>
+        <div><button class="st-link" onclick="stLogoChoisir()">${m.logo ? 'Changer le logo' : 'Utiliser un autre logo (PNG)'}</button>${m.logo ? `<button class="st-link" style="margin-left:6px;color:var(--red)" onclick="ST.m.logo=null;stRefresh()">Retirer</button>` : ''}
+        <div class="ag-hint" style="margin-top:6px">${m.logo ? 'Un PNG avec fond transparent est le plus joli.' : 'Le logo de ma marque est utilisé tout seul, dans la bonne version selon le fond. Ajoute un PNG seulement pour en changer.'}</div></div></div>
     </div>
     <div class="st-foot"><button class="st-b1" ${ST.busy === 'marque' ? 'disabled' : ''} onclick="stMarqueSave()">${ST.busy === 'marque' ? 'Enregistrement...' : 'Enregistrer ma marque'}</button></div>`;
 }
 function stLisible(hex){ const h = String(hex || '').replace('#', ''); if(h.length < 6) return '#fff'; const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111' : '#fff'; }
 function stMSwatchHtml(col, m){ const p = ST_POLICES[m.police] || ST_POLICES.charte; return `<div style="background:${stE(col.fond)};color:${stE(col.texte)};font-family:'${p.titre}',sans-serif">Titre</div><div style="background:${stE(col.accent)};color:${stLisible(col.accent)}">Accent</div>`; }
+// Mon identité visuelle (identite.js) : palette de marque + vérification
+function stPalDom(){ const col = stCouleurs(ST.m); ['fond', 'texte', 'accent'].forEach(k => { const i = document.querySelector('.st-col input[oninput*="couleurs[\'' + k + '\']"]'); if(i){ i.value = col[k]; if(i.nextElementSibling) i.nextElementSibling.textContent = col[k]; } }); }
+function stPalReg(){
+  return {
+    champs: [['fond', 'Bandeau'], ['texte', 'Texte'], ['accent', 'Accent']],
+    get: k => stCouleurs(ST.m)[k],
+    set: (k, hex) => { ST.m.couleurs[k] = hex; stPalDom(); stMSwatch(); },
+    tout: () => { const M = window.idvMarque; ST.m.couleurs = { fond: M.fond, texte: M.texte, accent: M.accent }; stPalDom(); stMSwatch(); },
+    extras: () => [{ ok: true, txt: 'Police : Libre Franklin + Inter (ma charte)' }, { ok: true, txt: ST.m.logo ? 'Logo ajouté à la main' : 'Logo de ma marque utilisé tout seul' }]
+  };
+}
 function stMSwatch(){ const el = document.getElementById('stSwatch'); if(el) el.innerHTML = stMSwatchHtml(stCouleurs(ST.m), ST.m); }
 function stMPill(key, k, multi){
   const m = ST.m;

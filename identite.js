@@ -414,6 +414,113 @@ function surClavier(ev){
   else if(t && t.classList && t.classList.contains('idv-seg') && (ev.key === 'Enter' || ev.key === ' ')){ t.dispatchEvent(new MouseEvent('click', { bubbles: true })); ev.preventDefault(); }
 }
 
+// ---------- Brancher l'identité sur les autres créations (Créations, Studio de publication) ----------
+// 1) Couleurs par défaut = celles de ma marque (et plus celles du thème de l'app, qui change selon le thème choisi)
+// 2) Logo par défaut = le logo de ma marque, dans la bonne version selon le fond (clair sur fond sombre, sombre sur fond clair)
+// 3) Une palette de marque et une vérification « cette création respecte mon identité » dans les outils de création
+const MARQUE_PAR_DEFAUT = { fond: '#0d0f0c', texte: '#f4f2ec', accent: '#8a9a5b', clair: '#f4f2ec', bordure: '#f4f2ec' };
+window.idvMarque = MARQUE_PAR_DEFAUT;
+
+const LOGOS_CREA = {};
+function chargerLogo(fichier, type){
+  return new Promise(ok => { const i = new Image(); i.onload = () => { i._idv = type; ok(i); }; i.onerror = () => ok(null); i.src = 'logos/' + fichier; });
+}
+// Le logo de la marque, dans la version qui se voit sur ce fond : fond sombre = logo clair, fond clair = logo sombre
+window.idvLogoImg = async function(fond){
+  if(!LOGOS_CREA.pret){
+    const r = await Promise.all([chargerLogo('logo-horizontal-clair-fondsombre.png', 'clair'), chargerLogo('logo-horizontal-sombre-fondclair.png', 'sombre')]);
+    LOGOS_CREA.clair = r[0]; LOGOS_CREA.sombre = r[1];
+    if(r[0] && r[1]){ r[0]._alt = r[1]; r[1]._alt = r[0]; }
+    LOGOS_CREA.pret = true;
+  }
+  const sombre = lumRel(hex2rgb(/^#[0-9a-f]{6}$/i.test(fond || '') ? fond : MARQUE_PAR_DEFAUT.fond)) < 0.35;
+  return (sombre ? LOGOS_CREA.clair : LOGOS_CREA.sombre) || LOGOS_CREA.clair || LOGOS_CREA.sombre || null;
+};
+(function brancherCreations(){
+  let essais = 0;
+  const t = setInterval(() => {
+    essais++;
+    // Couleurs : sans choix de Henzo, c'est la marque (avant : les couleurs du thème de l'app)
+    if(typeof window.stCouleurs === 'function' && !window.stCouleurs.__idv){
+      const f = function(m){ const c = ((m || (typeof window.stM === 'function' ? window.stM() : {})) || {}).couleurs || {}; return { fond: c.fond || MARQUE_PAR_DEFAUT.fond, texte: c.texte || MARQUE_PAR_DEFAUT.texte, accent: c.accent || MARQUE_PAR_DEFAUT.accent }; };
+      f.__idv = true; window.stCouleurs = f;
+    }
+    // Logo : sans logo ajouté à la main, on prend celui de la marque
+    if(typeof window.stLogoImg === 'function' && !window.stLogoImg.__idv){
+      const o = window.stLogoImg;
+      const f = async function(){
+        const r = await o.apply(this, arguments); if(r) return r;
+        let fond = null; try { fond = window.stCouleurs().fond; } catch(e){}
+        const img = await window.idvLogoImg(fond);
+        try { if(img && typeof ST !== 'undefined') ST.logoImg = img; } catch(e){}
+        return img;
+      };
+      f.__idv = true; window.stLogoImg = f;
+    }
+    // Signature des créations sur fond clair : logo sombre (le logo clair y disparaîtrait)
+    if(typeof window.crSignature === 'function' && !window.crSignature.__idv){
+      const o = window.crSignature;
+      const f = function(g, W, H, c, P, s, clair, logo, pos){ if(clair && logo && logo._idv === 'clair' && logo._alt) logo = logo._alt; return o.call(this, g, W, H, c, P, s, clair, logo, pos); };
+      f.__idv = true; window.crSignature = f;
+    }
+    if(window.stCouleurs && window.stCouleurs.__idv && window.stLogoImg && window.stLogoImg.__idv && window.crSignature && window.crSignature.__idv) clearInterval(t);
+    else if(essais > 80) clearInterval(t);
+  }, 500);
+})();
+
+// ----- Palette de marque + vérification, utilisables dans n'importe quel outil de création -----
+// reg = { champs: [[clé, libellé], ...], get(clé) -> '#rrggbb', set(clé, '#rrggbb'), tout() -> applique toute l'identité, extras() -> [{ ok, txt }] }
+const PAL = { regs: {}, cibles: {} };
+const palCouleurs = () => [MARQUE[1].n[0], MARQUE[1].n[1], MARQUE[0].n[0], MARQUE[0].n[1], MARQUE[0].n[2], MARQUE[0].n[3], MARQUE[0].n[4], MARQUE[2].n[4]]
+  .map((x, i) => ({ hex: x.hex, nom: [MARQUE[1].c.nom, 'Noir adouci', 'Olive très foncé', 'Olive foncé', 'Vert olive (signature)', 'Olive clair', 'Olive très clair', MARQUE[2].c.nom][i] }));
+function palVerif(id){
+  const reg = PAL.regs[id]; if(!reg) return { lignes: [], bon: true };
+  const L = [];
+  reg.champs.forEach(([k, lib]) => {
+    const hex = (reg.get(k) || '').toLowerCase(); if(!/^#[0-9a-f]{6}$/.test(hex)) return;
+    const a = accord(hex);
+    // Pour un accent, on propose une nuance de mon vert olive (pas un gris, même s'il est mathématiquement plus proche)
+    let prendre = a.proche.hex;
+    if(k === 'accent'){ const c = hex2rgb(hex); prendre = MARQUE[0].n.slice().sort((x, y) => ecart(c, hex2rgb(x.hex)) - ecart(c, hex2rgb(y.hex)))[0].hex; }
+    L.push({ ok: a.score >= 60, txt: lib + ' : ' + (a.score >= 60 ? 'dans ma patte' : 'loin de ma patte') + ' (' + a.score + ' %)', k, prendre: a.score >= 60 ? '' : prendre, scr: a.score });
+  });
+  (reg.extras ? reg.extras() : []).forEach(x => L.push(x));
+  return { lignes: L, bon: L.every(x => x.ok) };
+}
+function palVerifHtml(id){
+  const v = palVerif(id);
+  return '<div class="idv-pv ' + (v.bon ? 'bon' : 'mauvais') + '" role="status"><b>' + (v.bon ? 'Cette création respecte mon identité' : v.lignes.filter(x => !x.ok).length + ' point' + (v.lignes.filter(x => !x.ok).length > 1 ? 's' : '') + ' à vérifier pour garder ma patte') + '</b>' +
+    v.lignes.map(x => '<div class="idv-pl ' + (x.ok ? 'ok' : 'non') + '"><span aria-hidden="true">' + (x.ok ? '✓' : '!') + '</span><span>' + E(x.txt) + '</span>' + (x.prendre ? '<button type="button" onclick="idvPalApplique(\'' + id + '\',\'' + x.prendre + '\',\'' + x.k + '\')">Prendre ' + x.prendre.toUpperCase() + '</button>' : '') + '</div>').join('') + '</div>';
+}
+window.idvPalHtml = function(id, reg){
+  PAL.regs[id] = reg;
+  const cible = PAL.cibles[id] && reg.champs.some(c => c[0] === PAL.cibles[id]) ? PAL.cibles[id] : reg.champs[reg.champs.length > 2 ? 2 : 0][0];
+  PAL.cibles[id] = cible;
+  const lib = k => (reg.champs.filter(c => c[0] === k)[0] || ['', k])[1];
+  return '<div class="idv-pal" id="idvPal_' + id + '"><div class="idv-pal-t"><b>Mes couleurs de marque</b><small>Touche une couleur pour la mettre dans : <b class="idv-pal-cible">' + E(lib(cible)) + '</b></small></div>' +
+    '<div class="idv-pal-champs" role="group" aria-label="Où mettre la couleur">' + reg.champs.map(c => '<button type="button" class="' + (c[0] === cible ? 'on' : '') + '" aria-pressed="' + (c[0] === cible) + '" onclick="idvPalCible(\'' + id + '\',\'' + c[0] + '\')">' + E(c[1]) + '</button>').join('') + '</div>' +
+    '<div class="idv-pal-sw">' + palCouleurs().map(x => '<button type="button" style="background:' + x.hex + '" aria-label="' + E(x.nom + ' ' + x.hex.toUpperCase()) + '" title="' + E(x.nom + ' ' + x.hex.toUpperCase()) + '" onclick="idvPalApplique(\'' + id + '\',\'' + x.hex + '\')"></button>').join('') + '</div>' +
+    '<div class="idv-pal-verif">' + palVerifHtml(id) + '</div>' +
+    '<button type="button" class="idv-pal-tout" onclick="idvPalTout(\'' + id + '\')">Appliquer mon identité (couleurs, police, logo)</button></div>';
+};
+function palMaj(id){ const z = document.querySelector('#idvPal_' + id + ' .idv-pal-verif'); if(z) z.innerHTML = palVerifHtml(id); }
+window.idvPalCible = function(id, k){
+  PAL.cibles[id] = k; const z = document.getElementById('idvPal_' + id), reg = PAL.regs[id]; if(!z || !reg) return;
+  Array.prototype.forEach.call(z.querySelectorAll('.idv-pal-champs button'), (b, i) => { const on = reg.champs[i] && reg.champs[i][0] === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  const c = z.querySelector('.idv-pal-cible'); if(c) c.textContent = (reg.champs.filter(x => x[0] === k)[0] || ['', k])[1];
+};
+window.idvPalApplique = function(id, hex, cle){
+  const reg = PAL.regs[id]; if(!reg) return;
+  const k = cle || PAL.cibles[id]; hex = String(hex || '').toLowerCase(); if(!/^#[0-9a-f]{6}$/.test(hex)) return;
+  reg.set(k, hex); palMaj(id);
+  toast((reg.champs.filter(c => c[0] === k)[0] || ['', k])[1] + ' : ' + hex.toUpperCase());
+};
+window.idvPalTout = function(id){
+  const reg = PAL.regs[id]; if(!reg || typeof reg.tout !== 'function') return;
+  reg.tout(); palMaj(id); toast('Mon identité est appliquée');
+};
+window.idvPalVerif = palVerif;
+
 // ---------- Ouverture ----------
 window.identiteOuvrir = function(vue){
   if(!S.choix.length) S.choix = lireChoixLocal();
@@ -423,7 +530,8 @@ window.identiteOuvrir = function(vue){
   ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(t => bg.addEventListener(t, surPointeur));
   afficher(false); chargerChoixDistant();
 };
-window.identiteDonnees = { COULEURS, POLICES, LOGOS, MODELES, MARQUE, accord, suggestions, conseils, hex2rgb, rgb2hex, rgb2hsl, hsl2rgb, ecart, etat: S };
+window.idvPalRafraichir = palMaj;
+window.identiteDonnees = { PAL, palVerif, COULEURS, POLICES, LOGOS, MODELES, MARQUE, accord, suggestions, conseils, hex2rgb, rgb2hex, rgb2hsl, hsl2rgb, ecart, etat: S };
 
 // ---------- Style ----------
 (function css(){
@@ -497,6 +605,19 @@ window.identiteDonnees = { COULEURS, POLICES, LOGOS, MODELES, MARQUE, accord, su
 .idv-acc small{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px}
 .idv-mini{font-weight:700}.idv-mini.bon{color:var(--text)}.idv-mini.bas{color:var(--muted)}
 .idv-cons p{font-size:13.5px;line-height:1.5;margin:6px 0}
+.idv-pal{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:12px;margin:10px 0;color:var(--text)}
+.idv-pal-t b{display:block;font-size:14px}.idv-pal-t small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}.idv-pal-t small b{display:inline;color:var(--text)}
+.idv-pal-champs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.idv-pal-champs button{min-height:44px;padding:0 12px;border-radius:99px;border:1px solid var(--border);background:var(--card);color:var(--text);font:600 12.5px inherit;font-family:inherit;cursor:pointer;width:auto;margin:0}
+.idv-pal-champs button.on{background:var(--accent);color:var(--on-accent,#0d0f0c);border-color:transparent;font-weight:700}
+.idv-pal-sw{display:flex;flex-wrap:wrap;gap:8px}
+.idv-pal-sw button{width:44px;height:44px;border-radius:12px;border:1px solid #ffffff44;cursor:pointer;padding:0;margin:0}
+.idv-pv{margin-top:12px;border-radius:12px;padding:10px 12px;border:1px solid var(--border);background:var(--card)}
+.idv-pv.bon{border-color:var(--accent)}.idv-pv>b{font-size:13.5px;display:block;margin-bottom:6px}
+.idv-pl{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 0;color:var(--muted)}.idv-pl>span:first-child{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;font-size:12px}
+.idv-pl.ok>span:first-child{background:var(--accent);color:var(--on-accent,#0d0f0c)}.idv-pl.non>span:first-child{background:#ff9f0a;color:#241500}.idv-pl.non{color:var(--text)}
+.idv-pl button{margin-left:auto;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font:600 12px inherit;font-family:inherit;cursor:pointer;width:auto}
+.idv-pal-tout{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:10px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#0d0f0c);font:700 13.5px inherit;font-family:inherit;cursor:pointer}
 `;
   document.head.appendChild(st);
 })();

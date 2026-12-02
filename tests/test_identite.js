@@ -175,6 +175,12 @@ const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.spl
       t('Lisibilité : ' + th + ' / ' + v + ' : 0 texte illisible', m && Number(m[1]) === 0);
       if(m && Number(m[1]) > 0) console.log(rep.split('\n').slice(0, 8).join('\n'));
     }
+    // palette de marque + vérification (outils de création), avec un écart signalé pour voir le bouton « Prendre »
+    await pg.evaluate(() => { const z = document.createElement('div'); z.id = 'tmpPal'; z.style.cssText = 'padding:12px;background:var(--bg)'; document.body.appendChild(z);
+      const c = { fond: '#00524d', texte: '#f4f2ec', accent: '#8a9a5b' };
+      z.innerHTML = idvPalHtml('t', { champs: [['fond', 'Fond'], ['texte', 'Texte'], ['accent', 'Accent']], get: k => c[k], set: (k, h) => { c[k] = h; }, tout: () => {}, extras: () => [{ ok: true, txt: 'Police : Libre Franklin + Inter (ma charte)' }, { ok: false, txt: 'Logo masqué' }] }); });
+    { const rep = await auditer(pg, 'idvpal_' + th, { dans: '#idvPal_t', max: 80 }); const m = /illisibles \(contraste insuffisant\) : (\d+)/.exec(rep);
+      t('Lisibilité : ' + th + ' / palette de marque et vérification : 0 texte illisible', !!m && Number(m[1]) === 0); if(m && Number(m[1]) > 0) console.log(rep.split('\n').slice(0, 8).join('\n')); }
     if(th === 'graphite'){
       await pg.evaluate(() => identiteOuvrir('atelier')); await pg.waitForTimeout(100);
       const petits = await pg.$$eval('#idvRoot button, #idvRoot a.idv-b, #idvRoot summary', L => L.filter(b => b.getBoundingClientRect().height > 0 && b.getBoundingClientRect().height < 43.5 && !b.classList.contains('idv-seg')).map(b => (b.className || b.tagName) + ' ' + Math.round(b.getBoundingClientRect().height)));

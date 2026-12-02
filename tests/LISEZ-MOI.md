@@ -20,6 +20,7 @@ Chaque test doit finir par `N OK, 0 ECHEC`.
 | `test_demarrage_rapide.js` | ouverture rapide : copie des données sur l'appareil (vraies fonctions de `app.js`) |
 | `test_identite.js` | `identite.js` : page Identité visuelle (couleurs, polices, logos, guide, atelier, IA, enregistrement), lisibilité dans les 3 thèmes |
 | `test_identite_app.js` | la vraie `index.html` : le bouton « Identité visuelle » est dans le menu et ouvre la page |
+| `test_identite_creations.js` | la vraie app : l'identité branchée sur Créations et le Studio (couleurs et logo par défaut, palette de marque, vérification, « Appliquer mon identité ») |
 | `test_sw.js` | service worker (`OneSignalSDKWorker.js`) : copie d'abord, mise à jour derrière, hors ligne |
 
 ## Mesures (pas des tests « réussi / échoué »)
