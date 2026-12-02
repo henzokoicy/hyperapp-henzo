@@ -103,6 +103,7 @@ function blocNote(n){
 }
 function ouvrir(id, html, on){
   const bg = agSheet(id, html);
+  bg.addEventListener('change', ev => { const g = ev.target.closest && ev.target.closest('select.pa-gal'); if(g && on) on('gal', g, ev); });
   bg.addEventListener('click', ev => {
     const seg = ev.target.closest('.pa-seg button');
     if(seg){
@@ -293,6 +294,25 @@ async function paPartager(prepId){
     if(r.error) throw r.error; acces = r.data || [];
   } catch(e){ agCloseSheet('paPart'); toast('Impossible de charger le partage', 'error'); return; }
   const actifs = ST.membres.filter(m => m.statut === 'accepte');
+  // Galeries clients (serveur galerie) : on les lit seulement si la Galerie de la Super App est déjà connectée (mot de passe admin)
+  let gals = [];
+  try {
+    if(typeof galList !== 'undefined' && Array.isArray(galList) && galList.length) gals = galList;
+    else if(typeof galApi === 'function' && typeof galPwd !== 'undefined' && galPwd){ const rg = await galApi('/api/admin/galeries'); gals = Array.isArray(rg) ? rg : []; }
+  } catch(e){ gals = []; }
+  const galOpts = d => {
+    const cur = d && d.galerie_lien ? String(d.galerie_lien) : '';
+    let h = '<option value="">Aucune galerie</option>', trouve = !cur;
+    gals.forEach(g => {
+      const lien = (typeof galClientLink === 'function') ? galClientLink(g.code) : '';
+      if(!lien) return;
+      const nom = ((typeof galTitre === 'function' ? galTitre(g) : '') || g.nomClient || 'Galerie') + ' (' + g.code + ')';
+      if(lien === cur) trouve = true;
+      h += `<option value="${E(lien)}"${lien === cur ? ' selected' : ''}>${E(nom)}</option>`;
+    });
+    if(!trouve) h += `<option value="${E(cur)}" selected>${E(d.galerie_nom || 'Galerie déjà partagée')}</option>`;
+    return h;
+  };
   const dr = mid => { const a = acces.find(x => x.membre_id === mid); return a && a.droits ? a.droits : null; };
   const niv = mid => { const d = dr(mid); return d ? (d.checklist || 'voir') : ''; };
   ouvrir('paPart', `<h3>Partager cette séance</h3>
@@ -301,16 +321,20 @@ async function paPartager(prepId){
       const r = ST.roles.find(x => x.id === m.role_id), d = dr(m.membre_id) || {};
       return `<div class="pa-dr" data-bloc="${E(m.membre_id)}"><b>${E(nomDe(m))}${r ? ' <small class="pa-sm">' + E(r.nom) + '</small>' : ''}</b>
         <div class="pa-lvs" data-m="${E(m.membre_id)}">${NIVEAUX.map(o => `<button type="button" data-act="lv" data-v="${o[0]}" class="${niv(m.membre_id) === o[0] ? 'on' : ''}">${E(o[1])}</button>`).join('')}</div>
-        <div class="pa-acts" ${niv(m.membre_id) ? '' : 'hidden'}><div class="pa-sec">Actions précises</div>${cases(d, ACT_SEANCE).replace(/class="pa-ck/g, 'data-act="ck" class="pa-ck')}</div></div>`;
+        <div class="pa-acts" ${niv(m.membre_id) ? '' : 'hidden'}><div class="pa-sec">Actions précises</div>${cases(d, ACT_SEANCE).replace(/class="pa-ck/g, 'data-act="ck" class="pa-ck')}
+        <div class="pa-sec">Galerie client à voir</div><select class="pa-sel pa-gal" aria-label="Galerie client à voir">${galOpts(d)}</select>
+        <p class="pa-p small">${gals.length ? 'Le membre ouvre la galerie comme un client la voit, sans ton mot de passe. Pour la fermer, choisis « Aucune galerie » (un lien déjà copié continue de marcher tant que la galerie existe : change le code de la galerie pour le couper).' : 'Pour choisir une galerie ici, ouvre d\'abord la Galerie dans la Super App (tu y entres ton mot de passe galerie), puis reviens.'}</p></div></div>`;
     }).join('') : '<div class="ag-empty">Aucun membre accepté pour l\'instant.</div><button type="button" class="pa-b wide" data-act="portail">Ouvrir le portail équipe</button>'}`,
   async (act, el) => {
     if(act === 'portail'){ agCloseSheet('paPart'); return paOuvrir(); }
-    if(act !== 'lv' && act !== 'ck') return;
+    if(act !== 'lv' && act !== 'ck' && act !== 'gal') return;
     const bloc = el.closest('[data-bloc]'), mid = bloc.dataset.bloc, g = bloc.querySelector('.pa-lvs');
     const zone = bloc.querySelector('.pa-acts');
     const lire = () => {
       const on = g.querySelector('button.on'), d = { checklist: on ? on.dataset.v : '' };
       Array.prototype.forEach.call(zone.querySelectorAll('.pa-ck.on'), c => { d[c.dataset.ck] = true; });
+      const gs = zone.querySelector('select.pa-gal');
+      if(gs && gs.value){ d.galerie_lien = gs.value; d.galerie_nom = gs.options[gs.selectedIndex].textContent; }
       return d;
     };
     let v;
@@ -328,7 +352,7 @@ async function paPartager(prepId){
     } else {
       const cur = g.querySelector('button.on');
       if(!cur || !cur.dataset.v) return;
-      el.classList.toggle('on'); el.setAttribute('aria-pressed', String(el.classList.contains('on')));
+      if(act === 'ck'){ el.classList.toggle('on'); el.setAttribute('aria-pressed', String(el.classList.contains('on'))); }
       v = cur.dataset.v;
     }
     let error;

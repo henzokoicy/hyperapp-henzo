@@ -428,6 +428,9 @@
     var h = '';
     if(infosM.client) h += '<div class="info"><small>Client</small><b>' + esc(infosM.client) + '</b></div>';
     if(infosM.notes) h += '<div class="info"><small>Notes de la séance</small><p>' + esc(infosM.notes) + '</p></div>';
+    // Galerie client : lien partagé par Henzo pour cette séance (https seulement, ouvert dans un nouvel onglet)
+    var gl = droitsM && typeof droitsM.galerie_lien === 'string' ? droitsM.galerie_lien : '';
+    if(/^https:\/\//i.test(gl)) h += '<a class="act" href="' + esc(gl) + '" target="_blank" rel="noopener noreferrer"><b>Voir la galerie photos</b><small>' + esc(droitsM.galerie_nom || 'Galerie du client') + ' - ouverte comme la voit le client</small></a>';
     return h;
   }
   function blocActions(){
