@@ -1009,11 +1009,11 @@ function prKitItems(){
 window.prKObjOpen = function(k){
   if(!PR.kf || !PR.kf.items[k]) return;
   PR.kv = { k };
-  const sh = agSheet('prKObj', '<div id="prKObjIn"></div>'); if(sh) sh.setAttribute('data-no-draft', '');
+  const sh = agSheet('prKObj', '<div id="prKObjIn"></div>'); if(sh){ sh.setAttribute('data-no-draft', ''); sh.onclick = e => { if(e.target === sh) prKObjFermer(); }; }
   prKObjRender();
 };
 window.prKObjFermer = function(){ agCloseSheet('prKSub'); agCloseSheet('prKObj'); PR.kv = null; PR.kvs = null; prKitItems(); };
-const prNav = (retour, titre, dup) => `<div class="kd-nav"><button type="button" class="kd-back" onclick="${retour}">‹ Retour</button><div class="kd-ttl">${E(titre)}</div><button type="button" class="kd-dup" onclick="${dup}" aria-label="Dupliquer" title="Dupliquer">${agIcon('copy', 18)}</button></div>`;
+const prNav = (retour, titre) => `<div class="kd-nav"><button type="button" class="kd-back" onclick="${retour}">‹ Retour</button><div class="kd-ttl">${E(titre)}</div></div>`;
 function prKFiche(k, m, t){
   const sous = m < 0;
   return `<div class="kd-pan kd-id"><button type="button" class="kd-ph" onclick="prKitImg(${k},${m})" aria-label="Photo" title="Photo">${t.photo ? `<img src="${E(t.photo)}" alt="">` : agIcon('camera', 24)}</button>
@@ -1029,8 +1029,8 @@ function prKObjRender(){
   const el = document.getElementById('prKObjIn'); if(!el || !PR.kv || !PR.kf) return;
   const k = PR.kv.k, i = PR.kf.items[k]; if(!i){ prKObjFermer(); return; }
   const sous = prArr(i.sous), n = PR.kf.items.length, y = el.parentNode.scrollTop;
-  el.innerHTML = `${prNav('prKObjFermer()', i.nom || 'Objet', `prKitDup(${k},-1)`)}
-    <div class="kd-crumb"><span>Kit « ${E((document.getElementById('prKNom') || {}).value || 'sans nom')} » · objet <b>${k + 1} sur ${n}</b></span><span class="kd-pn"><button type="button" onclick="prKObjVa(-1)" ${k > 0 ? '' : 'disabled'} aria-label="Objet précédent">${agIcon('up', 16)}</button><button type="button" onclick="prKObjVa(1)" ${k < n - 1 ? '' : 'disabled'} aria-label="Objet suivant">${agIcon('down', 16)}</button></span></div>
+  el.innerHTML = `${prNav('prKObjFermer()', i.nom || 'Objet')}
+    <div class="kd-crumb"><span>Kit « ${E((document.getElementById('prKNom') || {}).value || 'sans nom')} » · objet <b>${k + 1} sur ${n}</b></span><span class="kd-pn"><button type="button" onclick="prKObjVa(-1)" ${k > 0 ? '' : 'disabled'} aria-label="Objet précédent">‹</button><button type="button" onclick="prKObjVa(1)" ${k < n - 1 ? '' : 'disabled'} aria-label="Objet suivant">›</button></span></div>
     ${prKFiche(k, -1, i)}
     ${prKLieuSec(k, -1, i)}
     <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">−</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKObjMove(-1)`, `prKObjMove(1)`, k > 0, k < n - 1)}</div>
@@ -1038,6 +1038,7 @@ function prKObjRender(){
     <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="prKSubOpen(${k},${m})">${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Sac pas encore choisi'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
       <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
       <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
+    <button type="button" class="kd-act" onclick="prKitDup(${k},-1)">${agIcon('copy', 18)} Dupliquer cet objet</button>
     <button type="button" class="kd-del" onclick="prKObjSuppr()">${agIcon('trash', 18)} ${i.de_kit ? 'Retirer ce sous-kit' : 'Supprimer cet objet'}</button>
     ${i.de_kit ? `<div class="kd-note" style="text-align:center">Copie du kit « ${E(i.de_kit)} » : le kit d'origine reste dans Mes kits.</div>` : ''}`;
   el.parentNode.scrollTop = y;
@@ -1057,7 +1058,7 @@ window.prKObjSuppr = async function(){
 window.prKSubOpen = function(k, m){
   if(!prCible2(k, m)) return;
   PR.kvs = { k, m };
-  const sh = agSheet('prKSub', '<div id="prKSubIn"></div>'); if(sh) sh.setAttribute('data-no-draft', '');
+  const sh = agSheet('prKSub', '<div id="prKSubIn"></div>'); if(sh){ sh.setAttribute('data-no-draft', ''); sh.onclick = e => { if(e.target === sh) prKSubFermer(); }; }
   prKSubRender();
 };
 window.prKSubFermer = function(){ agCloseSheet('prKSub'); PR.kvs = null; prKitItems(); };
@@ -1065,11 +1066,12 @@ function prKSubRender(){
   const el = document.getElementById('prKSubIn'); if(!el || !PR.kvs || !PR.kf) return;
   const { k, m } = PR.kvs, par = PR.kf.items[k], t = par && prArr(par.sous)[m]; if(!t){ prKSubFermer(); return; }
   const n = prArr(par.sous).length, y = el.parentNode.scrollTop;
-  el.innerHTML = `${prNav('prKSubFermer()', t.nom || 'Élément', `prKitDup(${k},${m})`)}
-    <div class="kd-crumb"><span>Dans « ${E(par.nom || 'objet')} » · élément <b>${m + 1} sur ${n}</b></span><span class="kd-pn"><button type="button" onclick="prKSubVa(-1)" ${m > 0 ? '' : 'disabled'} aria-label="Précédent">${agIcon('up', 16)}</button><button type="button" onclick="prKSubVa(1)" ${m < n - 1 ? '' : 'disabled'} aria-label="Suivant">${agIcon('down', 16)}</button></span></div>
+  el.innerHTML = `${prNav('prKSubFermer()', t.nom || 'Élément')}
+    <div class="kd-crumb"><span>Dans « ${E(par.nom || 'objet')} » · élément <b>${m + 1} sur ${n}</b></span><span class="kd-pn"><button type="button" onclick="prKSubVa(-1)" ${m > 0 ? '' : 'disabled'} aria-label="Précédent">‹</button><button type="button" onclick="prKSubVa(1)" ${m < n - 1 ? '' : 'disabled'} aria-label="Suivant">›</button></span></div>
     ${prKFiche(k, m, t)}
     ${prKLieuSec(k, m, t)}
     <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">−</button><b>${Number(t.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKSubMove(-1)`, `prKSubMove(1)`, m > 0, m < n - 1)}</div>
+    <button type="button" class="kd-act" onclick="prKitDup(${k},${m})">${agIcon('copy', 18)} Dupliquer cet élément</button>
     <button type="button" class="kd-del" onclick="prKSubSuppr()">${agIcon('trash', 18)} Supprimer cet élément</button>`;
   el.parentNode.scrollTop = y;
 }
@@ -1712,11 +1714,15 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kl-b{flex:none;font-weight:800;font-size:13px;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--card2));border-radius:99px;padding:4px 10px}
 .kl-sk{background:var(--card2);color:var(--muted)}
 .kl-chev{flex:none;color:var(--muted);display:flex}
+.kd-act{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:50px;margin:18px 0 0!important;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:700;font-size:15px;cursor:pointer}
+.kd-act+.kd-del{margin-top:10px!important}
+#prKObj .modal-wrap>.close,#prKSub .modal-wrap>.close{display:none}
+#prKObj .modal-wrap,#prKSub .modal-wrap{padding-top:6px}
 .kd-nav{display:flex;align-items:center;gap:10px;margin:0 0 10px}.kd-back{height:44px;padding:0 16px;border-radius:13px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:800;font-size:15px;cursor:pointer;margin:0;width:auto!important}
 .kd-ttl{flex:1;text-align:center;font-weight:800;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kd-dup{width:44px!important;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--card2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important;flex:none}
 .kd-crumb{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);margin:0 0 12px}.kd-crumb span:first-child{flex:1}.kd-crumb b{color:var(--accent)}
-.kd-pn{display:flex;gap:6px}.kd-pn button{width:40px!important;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}.kd-pn button:disabled{opacity:.3}
+.kd-pn{display:flex;gap:6px}.kd-pn button{width:44px!important;height:40px;font-size:26px;font-weight:600;line-height:1;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0!important;margin:0!important}.kd-pn button:disabled{opacity:.3}
 .kd-sec{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
 .kd-pan{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px}.kd-row{display:flex;align-items:center;gap:10px}
 .kd-id{display:flex;align-items:center;gap:14px}.kd-ph{flex:none;width:68px!important;height:68px;border-radius:16px;border:1px dashed var(--border);background:var(--card2);color:var(--muted);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0!important;margin:0!important;cursor:pointer}.kd-ph img{width:100%;height:100%;object-fit:cover}
