@@ -986,7 +986,7 @@ function prKitRows(){
     const sous = prArr(i.sous), q2 = Number(i.qte) || 1, l = prLieuEff(k, -1, i);
     return `<button type="button" class="kl-row"${prLSt(l ? prChaine(l)[0] : '')} onclick="prKObjOpen(${k})">${i.photo ? `<img class="kl-ph" src="${E(i.photo)}" alt="">` : `<span class="kl-ph kl-pi">${E(prInit(i.nom))}</span>`}
       <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? `<i class="lc-dot"></i>` + E(prChemin(l)) : 'Sac pas encore choisi'}</span></span>
-      ${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
+      ${i.de_kit ? `<span class="kl-b kl-sk">sous-kit</span>` : ''}${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
   }).join('');
 }
 window.prKitFiltre = function(v){ PR.kq = v || ''; const e = document.getElementById('prKList'); if(e) e.innerHTML = prKitRows(); };
@@ -1034,14 +1034,18 @@ function prKObjRender(){
     <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="prKSubOpen(${k},${m})">${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Sac pas encore choisi'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
       <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
       <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
-    <button type="button" class="kd-del" onclick="prKObjSuppr()">${agIcon('trash', 18)} Supprimer cet objet</button>`;
+    <button type="button" class="kd-del" onclick="prKObjSuppr()">${agIcon('trash', 18)} ${i.de_kit ? 'Retirer ce sous-kit' : 'Supprimer cet objet'}</button>
+    ${i.de_kit ? `<div class="kd-note" style="text-align:center">Copie du kit « ${E(i.de_kit)} » : le kit d'origine reste dans Mes kits.</div>` : ''}`;
   el.parentNode.scrollTop = y;
 }
 window.prKObjVa = function(d){ if(!PR.kv) return; const k = PR.kv.k + d; if(PR.kf.items[k]){ PR.kv.k = k; prKObjRender(); const s = document.getElementById('prKObj'); if(s) s.scrollTop = 0; } };
 window.prKObjMove = function(d){ if(!PR.kv) return; const k = PR.kv.k; if(prSwap(PR.kf.items, k, k + d)){ PR.kv.k = k + d; prKitItems(); } };
 window.prKObjSuppr = async function(){
   if(!PR.kv) return; const i = PR.kf.items[PR.kv.k]; if(!i) return;
-  if(!await prAsk(`Supprimer « ${i.nom} »${prArr(i.sous).length ? ' et ce qu\'il y a dedans' : ''} de ce kit ?`)) return;
+  const msg = i.de_kit
+    ? `Retirer « ${i.nom} » de ce kit ?\n\nC'est une copie : le kit « ${i.de_kit} » d'origine n'est pas touché, il reste dans « Mes kits ».`
+    : `Supprimer « ${i.nom} »${prArr(i.sous).length ? ' et ce qu\'il y a dedans' : ''} de ce kit ?`;
+  if(!await prAsk(msg)) return;
   PR.kf.items.splice(PR.kv.k, 1); prKObjFermer();
 };
 
@@ -1105,7 +1109,7 @@ window.prSousKit = function(kid){
   if(PR.kf.id === kid){ agToast('Un kit ne peut pas se contenir lui-même', 'info'); return; }
   const sous = [];
   k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}), ...((i.lieu || k.lieu) ? { lieu: i.lieu || k.lieu } : {}) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...((x.lieu || i.lieu || k.lieu) ? { lieu: x.lieu || i.lieu || k.lieu } : {}) })); });
-  PR.kf.items.push({ nom: k.nom, qte: 1, sous }); prKitItems(); agToast(`« ${k.nom} » ajouté comme sous-kit`);
+  PR.kf.items.push({ nom: k.nom, qte: 1, sous, de_kit: k.nom }); prKitItems(); agToast(`« ${k.nom} » ajouté comme sous-kit`);
 };
 window.prKitItems = prKitItems;
 // ----- Brouillon du kit : nom, rangement, éléments, sous-éléments, photos... tout est gardé pendant que tu écris -----
@@ -1672,6 +1676,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kl-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.kl-t b{font-size:16px;line-height:1.2;color:var(--text);overflow:hidden;text-overflow:ellipsis}.kl-t b small{font-weight:500;color:var(--muted);font-size:12.5px}
 .kl-w{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#b9b9b9;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.kl-w .lx-ph{border-radius:5px}
 .kl-b{flex:none;font-weight:800;font-size:13px;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--card2));border-radius:99px;padding:4px 10px}
+.kl-sk{background:var(--card2);color:var(--muted)}
 .kl-chev{flex:none;color:var(--muted);display:flex}
 .kd-nav{display:flex;align-items:center;gap:10px;margin:0 0 10px}.kd-back{height:44px;padding:0 16px;border-radius:13px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:800;font-size:15px;cursor:pointer;margin:0;width:auto!important}
 .kd-ttl{flex:1;text-align:center;font-weight:800;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
