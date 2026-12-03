@@ -271,3 +271,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Rappels de remise** : 8 rappels à la création (J+1, 2, 4, 6, 8, 10, 12, 14, à 9 h), puis `prRemiseEntretien` (à chaque ouverture de l'app et à l'ouverture de la liste « À remettre ») en reprogramme 3 à 6 quand il en reste moins de 3, tous les 2 jours, tant que quelque chose n'est pas remis. Limite : sans ouvrir l'app, les rappels déjà programmés s'épuisent. Pas de SQL.
 - Test : `tests/test_emplacements.js` (94 contrôles, dont le vrai glisser à la souris dans la checklist et le glisser protégé).
 - **À tester par Henzo** : le rendu des cases de sélection et de la barre d'actions sur téléphone ; les déplacements avec ses vrais kits.
+
+## 32. BLOCS VISIBLES ET ZONES DU BAS DE LA CHECKLIST (décembre 2026, preparation.js v46)
+- Demande de Henzo : on se perdait entre l'objet et ses éléments, et entre « ajouter un élément / un kit / valider ». Il a choisi la « grande carte ».
+- `prBlocMarque()` (appelée après `prVueMaj` et `prRowMaj`) pose `bl-t` (objet), `bl-m` (éléments dedans et compléments), `bl-f` (dernier) : CSS = une seule grande carte à contour accent, fond légèrement teinté, 22 px d'écart avant et après. Un objet sans élément dedans ne forme pas de bloc.
+- Bas de la checklist en 3 boîtes titrées : « Ajouter un élément », « Ajouter un kit complet », « Autres actions » (`.ck-zone`, `.ck-zt`). « Modifier le kit » devient discret (`ghost`) ; l'action forte reste « As-tu pris ? » et « Ajouter ».
+- Pas touché : l'écran de modification d'un kit (`prKObj`) et la liste « Mes kits » (à regarder si Henzo le demande). Test : 96 contrôles dans `tests/test_emplacements.js`.
+

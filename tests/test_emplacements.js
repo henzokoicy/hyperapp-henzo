@@ -378,6 +378,15 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   for(let i = 1; i <= 6; i++){ await pg.mouse.move(bCab.x, bCab.y + 60 * i / 6); await pg.waitForTimeout(40); }
   await pg.mouse.up(); await pg.waitForTimeout(300);
   t('Un complément ne se glisse pas tout seul : l\'ordre ne change pas', await ordreG() === avant);
+  // ====== Blocs visibles : un objet + ses éléments = une grande carte ======
+  const bl = await pg.evaluate(() => {
+    const el = document.getElementById('prVueIn'); const sv = el.innerHTML;
+    el.innerHTML = '<div class="ck-it ck-chef" id="z1"></div><div class="ck-it ck-sous" id="z2"></div><div class="ck-it ck-sous" id="z3"></div><div class="ck-it" id="z4"></div><div class="ck-it ck-chef" id="z5"></div><div class="ck-it" id="z6"></div>';
+    prBlocMarque(); const c = i => document.getElementById('z' + i).className; const r = [c(1), c(2), c(3), c(4), c(5), c(6)];
+    el.innerHTML = sv; return r;
+  });
+  t('Bloc : début sur l\'objet, milieu, fin sur le dernier élément', /bl-t/.test(bl[0]) && /bl-m/.test(bl[1]) && /bl-m/.test(bl[2]) && /bl-f/.test(bl[2]) && !/bl-/.test(bl[3]));
+  t('Un objet sans élément dedans ne forme pas de bloc', !/bl-/.test(bl[4]) && !/bl-/.test(bl[5]));
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);
   console.log(`\n${ok} OK, ${ko} ECHEC`); await br.close(); srv.close(); process.exit(ko ? 1 : 0);
 })();

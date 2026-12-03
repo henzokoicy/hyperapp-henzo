@@ -415,11 +415,13 @@ function prVueMaj(id){
     ${conseils.length ? `<details class="ck-tips"><summary>${agIcon('bulb', 14)} Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
     ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' && PR.vue !== 'grand' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par kit</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par emplacement</button>${p.items.some(i => i.lieu && prChaine(i.lieu).length > 1) ? `<button type="button" class="${PR.vue === 'grand' ? 'on' : ''}" onclick="prMode(${id},'grand')">${agIcon('bag', 14)} Par grand emplacement</button>` : ''}</div>` : ''}
     ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? prLSt(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom) : ''}><div class="ck-gt"><b>${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? (g.mode === 'lieu' ? g.nom.split(' › ') : [g.nom]).map(n => `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(n))},()=>prVueMaj(${id}))" title="Photo : ${E(n)}">${prLieuImg(n, 30) || agIcon('camera', 15)}</span>`).join('') : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
-        <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? (() => { const kit = PR.kits.find(x => x.id === g.kitId), dif = kit ? prKitDiff(p, kit) : null; return `${kit ? `<button type="button" class="ck-gall" onclick="prKitDepuisCk(${id},${g.kitId})" title="Ouvrir ce kit pour le modifier, puis revenir ici">${agIcon('edit', 14)} Modifier le kit</button>` : ''}${dif && dif.n ? `<button type="button" class="ck-gall sync" onclick="prKitSync(${id},${g.kitId})" title="Le kit a changé depuis que tu l'as ajouté">${agIcon('refresh', 14)} Kit modifié : mettre à jour (${dif.n})</button>` : ''}<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>`; })() : ''}</div></div>
+        <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? (() => { const kit = PR.kits.find(x => x.id === g.kitId), dif = kit ? prKitDiff(p, kit) : null; return `${kit ? `<button type="button" class="ck-gall ghost" onclick="prKitDepuisCk(${id},${g.kitId})" title="Ouvrir ce kit pour le modifier, puis revenir ici">${agIcon('edit', 14)} Modifier le kit</button>` : ''}${dif && dif.n ? `<button type="button" class="ck-gall sync" onclick="prKitSync(${id},${g.kitId})" title="Le kit a changé depuis que tu l'as ajouté">${agIcon('refresh', 14)} Kit modifié : mettre à jour (${dif.n})</button>` : ''}<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>`; })() : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
-    <div class="ck-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
-      <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> <span>Juste pour cet événement <small>(disparaît après)</small></span></label></div>
-    ${PR.kits.length ? `<div class="ag-hint" style="margin:12px 0 4px">Ajouter un kit :</div><div class="ag-pills">${PR.kits.map(k => `<button type="button" onclick="prAjouterKit(${id},${k.id})">${E(k.nom)}${k.lieu ? ' · ' + E(k.lieu) : ''}</button>`).join('')}</div>` : ''}
+    <div class="ck-zone"><div class="ck-zt">${agIcon('plus', 14)} Ajouter un élément</div>
+    <div class="ck-add"><input id="prAddNom" placeholder="Ex : Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
+      <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> <span>Juste pour cet événement <small>(disparaît après)</small></span></label></div></div>
+    ${PR.kits.length ? `<div class="ck-zone"><div class="ck-zt">${agIcon('briefcase', 14)} Ajouter un kit complet</div><div class="ag-pills">${PR.kits.map(k => `<button type="button" onclick="prAjouterKit(${id},${k.id})">${E(k.nom)}${k.lieu ? ' · ' + E(k.lieu) : ''}</button>`).join('')}</div></div>` : ''}
+    <div class="ck-zone"><div class="ck-zt">Autres actions</div>
     <div class="ck-foot">
       <button type="button" onclick="prKitTemp(${id})">+ Kit temporaire pour cet événement</button>
       <button type="button" onclick="prIA(${id})">${agIcon('sparkles', 14)} Que me manque-t-il ? (IA)</button>
@@ -429,8 +431,9 @@ function prVueMaj(id){
       ${prSv(p).fin_at ? '' : `<button type="button" class="ck-big" onclick="prTermine(${id})">Événement terminé</button>`}
       <button type="button" onclick="prModifier(${id})">Modifier</button>
       <button type="button" class="dng" onclick="prSupprimer(${id})">Supprimer la checklist</button>
-    </div>
+    </div></div>
     <div id="prIARep"></div>`;
+  prBlocMarque();
 }
 window.prVueMaj = prVueMaj;
 window.prMode = function(id, m){ PR.vue = m; prVueMaj(id); };
@@ -456,6 +459,21 @@ function prCelebrer(el){
   box.innerHTML = Array.from({ length: 16 }, (_, k) => { const a = (k / 16) * Math.PI * 2, d = 60 + Math.random() * 50; return `<i style="--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d)}px;--c:${cols[k % cols.length]}"></i>`; }).join('');
   setTimeout(() => { box.innerHTML = ''; el.classList.remove('boom'); }, 1200);
 }
+// Un objet et ses éléments dedans forment UN bloc visible (grande carte) : on marque début / milieu / fin
+function prBlocMarque(){
+  const el = document.getElementById('prVueIn'); if(!el) return;
+  let deb = null, dernier = null;
+  const clos = () => { if(deb && dernier && dernier !== deb) dernier.classList.add('bl-f'); else if(deb) deb.classList.remove('bl-t'); deb = null; dernier = null; };
+  Array.from(el.children).forEach(r => {
+    if(!r.classList.contains('ck-it')){ clos(); return; }
+    r.classList.remove('bl-t', 'bl-m', 'bl-f');
+    if(r.classList.contains('ck-chef')){ clos(); deb = r; dernier = r; r.classList.add('bl-t'); }
+    else if(deb && (r.classList.contains('ck-sous') || r.classList.contains('ck-comp'))){ r.classList.add('bl-m'); dernier = r; }
+    else clos();
+  });
+  clos();
+}
+window.prBlocMarque = prBlocMarque;
 function prMajGroupes(p){
   const G = prGroupes(p);
   document.querySelectorAll('#prVueIn .ck-grp').forEach(g => {
@@ -468,7 +486,7 @@ function prMajGroupes(p){
 function prRowMaj(p, it){
   const row = document.querySelector(`#prVueIn .ck-it[data-iid="${it.id}"]`); if(!row) return;
   const t = document.createElement('div'); t.innerHTML = prRowHtml(p, it);
-  row.replaceWith(t.firstElementChild);
+  row.replaceWith(t.firstElementChild); prBlocMarque();
 }
 function prApres(p){ prVueMaj(p.id); prSauverItems(p); }
 window.prCoche = function(id, iid, on){
@@ -2323,6 +2341,17 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
+/* Bloc : un objet + ses éléments dedans = UNE grande carte, bien séparée des autres */
+.ck-it.bl-t,.ck-it.bl-m{margin-top:0;margin-bottom:0;margin-left:0;border-radius:0;border-top-color:transparent;background:color-mix(in srgb,var(--accent) 6%,var(--card2));border-right:2px solid var(--accent);border-bottom-color:var(--border)}
+.ck-it.bl-t{margin-top:22px;border-radius:18px 18px 0 0;border-top:2px solid var(--accent)}
+.ck-it.bl-f{border-radius:0 0 18px 18px;border-bottom:2px solid var(--accent);margin-bottom:22px}
+.ck-it.bl-m .ck-main{padding-left:30px}.ck-it.bl-m::before{content:'';position:absolute;left:20px;top:0;bottom:0;border-left:2px solid color-mix(in srgb,var(--accent) 55%,transparent)}
+.ck-it.bl-m.ck-comp::before{content:'+';border:0;left:18px;top:50%;bottom:auto;transform:translateY(-50%)}
+.ck-it.bl-t.pris,.ck-it.bl-m.pris{background:color-mix(in srgb,#34c759 14%,var(--card2))}
+/* Zones du bas : chaque action a sa propre boîte avec un titre */
+.ck-zone{margin-top:22px;padding:14px;border-radius:18px;border:1px solid var(--border);background:color-mix(in srgb,var(--card) 70%,transparent)}
+.ck-zt{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:12.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.ck-zone .ck-add{margin-top:0}.ck-zone .ck-foot{margin-top:0}
 .kd-multi{margin:0 0 10px!important}
 .kd-ck{flex:none;width:24px;height:24px;border-radius:8px;border:2px solid var(--border);background:var(--card2);display:inline-block}.kd-ck.on{background:var(--accent);border-color:var(--accent);position:relative}.kd-ck.on::after{content:'';position:absolute;left:7px;top:2px;width:6px;height:12px;border:solid #111;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .kl-row.sel,.kd-sub.sel{outline:2px solid var(--accent)}
