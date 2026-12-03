@@ -402,6 +402,7 @@ function etClient(){
   return `<div class="help">${aide}</div>
     ${clientsL.length ? `<label for="pfCl">C'est un de mes clients ?</label><select id="pfCl" onchange="pfChoisirClient(this.value)"><option value="">Non, une autre personne ou entreprise</option>${clientsL.map(c => `<option value="${c.id}">${E(c.name)}</option>`).join('')}</select>` : ''}
     ${inp('pfcNom', 'Nom du client ou de l\'entreprise *', cl.nom, 'Ex : SARL Awa Distribution')}
+    ${f.type === 'proforma' ? `<button type="button" class="ck-link" style="margin:2px 0 6px;padding:6px" onclick="var i=document.getElementById('pfcNom');if(i&&!i.value.trim()){i.value='Client (nom à préciser)';}">Je n'ai pas encore le nom : écrire « Client (nom à préciser) »</button><div class="ag-hint" style="margin:0 0 6px">Tu pourras corriger le nom plus tard : ouvre le document dans l'historique, touche « Modifier », puis refais le PDF.</div>` : ''}
     <details ${cl.adresse || cl.ncc || cl.contact ? 'open' : ''}><summary>Plus d'informations sur le client (facultatif)</summary>
       <div class="ag-hint" style="margin:6px 0">Une entreprise te demande parfois d'écrire son adresse et son <b>NCC</b> (son numéro de compte contribuable). Demande-les-lui si besoin, sinon laisse vide.</div>
       ${inp('pfcAdr', 'Adresse du client', cl.adresse, 'Ex : Abidjan, Cocody Riviera')}
