@@ -1286,6 +1286,26 @@ window.prKMoveGo = function(dest){
   if(saute.length) agToast(`« ${saute.join(', ')} » contient déjà des éléments : ouvre-le et déplace ses éléments d'abord`, 'info');
 };
 
+// ----- Glisser-déposer protégé : mettre une chose dans un autre objet (le geste est géré par glisser.js, après un long maintien) -----
+// Destinations possibles pour la chose k / m : « sortir » (-1) + les autres objets
+window.prKDestListe = function(k, m){
+  if(!PR.kf) return [];
+  const L = [];
+  if(m >= 0) L.push({ cle: -1, nom: 'Sortir du kit', sortir: true });
+  PR.kf.items.forEach((o, j) => { if(j !== k) L.push({ cle: j, nom: o.nom || 'Sans nom' }); });
+  return L;
+};
+window.prKNomChose = (k, m) => ((PR.kf && prKitCible(k, m)) || {}).nom || 'cette chose';
+window.prKDepose = async function(k, m, dest){
+  if(!PR.kf) return;
+  const t = prKitCible(k, m), cible = dest >= 0 ? PR.kf.items[dest] : null;
+  if(!t || (dest >= 0 && !cible)) return;
+  if(m < 0 && prArr(t.sous).length){ agToast(`« ${t.nom} » contient déjà des éléments : ouvre-le et déplace ses éléments d'abord`, 'info'); return; }
+  const msg = cible ? `Mettre « ${t.nom} » dans « ${cible.nom || 'Sans nom'} » ?` : `Sortir « ${t.nom} » de son objet ?`;
+  if(!await agConfirm(msg, { ok: 'Déplacer' })) return;
+  PR.kmv = [{ k, m }]; prKMoveGo(dest);
+};
+
 // ----- Écran d'un objet -----
 window.prKObjOpen = function(k){
   if(!PR.kf || !PR.kf.items[k]) return;

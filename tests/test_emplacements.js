@@ -281,6 +281,54 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   await pg.evaluate(() => prKitLieuGo('Valise bleue'));
   t('Les deux choisies sont rangées dans « Valise bleue », la troisième non', await pg.evaluate(() => { const s = PR.kf.items[0].sous; return s[0].lieu === 'Valise bleue' && s[1].lieu === 'Valise bleue' && !s[2].lieu; }));
 
+  // ====== GLISSER-DÉPOSER PROTÉGÉ : mettre un objet DANS un autre (long maintien + confirmation) ======
+  await pg.evaluate(() => { PR.ksm = null; PR.kf.items = [{ nom: 'Sac A', qte: 1 }, { nom: 'Sac B', qte: 1 }, { nom: 'Sac C', qte: 1, sous: [{ nom: 'Clé USB', qte: 1 }] }]; window.__conf = 0; prKitItems(); });
+  const kb = async (n, sc) => pg.evaluate(([n, sc]) => { const e0 = [...document.querySelectorAll('#prKList .kl-row')].find(e => e.textContent.includes(n)); if(sc) e0.scrollIntoView({ block: 'center' }); const r = e0.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height }; }, [n, sc]);
+  const noms = () => pg.evaluate(() => PR.kf.items.map(i => i.nom + (i.sous ? '(' + i.sous.map(x => x.nom).join(',') + ')' : '')).join(' | '));
+  let a1 = await kb('Sac A', 1), b1 = await kb('Sac B');
+  // 1) maintien court puis glisser : c'est seulement un changement d'ordre, aucune confirmation
+  await pg.mouse.move(a1.x, a1.y); await pg.mouse.down(); await pg.waitForTimeout(520);
+  for(let i = 1; i <= 8; i++){ await pg.mouse.move(a1.x, a1.y + (b1.y - a1.y + b1.h * 0.05) * i / 8); await pg.waitForTimeout(40); }
+  await pg.mouse.up(); await pg.waitForTimeout(300);
+  t('Maintien court : on change seulement l\'ordre, rien n\'est rangé dedans et aucune question', await noms() === 'Sac B | Sac A | Sac C(Clé USB)' && await pg.evaluate(() => window.__conf) === 0);
+  // 2) long maintien sans bouger : le mode « mettre dedans » s'active, on lâche ailleurs : rien ne change
+  a1 = await kb('Sac A', 1); let c1 = await kb('Sac B');
+  await pg.mouse.move(a1.x, a1.y); await pg.mouse.down(); await pg.waitForTimeout(900);
+  t('Avant 1,5 s : le mode « mettre dedans » n\'est pas encore actif (barre qui se remplit)', await pg.evaluate(() => !!document.querySelector('.hz-charge') && !document.getElementById('hzBandeau')));
+  await pg.waitForTimeout(1000);
+  t('Après 1,5 s sans bouger : le bandeau d\'aide apparaît', await pg.evaluate(() => !!document.getElementById('hzBandeau') && !!document.querySelector('.hz-transfert')));
+  for(let i = 1; i <= 6; i++){ await pg.mouse.move(a1.x + 3 * i, a1.y - 200 * i / 6); await pg.waitForTimeout(30); }
+  await pg.mouse.up(); await pg.waitForTimeout(300);
+  t('On lâche dans le vide : rien ne bouge, aucune question, le bandeau disparaît', await noms() === 'Sac B | Sac A | Sac C(Clé USB)' && await pg.evaluate(() => window.__conf === 0 && !document.getElementById('hzBandeau')));
+  // 3) long maintien puis lâcher sur un autre objet : question puis rangé dedans
+  a1 = await kb('Sac A', 1); c1 = await kb('Sac B');
+  await pg.mouse.move(a1.x, a1.y); await pg.mouse.down(); await pg.waitForTimeout(1700);
+  for(let i = 1; i <= 8; i++){ await pg.mouse.move(a1.x, a1.y + (c1.y - a1.y) * i / 8); await pg.waitForTimeout(40); }
+  t('Au-dessus de « Sac B » : il est surligné', await pg.evaluate(() => { const c = document.querySelector('#prKList .hz-cible'); return !!c && c.textContent.includes('Sac B'); }));
+  await pg.mouse.up(); await pg.waitForTimeout(400);
+  t('Lâché sur « Sac B » : une question a été posée, puis Sac A est dans Sac B', await pg.evaluate(() => window.__conf) === 1 && await noms() === 'Sac B(Sac A) | Sac C(Clé USB)');
+  // 4) objet qui contient des éléments : refusé
+  await pg.evaluate(() => { window.__toasts.length = 0; window.__conf = 0; PR.kf.items = [{ nom: 'Sac B', qte: 1, sous: [{ nom: 'Sac A', qte: 1 }] }, { nom: 'Sac C', qte: 1, sous: [{ nom: 'Clé USB', qte: 1 }] }, { nom: 'Sac D', qte: 1 }]; prKitItems(); });
+  a1 = await kb('Sac C', 1); c1 = await kb('Sac D');
+  await pg.mouse.move(a1.x, a1.y); await pg.mouse.down(); await pg.waitForTimeout(1700);
+  for(let i = 1; i <= 8; i++){ await pg.mouse.move(a1.x, a1.y + (c1.y - a1.y) * i / 8); await pg.waitForTimeout(40); }
+  await pg.mouse.up(); await pg.waitForTimeout(400);
+  t('Un objet qui contient déjà des éléments ne peut pas être rangé dans un autre (message, rien ne change)', await noms() === 'Sac B(Sac A) | Sac C(Clé USB) | Sac D' && await pg.evaluate(() => window.__toasts.some(m => /contient déjà des éléments/.test(m))));
+  // 5) Échap annule
+  a1 = await kb('Sac D', 1); c1 = await kb('Sac B'); await pg.evaluate(() => { window.__conf = 0; });
+  await pg.mouse.move(a1.x, a1.y); await pg.mouse.down(); await pg.waitForTimeout(1700);
+  await pg.mouse.move(c1.x, c1.y, { steps: 6 }); await pg.keyboard.press('Escape'); await pg.mouse.up(); await pg.waitForTimeout(300);
+  t('Échap pendant le glissement : rien ne change', await noms() === 'Sac B(Sac A) | Sac C(Clé USB) | Sac D' && await pg.evaluate(() => window.__conf) === 0);
+  // 6) éléments dedans : panneau de destinations en bas
+  await pg.evaluate(() => { window.__conf = 0; PR.kf.items = [{ nom: 'Sac B', qte: 1, sous: [{ nom: 'Un', qte: 1 }, { nom: 'Deux', qte: 1 }] }, { nom: 'Sac D', qte: 1 }]; prKitItems(); prKObjOpen(0); });
+  await pg.waitForTimeout(200);
+  const eb = await pg.evaluate(() => { const e0 = document.querySelectorAll('#prKObj .kd-sub')[0]; e0.scrollIntoView({ block: 'center' }); const r = e0.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await pg.mouse.move(eb.x, eb.y); await pg.mouse.down(); await pg.waitForTimeout(1700);
+  t('Pour un élément : le panneau des destinations apparaît en bas (Sortir + Sac D)', await pg.evaluate(() => [...document.querySelectorAll('#hzBandeau .hz-dest')].map(x => x.textContent).join('|')) === 'Sortir du kit|Sac D');
+  const dp = await pg.evaluate(() => { const e0 = [...document.querySelectorAll('#hzBandeau .hz-dest')].find(x => x.textContent === 'Sac D'); const r = e0.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await pg.mouse.move(dp.x, dp.y, { steps: 8 }); await pg.mouse.up(); await pg.waitForTimeout(400);
+  t('Lâché sur « Sac D » : une question puis l\'élément « Un » est dans Sac D', await pg.evaluate(() => window.__conf) === 1 && await noms() === 'Sac B(Deux) | Sac D(Un)');
+
   // rappels : si moins de 3 restent, on en programme d'autres
   await pg.evaluate(() => {
     PR.kf = null; window.__ins.length = 0;
