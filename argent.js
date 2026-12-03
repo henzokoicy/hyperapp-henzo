@@ -1735,7 +1735,7 @@ agSetupInstall();
 // Frais des opérateurs (Wave, Orange Money, MTN, Moov...) (fichier frais.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'frais.js?v=1'; document.body.appendChild(sc); })();
 // Factures : pro forma, acompte, facture finale, reçu, avoir, en PDF (fichier factures.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'factures.js?v=6'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'factures.js?v=7'; document.body.appendChild(sc); })();
 // Légende des boutons : l'image de chaque bouton sans nom et ce qu'il fait (fichier legende.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Portail équipe (côté admin) : invitations, demandes en attente, rôles et droits (fichier portail-admin.js)

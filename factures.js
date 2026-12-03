@@ -252,8 +252,8 @@ function item(d){
   const montant = fam === 'facture' && num(d.deja_paye) ? `${fmt(reste(d) + (d.statut === 'payee' ? 0 : 0))} F` : `${fmt(d.total_ttc)} F`;
   return `<div class="it"><div class="d"><small style="margin:0">${agIcon(T.ic, 18)} ${E(T.nom)}${rt ? ' · lié à ' + E(rt) : ''}</small><b>${E(d.numero)} · ${E(cl.nom || 'Client')}</b><small>${E(dateFr(d.date_emission))}${d.objet ? ' · ' + E(d.objet) : ''}</small>
       <span class="st ${E(d.statut)}">${E(stLabel(d))}</span>${fam === 'facture' && ['emise', 'partielle'].includes(d.statut) ? `<span class="st" style="margin-left:6px">Reste ${fmt(reste(d))} F</span>` : ''}<div class="nx">${E(s.txt)}</div>
-      <div class="acts">${s.btn ? `<button class="btn-primary" onclick="${s.btn[1]}">${E(s.btn[0])}</button>` : ''}<button class="btn-ghost" onclick="pfPdf(${d.id})">PDF</button><button class="btn-ghost" onclick="pfWhats(${d.id})">Envoyer</button></div>
-      <details style="margin:8px 0 0;padding:6px 10px"><summary style="font-weight:600;font-size:13px">Plus</summary><div class="acts"><button class="btn-ghost" onclick="pfForm(${d.id})">Modifier</button><button class="btn-ghost" onclick="pfDupliquer(${d.id})">Dupliquer</button>${FAM(d.type) === 'facture' ? `<button class="btn-ghost" onclick="fcAvoir(${d.id})">Faire un avoir</button>` : ''}
+      <div class="acts">${s.btn ? `<button class="btn-primary" onclick="${s.btn[1]}">${E(s.btn[0])}</button>` : ''}<button class="btn-ghost" onclick="pfPdf(${d.id})">PDF</button><button class="btn-ghost" onclick="pfWhats(${d.id})">Envoyer</button><button class="btn-ghost" onclick="pfDupliquer(${d.id})">Copier pour modifier</button></div>
+      <details style="margin:8px 0 0;padding:6px 10px"><summary style="font-weight:600;font-size:13px">Plus</summary><div class="acts"><button class="btn-ghost" onclick="pfForm(${d.id})">Modifier</button>${FAM(d.type) === 'facture' ? `<button class="btn-ghost" onclick="fcAvoir(${d.id})">Faire un avoir</button>` : ''}
         <select onchange="pfStatut(${d.id},this.value)" aria-label="Où en est ce document ?">${Object.entries(ST[fam] || {}).map(([k, v]) => `<option value="${k}" ${d.statut === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn-ghost" style="color:var(--red,#ff6b6b)" onclick="pfSuppr(${d.id})">Supprimer</button></div></details></div>
       <div class="m">${montant}</div></div>`;
 }
@@ -345,7 +345,7 @@ window.pfProfilGo = async function(){
 // ---------- Le formulaire en 4 étapes, avec une aide à chaque écran ----------
 const ETAPES = ['Le client', 'Ce que tu proposes', 'Prix et paiement', 'Vérifier et envoyer'];
 window.pfNouvelle = async function(){ fcChoisir(); };
-window.pfDupliquer = async function(id){ const d = PF.list.find(x => x.id === id); if(d) await pfForm(null, d); };
+window.pfDupliquer = async function(id){ const d = PF.list.find(x => x.id === id); if(!d) return; await pfForm(null, d); if(typeof agToast === 'function') agToast('Copie de ' + d.numero + ' : change ce que tu veux, l\'original ne bouge pas', 'info'); };
 function nouveauF(type){
   const p = PF.profil || profilDefaut(), an = new Date().getFullYear();
   return { id: null, type, numero: numeroSuivant(TYPES[type].pre, an), annee: an, client: { nom: '', adresse: '', ncc: '', contact: '', tel: '', email: '' }, objet: '', lignes: [{ nom: '', qte: 1, prix: '' }],
