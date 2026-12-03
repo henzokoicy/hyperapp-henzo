@@ -378,6 +378,14 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   for(let i = 1; i <= 6; i++){ await pg.mouse.move(bCab.x, bCab.y + 60 * i / 6); await pg.waitForTimeout(40); }
   await pg.mouse.up(); await pg.waitForTimeout(300);
   t('Un complément ne se glisse pas tout seul : l\'ordre ne change pas', await ordreG() === avant);
+  // ====== Formulaire de kit : ajouter un élément sans nom => message clair ; avec nom => ajouté ======
+  await pg.evaluate(() => { document.querySelectorAll('#prKitF').forEach(e => e.remove()); window.__toasts.length = 0; prKitForm(); });
+  await pg.evaluate(() => { document.getElementById('prKDet').value = 'Batterie'; prKitAjout(); });
+  t('Ajouter sans nom (seulement le détail) : un message dit quoi faire, rien n\'est ajouté', await pg.evaluate(() => PR.kf.items.length) === 0 && (await pg.evaluate(() => window.__toasts)).some(m => /Écris d'abord le nom/.test(m)));
+  await pg.evaluate(() => { document.getElementById('prKAdd').value = 'Flash'; prKitAjout(); });
+  t('Ajouter avec un nom : l\'élément est ajouté', await pg.evaluate(() => PR.kf.items.length === 1 && PR.kf.items[0].nom === 'Flash'));
+  t('Le formulaire du kit est en 3 zones titrées', await pg.evaluate(() => document.querySelectorAll('#prKitF .ck-zone').length) === 3);
+  await pg.evaluate(() => { document.querySelectorAll('#prKitF').forEach(e => e.remove()); PR.kf = null; });
   // ====== Blocs visibles : un objet + ses éléments = une grande carte ======
   const bl = await pg.evaluate(() => {
     const el = document.getElementById('prVueIn'); const sv = el.innerHTML;

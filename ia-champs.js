@@ -1,4 +1,4 @@
-// ia-champs.js — version 2
+// ia-champs.js — version 3 (bouton IA seulement sur les grandes zones de texte)
 // A) Petit bouton IA a cote de chaque champ texte : "Quelle est ton idee ?" -> 2 ou 3 propositions.
 // B) "Remplir avec l'IA" en haut des fenetres de saisie : 3 a 5 questions, puis remplissage (rien n'est enregistre).
 // Module autonome : ne touche a aucune donnee, n'enregistre rien. Utilise mkAI / mkJson / agSheet / agPrompt / agToast.
@@ -84,6 +84,7 @@
   function equiper(el){
     if(!eligible(el)) return;
     el.dataset.iac = '1';
+    if(el.tagName !== 'TEXTAREA' && el.dataset.iacOn === undefined) return; // champs courts : pas de bouton IA à côté (seulement les grandes zones de texte)
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'iac-btn'; b.title = "Écrire avec l'IA";
     b.innerHTML = `${ico('sparkles', 13)}<span>IA</span>`;
@@ -146,7 +147,7 @@
   function equiperBoite(box){
     if(!box || box.dataset.iacFill || box.closest('.iac-sheet, #agDlg')) return;
     const textes = box.querySelectorAll('input[data-iac], textarea[data-iac]');
-    if(textes.length < 2) return;
+    if(textes.length < 2 || !box.querySelector('textarea[data-iac]')) return; // « Remplir avec l'IA » seulement s'il y a une grande zone de texte
     box.dataset.iacFill = '1';
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'iac-fill';

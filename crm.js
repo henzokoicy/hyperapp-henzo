@@ -935,4 +935,4 @@ if(typeof agSheet === 'function'){
 (function(){ const sc = document.createElement('script'); sc.src = 'prix.js?v=8'; sc.onload = () => { const v = document.createElement('script'); v.src = 'tarifs-vente.js?v=1'; document.body.appendChild(v); }; document.body.appendChild(sc); })();
 // Selection multiple, mise a jour auto, sauvegardes, reservations (fichier outils.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'outils.js?v=45'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'ia-champs.js?v=2'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'ia-champs.js?v=3'; document.body.appendChild(sc); })();

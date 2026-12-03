@@ -136,6 +136,7 @@ function champOk(el){
   if(el.closest && el.closest('[data-vx="off"]')) return false;
   if(el.tagName === 'TEXTAREA') return true;
   if(el.tagName !== 'INPUT') return false;
+  if(el.dataset.vx !== 'on') return false; // champs courts : pas de micro (seulement les grandes zones de texte, ou un champ marqué data-vx="on")
   const t = (el.getAttribute('type') || 'text').toLowerCase();
   if(t !== 'text' && t !== 'search') return false;
   const im = (el.getAttribute('inputmode') || '').toLowerCase();

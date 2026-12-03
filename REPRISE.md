@@ -278,3 +278,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Bas de la checklist en 3 boîtes titrées : « Ajouter un élément », « Ajouter un kit complet », « Autres actions » (`.ck-zone`, `.ck-zt`). « Modifier le kit » devient discret (`ghost`) ; l'action forte reste « As-tu pris ? » et « Ajouter ».
 - Pas touché : l'écran de modification d'un kit (`prKObj`) et la liste « Mes kits » (à regarder si Henzo le demande). Test : 96 contrôles dans `tests/test_emplacements.js`.
 
+## 33. MOINS D'IA ET DE MICROS, FORMULAIRE DE KIT EN ZONES (décembre 2026, preparation.js v47, voix.js v4, ia-champs.js v3)
+- Demande de Henzo : trop de boutons IA et de micros à côté de chaque champ (ils cassaient aussi la mise en page : dans « Nouveau kit », la case du nom était écrasée, il a tapé dans « Détail » et « Ajouter » semblait ne rien faire).
+- Règle choisie par lui : micro (voix.js, `champOk`) et bouton IA (ia-champs.js, `equiper`) seulement sur les grandes zones de texte (`<textarea>`). Champs courts (`<input>`) : rien. Pour garder le micro sur un champ court précis : `data-vx="on"` ; pour y garder le bouton IA : `data-iac-on`. Le grand bouton « Remplir avec l'IA » en haut d'un formulaire n'apparaît que s'il y a au moins une grande zone (`textarea`).
+- Formulaire de kit : 3 zones titrées (« Le kit », « Combien de temps ? », « Ce qu'il contient »), description devenue grande zone, case « Nom de l'élément » pleine largeur. Ajouter sans nom : message « Écris d'abord le nom de l'élément » + secousse du champ (`prKitAjout`).
+- Tests : `tests/test_champs_courts.js` (7 contrôles, dans `tout-lancer.sh`) et `test_emplacements.js` (99). À revoir avec Henzo : d'autres formulaires de l'app ont des champs courts qui pourraient mériter un micro (il dira lesquels).
+
