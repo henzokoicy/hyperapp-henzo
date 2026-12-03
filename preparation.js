@@ -1126,8 +1126,8 @@ function prKitRows(){
   return rows.map(({ i, k }) => {
     const sous = prArr(i.sous), q2 = Number(i.qte) || 1, l = prLieuEff(k, -1, i);
     return `<button type="button" class="kl-row ${prKSelOn(-1, k) ? 'sel' : ''}"${prLSt(l ? prChaine(l)[0] : '')} onclick="${PR.ksm && PR.ksm.k === -1 ? `prKSel(-1,${k})` : `prKObjOpen(${k})`}">${PR.ksm && PR.ksm.k === -1 ? `<span class="kd-ck ${prKSelOn(-1, k) ? 'on' : ''}"></span>` : ''}${i.photo ? `<img class="kl-ph" src="${E(i.photo)}" alt="">` : `<span class="kl-ph kl-pi">${E(prInit(i.nom))}</span>`}
-      <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? `<i class="lc-dot"></i>` + E(prChemin(l)) : 'Pas encore d\'emplacement'}</span></span>
-      ${i.de_kit ? `<span class="kl-b kl-sk">sous-kit</span>` : ''}${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${prArr(i.comp).length ? `<span class="kl-b kl-cp">+ compl.</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
+      <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? `<i class="lc-dot"></i>` + E(prChemin(l)) : 'Pas encore d\'emplacement'}</span>${prCompVu(i)}</span>
+      ${i.de_kit ? `<span class="kl-b kl-sk">sous-kit</span>` : ''}${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${prCompBadge(i)}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
   }).join('');
 }
 window.prKitFiltre = function(v){ PR.kq = v || ''; const e = document.getElementById('prKList'); if(e) e.innerHTML = prKitRows(); };
@@ -1146,6 +1146,9 @@ function prKitItems(){
 
 
 // ----- Compléments : ce qui part TOUJOURS avec un élément (ex. le câble d'un disque dur externe). Chaque complément est une copie, propre à son élément. -----
+// Ligne bien visible : ce qui part toujours avec la chose (ex. « + Avec : Câble HDMI »)
+const prCompVu = t => { const L = prArr(t && t.comp).filter(c => c && c.nom); return L.length ? `<span class="kl-cl">+ Avec : ${L.map(c => E(c.nom) + ((Number(c.qte) || 1) > 1 ? ' ×' + Number(c.qte) : '')).join(', ')}</span>` : ''; };
+const prCompBadge = t => { const n = prArr(t && t.comp).filter(c => c && c.nom).length; return n ? `<span class="kl-b kl-cp">+ ${n} complément${n > 1 ? 's' : ''}</span>` : ''; };
 const prCiId = (k, m) => `prCi_${k}_${m < 0 ? 'o' : m}`;
 function prKCompSec(k, m, t){
   const L = prArr(t.comp);
@@ -1360,7 +1363,7 @@ function prKObjRender(){
     <div class="kd-sec">Dedans · ${sous.length} élément${sous.length > 1 ? 's' : ''}</div>
     ${sous.length > 1 ? `<button type="button" class="kd-chg kd-multi" onclick="prKMulti(${k})">${PR.ksm && PR.ksm.k === k ? 'Annuler la sélection' : 'Choisir plusieurs'}</button>` : ''}
     ${PR.ksm && PR.ksm.k === k ? prKBar() : ''}
-    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub ${prKSelOn(k, m) ? 'sel' : ''}"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="${PR.ksm && PR.ksm.k === k ? `prKSel(${k},${m})` : `prKSubOpen(${k},${m})`}">${PR.ksm && PR.ksm.k === k ? `<span class="kd-ck ${prKSelOn(k, m) ? 'on' : ''}"></span>` : ''}${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
+    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub ${prKSelOn(k, m) ? 'sel' : ''}"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="${PR.ksm && PR.ksm.k === k ? `prKSel(${k},${m})` : `prKSubOpen(${k},${m})`}">${PR.ksm && PR.ksm.k === k ? `<span class="kd-ck ${prKSelOn(k, m) ? 'on' : ''}"></span>` : ''}${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span>${prCompVu(x)}</span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
       <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
       <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
     ${prKCompSec(k, -1, i)}
@@ -2378,7 +2381,8 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .kd-plus{flex:none;font-style:normal;font-weight:800;color:var(--accent)}
 .kd-cq{flex:none}.kd-cpx{flex:none;width:44px!important;height:44px;margin:0!important;padding:0!important;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .kd-act2{height:46px!important;margin-top:10px!important}
-.kl-b.kl-cp{color:var(--accent)}
+.kl-b.kl-cp{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.kl-cl{display:block;margin-top:4px;font-size:13.5px;font-weight:700;color:var(--accent);white-space:normal;line-height:1.3}
 .kcl-r{display:flex;align-items:center;justify-content:flex-start;text-align:left;margin:0!important}
 .pr-it{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
 .pr-it label{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;margin:0;cursor:pointer;font-size:14px;color:var(--text)}

@@ -386,6 +386,13 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   t('Ajouter avec un nom : l\'élément est ajouté', await pg.evaluate(() => PR.kf.items.length === 1 && PR.kf.items[0].nom === 'Flash'));
   t('Le formulaire du kit est en 3 zones titrées', await pg.evaluate(() => document.querySelectorAll('#prKitF .ck-zone').length) === 3);
   await pg.evaluate(() => { document.querySelectorAll('#prKitF').forEach(e => e.remove()); PR.kf = null; });
+  // ====== Compléments bien visibles, y compris sur un élément DEDANS ======
+  await pg.evaluate(() => { document.querySelectorAll('#prKitF, #prKObj').forEach(e => e.remove()); prKitForm(); PR.kf.items = [{ nom: 'Mini PC', qte: 1, comp: [{ nom: 'Chargeur', qte: 1 }], sous: [{ nom: 'Écran Eizo', qte: 1, comp: [{ nom: 'Câble HDMI', qte: 2 }] }, { nom: 'Souris', qte: 1 }] }, { nom: 'Sac vide', qte: 1 }]; prKitItems(); });
+  const cv = await pg.evaluate(() => { const r = [...document.querySelectorAll('#prKList .kl-row')].map(x => (x.querySelector('.kl-cl') || {}).textContent || '|' + (x.querySelector('.kl-cp') || {}).textContent); prKObjOpen(0); const d = [...document.querySelectorAll('#prKObj .kd-sub')].map(x => ((x.querySelector('.kl-cl') || {}).textContent || '') + '|' + ((x.querySelector('.kl-cp') || {}).textContent || '')); return { r, d }; });
+  t('Liste des objets : « + Avec : Chargeur » écrit sur la ligne du Mini PC, rien sur le Sac vide', cv.r[0] === '+ Avec : Chargeur' && /^\|?$/.test(cv.r[1].replace('|undefined', '')));
+  t('Élément dedans : « + Avec : Câble HDMI ×2 » écrit sur la ligne de l\'Écran Eizo', cv.d[0] === '+ Avec : Câble HDMI ×2|');
+  t('Élément dedans sans complément : rien', cv.d[1] === '|');
+  await pg.evaluate(() => { prKObjFermer(); document.querySelectorAll('#prKitF').forEach(e => e.remove()); PR.kf = null; });
   // ====== Blocs visibles : un objet + ses éléments = une grande carte ======
   const bl = await pg.evaluate(() => {
     const el = document.getElementById('prVueIn'); const sv = el.innerHTML;

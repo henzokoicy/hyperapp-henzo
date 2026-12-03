@@ -284,3 +284,7 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Formulaire de kit : 3 zones titrées (« Le kit », « Combien de temps ? », « Ce qu'il contient »), description devenue grande zone, case « Nom de l'élément » pleine largeur. Ajouter sans nom : message « Écris d'abord le nom de l'élément » + secousse du champ (`prKitAjout`).
 - Tests : `tests/test_champs_courts.js` (7 contrôles, dans `tout-lancer.sh`) et `test_emplacements.js` (99). À revoir avec Henzo : d'autres formulaires de l'app ont des champs courts qui pourraient mériter un micro (il dira lesquels).
 
+## 34. COMPLÉMENTS BIEN VISIBLES (décembre 2026, preparation.js v48)
+- Bug signalé par Henzo : « + compl. » n'apparaissait que sur les objets du kit, jamais sur les éléments DEDANS (l'Écran Eizo avait bien son Câble HDMI mais la ligne ne montrait rien), et le badge était trop discret.
+- Correction : `prCompVu` écrit en vert sous la ligne « + Avec : Câble HDMI ×2 » (objets du kit ET éléments dedans, `prKitRows` et la liste « Dedans ») ; `prCompBadge` (« + 1 complément ») reste sur les objets du kit seulement (sur les éléments dedans il écrasait le texte). Test : 102 contrôles dans `test_emplacements.js`.
+
