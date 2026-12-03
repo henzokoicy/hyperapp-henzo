@@ -929,7 +929,7 @@ window.prKitForm = function(id, o){
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
   const kitBox = agSheet('prKitF', `<h3>${k ? 'Modifier le kit' : temp ? 'Nouveau kit temporaire' : 'Nouveau kit'}</h3>
     <label for="prKNom">Nom du kit</label><input id="prKNom" class="ttl-in" value="${E(k ? k.nom : o.nom || '')}" placeholder="Ex : Appareil photo, Mini PC, Kit mariage">${prCasseBtns('prKNom')}
-    <label for="prKLieu">Rangé dans (sac, carton, valise...)</label><input id="prKLieu" list="prKLieux" value="${E(k ? k.lieu || '' : '')}" placeholder="Ex : Sac noir, Carton du placard" autocomplete="off">
+    <label for="prKLieu">Emplacement (sac, carton, boîte, valise...)</label><input id="prKLieu" list="prKLieux" value="${E(k ? k.lieu || '' : '')}" placeholder="Ex : Sac noir, Carton du placard" autocomplete="off">
     <div class="ph-row" style="margin-top:8px"><div id="prKLieuPh" class="ph-mini" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">${k && k.lieu && PR.lieuxPhotos[k.lieu] ? `<img src="${E(PR.lieuxPhotos[k.lieu])}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">Photo du sac ou de l'endroit</button></div>
     <datalist id="prKLieux">${lieux.map(l => `<option value="${E(l)}">`).join('')}</datalist>
     <label for="prKDesc">Description (facultatif)</label><input id="prKDesc" value="${E(k ? k.description || '' : '')}">
@@ -959,20 +959,30 @@ function prLieuLabel(k, m, t){
   const kit = (document.getElementById('prKLieu') || {}).value || '';
   const parent = m >= 0 ? PR.kf.items[k].lieu : '';
   if(parent) return 'Comme l\'objet : ' + E(prChemin(parent));
-  return kit ? 'Même endroit que le kit : ' + E(prChemin(kit)) : 'Choisir où c\'est rangé';
+  return kit ? 'Même endroit que le kit : ' + E(prChemin(kit)) : 'Choisir l\'emplacement';
+}
+// Arbre des emplacements : chaque emplacement avec son niveau (0 = grand emplacement). Sans doublon, sans boucle.
+function prArbre(noms, exclure){
+  const set = new Set(noms.filter(Boolean)), kids = {}, roots = [];
+  set.forEach(n => { const p = PR.lieuxDans[n]; if(p && set.has(p) && p !== n) (kids[p] = kids[p] || []).push(n); else roots.push(n); });
+  const out = [], vus = new Set();
+  const go = (n, d) => { if(vus.has(n)) return; vus.add(n); if(exclure && exclure(n)) return; out.push({ nom: n, niv: d }); (kids[n] || []).sort((a, b) => a.localeCompare(b, 'fr')).forEach(c => go(c, d + 1)); };
+  roots.sort((a, b) => a.localeCompare(b, 'fr')).forEach(n => go(n, 0));
+  set.forEach(n => go(n, 0));
+  return out;
 }
 window.prKitLieu = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
   PR.kl = { k, m };
   const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], PR.kf.items.concat(...PR.kf.items.map(i => prArr(i.sous))).map(i => i.lieu), Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos)).filter(Boolean))];
-  agSheet('prKLieuS', `<h3>Où est rangé « ${E(t.nom || 'cette chose')} » ?</h3>
-    <div class="ag-hint" style="margin-top:0">Par défaut, une chose est rangée au même endroit que son kit. Si elle est ailleurs (un autre sac, une poche), choisis-le ici.</div>
+  agSheet('prKLieuS', `<h3>Déplacer « ${E(t.nom || 'cette chose')} » vers…</h3>
+    <div class="ag-hint" style="margin-top:0">Par défaut, une chose est rangée au même emplacement que son kit. Si elle est ailleurs (un sac, un carton, une boîte, une poche), choisis l'emplacement ici. Les emplacements dans un autre sont décalés vers la droite.</div>
     <div class="ph-btns">
-      <button type="button" class="ck-big ${t.lieu ? '' : 'ok'}" onclick="prKitLieuGo('')">Même endroit que le kit</button>
-      ${connus.map(l => `<div class="lx-r"${prLSt(l)}><button type="button" class="ck-big lx-main lx-two ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${prLieuImg(l, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(l)}</b><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand sac'}</small></span></button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(l))},prLieuRef)" aria-label="Photo de ${E(l)}" title="Photo">${agIcon('camera', 18)}</button><button type="button" class="lx-cam" onclick="prLieuDans(${E(JSON.stringify(l))})" aria-label="Rangé dans quoi ?" title="Ce sac est dans quoi ?">${agIcon('edit', 18)}</button></div>`).join('')}
+      <button type="button" class="ck-big ${t.lieu ? '' : 'ok'}" onclick="prKitLieuGo('')">Même emplacement que le kit</button>
+      ${prArbre(connus).map(({ nom: l, niv }) => `<div class="lx-r" style="margin-left:${Math.min(niv, 6) * 14}px;${l ? '' : ''}--lc:${prLCol(l)}"><button type="button" class="ck-big lx-main lx-two ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${prLieuImg(l, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(l)}</b><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand emplacement'}</small></span></button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(l))},prLieuRef)" aria-label="Photo de ${E(l)}" title="Photo">${agIcon('camera', 18)}</button><button type="button" class="lx-cam" onclick="prLieuDans(${E(JSON.stringify(l))})" aria-label="Cet emplacement est dans quoi ?" title="Cet emplacement est dans quoi ?">${agIcon('edit', 18)}</button></div>`).join('')}
     </div>
-    <label for="prKLieuN">Un autre endroit</label>
-    <div class="kc-add"><input id="prKLieuN" data-iac-off placeholder="Ex : Pochette noire, Sac rouge" onkeydown="if(event.key==='Enter')prKitLieuGo(this.value)"><button type="button" onclick="prKitLieuGo(document.getElementById('prKLieuN').value)">Choisir</button></div>`);
+    <label for="prKLieuN">Un nouvel emplacement</label>
+    <div class="kc-add"><input id="prKLieuN" data-iac-off placeholder="Ex : Pochette noire, Carton solide" onkeydown="if(event.key==='Enter')prKitLieuGo(this.value)"><button type="button" onclick="prKitLieuGo(document.getElementById('prKLieuN').value)">Choisir</button></div>`);
 };
 window.prKitLieuGo = function(v){
   const o = PR.kl || {}, t = prKitCible(o.k, o.m); if(!t) return;
@@ -986,17 +996,17 @@ window.prLieuDans = function(l){
   PR.ld = l;
   const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat(Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans)))].filter(x => x && x !== l && !prChaine(x).includes(l));
   const cur = PR.lieuxDans[l] || '';
-  agSheet('prKLieuD', `<h3>« ${E(l)} » est rangé dans quoi ?</h3>
-    <div class="ag-hint" style="margin-top:0">Si ce sac est lui-même dans un plus grand sac (une valise, un carton), dis-le : tu sauras où le trouver et tu pourras tout vérifier par grand sac.</div>
-    <div class="kd-sec" style="margin-top:4px">Couleur du sac</div>
+  agSheet('prKLieuD', `<h3>« ${E(l)} » est dans quel emplacement ?</h3>
+    <div class="ag-hint" style="margin-top:0">Si cet emplacement est lui-même dans un plus grand (une valise, un carton, un sac), dis-le : tu sauras où le trouver.</div>
+    <div class="kd-sec" style="margin-top:4px">Couleur de l'emplacement</div>
     <div class="lc-pal">${PR_PAL.map(c => { const qui = Object.keys(PR.lieuxCouleur).find(n => n !== l && PR.lieuxCouleur[n] === c); return `<button type="button" class="lc-sw ${PR.lieuxCouleur[l] === c || (!PR.lieuxCouleur[l] && prLCol(l) === c) ? 'on' : ''} ${qui ? 'used' : ''}" style="--c:${c}" onclick="prLieuColGo('${c}')" title="${qui ? 'Déjà utilisée par ' + E(qui) : 'Libre'}"></button>`; }).join('')}<label class="lc-sw lc-own" title="Autre couleur"><input type="color" value="${E(prLCol(l))}" onchange="prLieuColGo(this.value)"><span>+</span></label></div>
-    <div class="kd-note" style="margin:6px 0 12px">Un point sur une couleur = déjà prise par un autre sac. Tu peux la choisir quand même.</div>
+    <div class="kd-note" style="margin:6px 0 12px">Un point sur une couleur = déjà prise par un autre emplacement. Tu peux la choisir quand même.</div>
     <div class="ph-row"><div class="ph-mini" id="prLDPh" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">${PR.lieuxPhotos[l] ? `<img src="${E(PR.lieuxPhotos[l])}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">Photo de « ${E(l)} »</button></div>
     <div class="ph-btns" style="margin-top:12px">
-      <button type="button" class="ck-big ${cur ? '' : 'ok'}" onclick="prLieuDansGo('')">Dans rien : c'est le grand sac</button>
+      <button type="button" class="ck-big ${cur ? '' : 'ok'}" onclick="prLieuDansGo('')">Dans rien : c'est un grand emplacement</button>
       ${connus.map(x => `<div class="lx-r"><button type="button" class="ck-big lx-main ${cur === x ? 'ok' : ''}" onclick="prLieuDansGo(${E(JSON.stringify(x))})">${prLieuImg(x, 30) || agIcon('bag', 16)} ${E(x)}</button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(x))},prLDRef)" aria-label="Photo de ${E(x)}">${agIcon('camera', 18)}</button></div>`).join('')}
     </div>
-    <label for="prLDN">Un autre grand sac</label>
+    <label for="prLDN">Un autre emplacement plus grand</label>
     <div class="kc-add"><input id="prLDN" data-iac-off placeholder="Ex : Valise noire, Carton du placard" onkeydown="if(event.key==='Enter')prLieuDansGo(this.value)"><button type="button" onclick="prLieuDansGo(document.getElementById('prLDN').value)">Choisir</button></div>`);
 };
 window.prLDRef = function(){ if(PR.ld && document.getElementById('prKLieuD')) prLieuDans(PR.ld); prKLieuPhMaj(); };
@@ -1005,9 +1015,9 @@ window.prLDPhMaj = function(){ const b = document.getElementById('prLDPh'), l = 
 window.prLieuDansGo = function(v){
   const l = PR.ld; if(!l) return;
   v = nd(String(v || '').trim());
-  if(v && (v === l || prChaine(v).includes(l))){ agToast('Un sac ne peut pas être dans lui-même', 'info'); return; }
+  if(v && (v === l || prChaine(v).includes(l))){ agToast('Un emplacement ne peut pas être dans lui-même ni dans ce qu\'il contient', 'info'); return; }
   PR.lieuxDans[l] = v; prLieuxSauver();
-  agCloseSheet('prKLieuD'); prKitItems(); agToast(v ? `« ${l} » est dans « ${v} »` : `« ${l} » : grand sac`);
+  agCloseSheet('prKLieuD'); prKitItems(); agToast(v ? `« ${l} » est dans « ${v} »` : `« ${l} » : grand emplacement`);
 };
 // Le sac de cette chose, et le grand sac qui le contient : une photo pour chacun
 function prLieuEff(k, m, t){ return t.lieu || (m >= 0 ? PR.kf.items[k].lieu : '') || nd(String((document.getElementById('prKLieu') || {}).value || '').trim()); }
@@ -1022,7 +1032,7 @@ const prInit = s => String(s || '?').trim().charAt(0).toUpperCase() || '?';
 const prCible2 = (k, m) => (m == null || m < 0) ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
 function prLieuTxt(k, m, t){ const l = prLieuEff(k, m, t); return l ? prChemin(l) : ''; }
 // Où ? : le chemin avec une photo (ou un appareil photo) pour chaque sac
-const prCheminHtml = l => { const ch = prChaine(l); if(!ch.length) return '<span class="kd-vide">Pas encore de sac choisi</span>'; return ch.map((n, i) => `${i ? '<span class="kd-ar">›</span>' : ''}<button type="button" class="kd-c ${PR.lieuxPhotos[n] ? 'has' : ''}"${prLSt(n)} onclick="prLieuPhoto(${E(JSON.stringify(n))},prKitItems)" title="Photo : ${E(n)}">${prLieuImg(n, 30) || `<span class="kd-cc">${agIcon('camera', 15)}</span>`}<span>${E(n)}</span></button>`).join(''); };
+const prCheminHtml = l => { const ch = prChaine(l); if(!ch.length) return '<span class="kd-vide">Pas encore d\'emplacement choisi</span>'; return ch.map((n, i) => `${i ? '<span class="kd-ar">›</span>' : ''}<button type="button" class="kd-c ${PR.lieuxPhotos[n] ? 'has' : ''}"${prLSt(n)} onclick="prLieuPhoto(${E(JSON.stringify(n))},prKitItems)" title="Photo : ${E(n)}">${prLieuImg(n, 30) || `<span class="kd-cc">${agIcon('camera', 15)}</span>`}<span>${E(n)}</span></button>`).join(''); };
 function prKitRows(){
   const q = PR.kq.trim().toLowerCase();
   const rows = PR.kf.items.map((i, k) => ({ i, k })).filter(({ i, k }) => !q || [i.nom, i.detail, prLieuTxt(k, -1, i), ...prArr(i.sous).map(x => x.nom)].join(' ').toLowerCase().includes(q));
@@ -1031,7 +1041,7 @@ function prKitRows(){
   return rows.map(({ i, k }) => {
     const sous = prArr(i.sous), q2 = Number(i.qte) || 1, l = prLieuEff(k, -1, i);
     return `<button type="button" class="kl-row"${prLSt(l ? prChaine(l)[0] : '')} onclick="prKObjOpen(${k})">${i.photo ? `<img class="kl-ph" src="${E(i.photo)}" alt="">` : `<span class="kl-ph kl-pi">${E(prInit(i.nom))}</span>`}
-      <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? `<i class="lc-dot"></i>` + E(prChemin(l)) : 'Sac pas encore choisi'}</span></span>
+      <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? `<i class="lc-dot"></i>` + E(prChemin(l)) : 'Pas encore d\'emplacement'}</span></span>
       ${i.de_kit ? `<span class="kl-b kl-sk">sous-kit</span>` : ''}${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
   }).join('');
 }
@@ -1063,8 +1073,8 @@ function prKFiche(k, m, t){
 }
 function prKLieuSec(k, m, t){
   const l = prLieuEff(k, m, t), herite = !t.lieu;
-  return `<div class="kd-sec">Rangé dans</div><div class="kd-pan"${l ? prLSt(prChaine(l)[0]) : ''}><div class="kd-path">${prCheminHtml(l)}</div>
-    <button type="button" class="kd-chg" onclick="prKitLieu(${k},${m})">${agIcon('bag', 16)} ${l ? 'Changer le rangement' : 'Choisir où c\'est rangé'}</button>
+  return `<div class="kd-sec">Emplacement</div><div class="kd-pan"${l ? prLSt(prChaine(l)[0]) : ''}><div class="kd-path">${prCheminHtml(l)}</div>
+    <button type="button" class="kd-chg" onclick="prKitLieu(${k},${m})">${agIcon('bag', 16)} ${l ? 'Déplacer vers un autre emplacement' : 'Choisir l\'emplacement'}</button>
     ${herite && l ? `<div class="kd-note">${m >= 0 && PR.kf.items[k].lieu ? 'Comme l\'objet du dessus.' : 'Comme le kit.'}</div>` : ''}</div>`;
 }
 function prKObjRender(){
@@ -1077,7 +1087,7 @@ function prKObjRender(){
     ${prKLieuSec(k, -1, i)}
     <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">−</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKObjMove(-1)`, `prKObjMove(1)`, k > 0, k < n - 1)}</div>
     <div class="kd-sec">Dedans · ${sous.length} élément${sous.length > 1 ? 's' : ''}</div>
-    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="prKSubOpen(${k},${m})">${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Sac pas encore choisi'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
+    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="prKSubOpen(${k},${m})">${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
       <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
       <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
     <button type="button" class="kd-act" onclick="prKitDup(${k},-1)">${agIcon('copy', 18)} Dupliquer cet objet</button>
