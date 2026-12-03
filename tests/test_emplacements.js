@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..');
-const PAGE = `<!doctype html><meta charset=utf-8><body><div id="zone"></div>
+const PAGE = `<!doctype html><meta charset=utf-8><body><div id="zone"></div><div id="prVueIn"></div>
 <script>
 const AG_GROUPS = { studio: { tabs: [] } }, AG_TAB_LABELS = {}, AG_TITLES = {}; function showTab(){} window.showTab = showTab;
 function agEsc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -10,6 +10,9 @@ function agIcon(n, s){ return '<i class="ic-' + n + '"></i>'; }
 function agSheet(id, html){ agCloseSheet(id); var d = document.createElement('div'); d.id = id; d.innerHTML = html; document.body.appendChild(d); return d; }
 function agCloseSheet(id){ var e = document.getElementById(id); if(e) e.remove(); }
 window.__toasts = []; function agToast(m){ window.__toasts.push(m); }
+async function dbUpdate(t, id, d){ return Object.assign({}, ((window.PR && PR.preps) || []).find(function(x){ return x.id === id; }) || {}, d); } async function dbInsert(t, d){ return d; } async function dbDelete(){ return true; }
+function agConfirm(){ return Promise.resolve(true); }
+function agPrompt(){ return Promise.resolve(''); }
 <\/script>
 <script src="/preparation.js"></script>`;
 const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
@@ -52,6 +55,114 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   await pg.evaluate(() => { PR.lieuxDans = { 'A': 'B', 'B': 'A' }; prKitLieu(0, -1); });
   const ordre2 = await pg.$$eval('#prKLieuS .lx-r b', els => els.map(e => e.textContent));
   t('Données en boucle (A dans B, B dans A) : pas de plantage, pas de doublon', new Set(ordre2).size === ordre2.length && ordre2.includes('A') && ordre2.includes('B'));
+
+  // ====== COMPLÉMENTS (le câble du disque dur) ======
+  await pg.evaluate(() => {
+    PR.lieuxDans = {}; PR.lieuxPhotos = {}; PR.kf = null;
+    PR.kits = [{ id: 7, nom: 'Kit disque', lieu: 'Sac noir', items: [
+      { nom: 'Disque dur externe', qte: 1, comp: [{ nom: 'Câble USB-C', qte: 1 }] },
+      { nom: 'Mini PC', qte: 1, sous: [{ nom: 'Chargeur', qte: 1, comp: [{ nom: 'Câble secteur', qte: 1 }] }, { nom: 'Souris', qte: 1 }] }
+    ] }];
+    PR.preps = [{ id: 1, titre: 'Séance', items: [], rappels: [], suivi: {} }];
+    prAjouterKit(1, 7);
+  });
+  const lignes = () => pg.evaluate(() => PR.preps[0].items.map(i => ({ nom: i.nom, pris: !!i.pris, comp: !!i.comp_de, chef: !!i.chef, sur: !!i.sur_id, qte: i.qte, lieu: i.lieu || '' })));
+  let R = await lignes();
+  t('Kit -> checklist : le câble est juste sous le disque dur', R[0].nom === 'Disque dur externe' && R[1].nom === 'Câble USB-C' && R[1].comp);
+  t('Le complément hérite de l\'emplacement du disque (Sac noir)', R[1].lieu === 'Sac noir');
+  t('Un complément d\'un élément dedans (câble secteur) suit son élément (chargeur)', R.findIndex(x => x.nom === 'Câble secteur') === R.findIndex(x => x.nom === 'Chargeur') + 1);
+  const id = n => pg.evaluate(n => PR.preps[0].items.find(i => i.nom === n).id, n);
+  await pg.evaluate(() => prVueMaj(1));
+  // cocher le disque sans le câble : refusé
+  await pg.evaluate(async () => prCoche(1, PR.preps[0].items.find(i => i.nom === 'Disque dur externe').id));
+  R = await lignes();
+  t('Disque dur : impossible de le cocher sans son câble', !R.find(x => x.nom === 'Disque dur externe').pris);
+  t('Message "Prends d\'abord : Câble USB-C"', (await pg.evaluate(() => window.__toasts)).some(m => /Prends d'abord : Câble USB-C/.test(m)));
+  t('La ligne du disque est marquée "en attente" (ck-attend)', await pg.evaluate(() => !!document.querySelector('.ck-attend')));
+  // cocher le câble puis le disque
+  await pg.evaluate(() => prCoche(1, PR.preps[0].items.find(i => i.nom === 'Câble USB-C').id));
+  await pg.evaluate(() => prCoche(1, PR.preps[0].items.find(i => i.nom === 'Disque dur externe').id));
+  R = await lignes();
+  t('Câble coché puis disque : les deux sont pris', R.find(x => x.nom === 'Câble USB-C').pris && R.find(x => x.nom === 'Disque dur externe').pris);
+  // décocher le câble décoche le disque
+  await pg.evaluate(() => prCoche(1, PR.preps[0].items.find(i => i.nom === 'Câble USB-C').id));
+  R = await lignes();
+  t('Décocher le câble remet aussi le disque à prendre', !R.find(x => x.nom === 'Disque dur externe').pris);
+  // objet avec dedans : chef bloqué tant que le câble secteur n'est pas pris
+  await pg.evaluate(() => prCoche(1, PR.preps[0].items.find(i => i.nom === 'Mini PC').id));
+  R = await lignes();
+  t('Mini PC : impossible de tout cocher tant que le câble secteur manque', !R.find(x => x.nom === 'Mini PC').pris && !R.find(x => x.nom === 'Chargeur').pris);
+  await pg.evaluate(() => { const L = PR.preps[0].items; ['Câble secteur', 'Chargeur', 'Souris'].forEach(n => prCoche(1, L.find(i => i.nom === n).id)); });
+  R = await lignes();
+  t('Câble secteur, chargeur, souris pris : le Mini PC se coche tout seul', R.find(x => x.nom === 'Mini PC').pris);
+  // Pas besoin : le complément suit
+  await pg.evaluate(async () => { await prPasBesoin(1, PR.preps[0].items.find(i => i.nom === 'Disque dur externe').id); });
+  t('« Pas besoin » sur le disque met aussi le câble de côté', await pg.evaluate(() => PR.preps[0].items.filter(i => /Disque|USB-C/.test(i.nom)).every(i => i.inutile)));
+  await pg.evaluate(() => prRemettre(1, PR.preps[0].items.find(i => i.nom === 'Disque dur externe').id));
+  t('« Remettre » remet aussi le câble', await pg.evaluate(() => PR.preps[0].items.filter(i => /Disque|USB-C/.test(i.nom)).every(i => !i.inutile)));
+  // Dupliquer : le câble est copié avec le disque
+  await pg.evaluate(() => prDupliquer(1, PR.preps[0].items.find(i => i.nom === 'Disque dur externe').id));
+  R = await lignes();
+  t('Dupliquer le disque copie aussi son câble', R.filter(x => x.nom === 'Câble USB-C').length === 2 && R.filter(x => x.nom === 'Disque dur externe').length === 2);
+  const lien = await pg.evaluate(() => { const L = PR.preps[0].items, d = L.filter(i => i.nom === 'Disque dur externe'), c = L.filter(i => i.nom === 'Câble USB-C'); return c.every(x => d.some(y => y.id === x.comp_de)) && new Set(c.map(x => x.comp_de)).size === 2; });
+  t('Chaque câble est lié à son propre disque (copies indépendantes)', lien);
+  // Retirer le disque retire son câble
+  await pg.evaluate(async () => { const L = PR.preps[0].items; await prRetirer(1, L.filter(i => i.nom === 'Disque dur externe')[1].id); });
+  R = await lignes();
+  t('Retirer un disque retire son câble (un seul de chaque reste)', R.filter(x => x.nom === 'Câble USB-C').length === 1 && R.filter(x => x.nom === 'Disque dur externe').length === 1);
+  // Déplacer : le câble ne bouge pas seul
+  await pg.evaluate(() => { PR.preps[0].items.reverse(); prVueMaj(1); });
+  R = await lignes(); const iD = R.findIndex(x => x.nom === 'Disque dur externe');
+  t('Après un désordre, le câble revient juste sous son disque', R[iD + 1] && R[iD + 1].nom === 'Câble USB-C');
+  // Mise à jour du kit : on ajoute un complément au kit
+  await pg.evaluate(() => { PR.kits[0].items[1].sous[1].comp = [{ nom: 'Pile souris', qte: 2 }]; });
+  await pg.evaluate(() => prKitSync(1, 7, false));
+  R = await lignes(); const iS = R.findIndex(x => x.nom === 'Souris');
+  t('Mise à jour du kit : le nouveau complément (Pile souris) arrive sous la souris', R[iS + 1] && R[iS + 1].nom === 'Pile souris' && R[iS + 1].comp);
+  // Éditeur de kit : ajouter un complément
+  await pg.evaluate(() => { PR.kf = { id: null, items: [{ nom: 'Disque', qte: 1 }, { nom: 'Souris', qte: 1, detail: 'sans fil' }] }; document.body.insertAdjacentHTML('beforeend', '<input id="prKNom" value="Mon kit">'); });
+  await pg.evaluate(() => { PR.kits = []; prKCompTest = 1; });
+  await pg.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<div id="prKItems"></div>'); prKitItems(); });
+  await pg.evaluate(() => { const i = document.createElement('input'); i.id = 'prCi_0_o'; i.value = 'Câble USB-C'; document.body.appendChild(i); prCompAjout(0, -1); });
+  t('Éditeur : prCompAjout ajoute un complément au disque', await pg.evaluate(() => PR.kf.items[0].comp && PR.kf.items[0].comp[0].nom === 'Câble USB-C'));
+  await pg.evaluate(() => prCompQte(0, -1, 0, 1));
+  t('Éditeur : quantité du complément +1', await pg.evaluate(() => PR.kf.items[0].comp[0].qte) === 2);
+  await pg.evaluate(() => prCompChoix(0, -1));
+  t('Choix existant : la liste contient la Souris', /Souris/.test(await pg.innerText('#prKComp')));
+  await pg.evaluate(() => { const i = PR.cpCand.findIndex(x => x.nom === 'Souris'); prCompChoisi(0, -1, i); });
+  const cps = await pg.evaluate(() => PR.kf.items[0].comp.map(c => c.nom + '|' + (c.detail || '')));
+  t('Choix existant : la souris est COPIÉE (détail gardé) comme complément', cps.includes('Souris|sans fil') && await pg.evaluate(() => PR.kf.items[1].nom) === 'Souris');
+  await pg.evaluate(() => prCompSuppr(0, -1, 0));
+  t('Retirer un complément', await pg.evaluate(() => PR.kf.items[0].comp.length) === 1);
+  // Copie d'un objet : pas de repère partagé
+  await pg.evaluate(() => { PR.kf.items[0]._k = 'AAA'; PR.kf.items[0].comp[0]._k = 'BBB'; prKitDup(0, -1); });
+  t('Dupliquer un objet du kit : la copie n\'a pas les mêmes repères', await pg.evaluate(() => !PR.kf.items[1]._k && PR.kf.items[1].comp && !PR.kf.items[1].comp[0]._k && PR.kf.items[1].comp !== PR.kf.items[0].comp));
+
+  // ====== CONTENU D'UN EMPLACEMENT ======
+  await pg.evaluate(() => {
+    PR.kf = null; document.getElementById('prKItems').remove();
+    PR.lieuxDans = { 'Sac à dos': 'Carton solide', 'Pochette': 'Sac à dos' }; PR.lieuxPhotos = {};
+    PR.kits = [
+      { id: 1, nom: 'Kit PC', lieu: 'Sac à dos', items: [{ nom: 'Mini PC', qte: 1, sous: [{ nom: 'Chargeur', qte: 1 }] }, { nom: 'Disque', qte: 1, comp: [{ nom: 'Câble', qte: 1 }] }] },
+      { id: 2, nom: 'Kit USB', lieu: 'Sac à dos', items: [{ nom: 'Clé USB', qte: 4, lieu: 'Pochette' }] },
+      { id: 3, nom: 'Kit lumière', lieu: 'Carton solide', items: [{ nom: 'Flash', qte: 2 }] }
+    ];
+    prEmp('Sac à dos');
+  });
+  const e = await pg.innerText('#prEmp');
+  t('Contenu : chemin « Carton solide › Sac à dos »', /Carton solide\s*›\s*Sac à dos/.test(e));
+  t('Contenu : total 8 objets (4 directement + 4 clés USB dans la pochette)', /8 objets/.test(e) && /dont 4 directement/.test(e));
+  t('Contenu : les éléments de deux kits (PC et USB) apparaissent mélangés ; la clé USB est dans la pochette', /Mini PC/.test(e) && /Chargeur/.test(e) && /Pochette/.test(e) && !/Clé USB/.test(e.split('Directement dedans')[1] || ''));
+  t('Contenu : le complément (Câble) indique « Complément de Disque »', /Complément de Disque/.test(e));
+  await pg.evaluate(() => prEmp('Carton solide'));
+  const e2 = await pg.innerText('#prEmp');
+  t('Carton solide : total = 1+1+1+1 (sac) + 4 (pochette) + 2 (flash) = 10 objets', /10 objets/.test(e2));
+  t('Carton solide : liste le petit emplacement « Sac à dos »', /Sac à dos/.test(e2) && /Flash/.test(e2));
+  await pg.evaluate(() => prEmpListe());
+  const e3 = await pg.innerText('#prEmp');
+  t('Mes emplacements : arbre avec Carton solide, Sac à dos, Pochette et compteurs', /Carton solide/.test(e3) && /Sac à dos/.test(e3) && /Pochette/.test(e3) && /4 objets/.test(e3));
+  await pg.evaluate(() => { PR.kits = []; prEmp('Pochette'); });
+  t('Emplacement vide : message « il reste de la place »', /il reste de la place/.test(await pg.innerText('#prEmp')));
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);
   console.log(`\n${ok} OK, ${ko} ECHEC`); await br.close(); srv.close(); process.exit(ko ? 1 : 0);
 })();

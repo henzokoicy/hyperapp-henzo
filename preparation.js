@@ -300,20 +300,27 @@ window.prDepuisSeance = async function(sid){
 // Chaque chose d'un kit a un repère invisible : c'est ce qui permet de retrouver, dans une checklist, la même chose après une modification du kit
 function prKitEnsureIds(k){
   let neuf = false;
-  k.items.forEach(i => { if(!i._k){ i._k = uid(); neuf = true; } prArr(i.sous).forEach(x => { if(!x._k){ x._k = uid(); neuf = true; } }); });
+  k.items.forEach(i => { [i].concat(prArr(i.sous)).forEach(t => { if(!t._k){ t._k = uid(); neuf = true; } prArr(t.comp).forEach(c => { if(!c._k){ c._k = uid(); neuf = true; } }); }); });
   if(neuf && k.id && !k._idSauve){ k._idSauve = true; try { dbUpdate('kits', k.id, { items: k.items }); } catch(e){} }
   return k;
 }
 function prItemsDuKit(k){
   prKitEnsureIds(k);
   const base = { pris: false, cat: k.nom, kit_id: k.id, ...(k.lieu ? { lieu: k.lieu } : {}) }, out = [];
+  // Les compléments d'un élément (ex. le câble du disque dur) : une ligne collée juste dessous, à prendre avec lui
+  const cmp = (src, tid, qt, lieuT) => prArr(src.comp).filter(c => c && c.nom).map(c => ({ id: uid(), nom: c.nom, qte: (Number(c.qte) || 1) * qt, ...(c.detail ? { detail: String(c.detail) } : {}), ...(c.photo ? { photo: c.photo } : {}), kref: c._k, comp_de: tid, ...base, ...((c.lieu || lieuT) ? { lieu: c.lieu || lieuT } : {}) }));
   k.items.forEach(i => {
     const q = Number(i.qte) || 1, det = i.detail ? String(i.detail) : '', sous = prArr(i.sous).filter(x => x && x.nom);
-    const lieuI = i.lieu || k.lieu || '';
-    if(!sous.length){ out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, ...base, ...(lieuI ? { lieu: lieuI } : {}) }); return; }
+    const lieuI = i.lieu || k.lieu || '', rid = uid();
+    if(!sous.length){ out.push({ id: rid, nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, ...base, ...(lieuI ? { lieu: lieuI } : {}) }); out.push(...cmp(i, rid, q, lieuI)); return; }
     const sid = uid();
-    out.push({ id: uid(), nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, chef: sid, sur_id: sid, ...base, ...(lieuI ? { lieu: lieuI } : {}) });
-    sous.forEach(x => out.push({ id: uid(), nom: x.nom, qte: (Number(x.qte) || 1) * q, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), kref: x._k, sur_id: sid, ...base, ...((x.lieu || lieuI) ? { lieu: x.lieu || lieuI } : {}) }));
+    out.push({ id: rid, nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, chef: sid, sur_id: sid, ...base, ...(lieuI ? { lieu: lieuI } : {}) });
+    out.push(...cmp(i, rid, q, lieuI));
+    sous.forEach(x => {
+      const xid = uid(), qx = (Number(x.qte) || 1) * q, lx = x.lieu || lieuI;
+      out.push({ id: xid, nom: x.nom, qte: qx, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), kref: x._k, sur_id: sid, ...base, ...(lx ? { lieu: lx } : {}) });
+      out.push(...cmp(x, xid, qx, lx));
+    });
   });
   return out;
 }
@@ -323,7 +330,19 @@ const prSousDe = (p, it) => p.items.filter(x => x.sur_id && x.sur_id === it.chef
 function prSyncDe(p, it){ if(it.sur_id && !it.chef){ const ch = prSyncChef(p, it.sur_id); if(ch) prRowMaj(p, ch); } }
 function prSyncChef(p, sid){
   const ch = p.items.find(x => x.chef === sid); if(!ch) return null;
-  const L = prSousDe(p, ch); ch.pris = L.length ? L.every(x => x.pris) : ch.pris; return ch;
+  const L = prSousDe(p, ch); ch.pris = (L.length ? L.every(x => x.pris) : ch.pris) && !prCompsRest(p, ch).length; return ch;
+}
+// Compléments : ce qui part TOUJOURS avec un élément (ex. le câble du disque dur). L'élément ne se coche « pris » que quand son complément l'est.
+const prCompsDe = (p, it) => p.items.filter(x => x.comp_de === it.id);
+const prCompsRest = (p, it) => prCompsDe(p, it).filter(x => !x.inutile && !x.pris);
+function prBloque(p, it){ let L = prCompsRest(p, it); if(it.chef) prSousDe(p, it).forEach(x => { L = L.concat(prCompsRest(p, x)); }); return L; }
+// Un complément reste toujours juste sous son élément (même après un déplacement) ; sans élément, il devient une ligne normale
+function prRegroupe(p){
+  const ids = new Set(p.items.map(x => x.id)), par = {};
+  p.items.forEach(x => { if(x.comp_de){ if(ids.has(x.comp_de)) (par[x.comp_de] = par[x.comp_de] || []).push(x); else delete x.comp_de; } });
+  if(!Object.keys(par).length) return;
+  const out = []; p.items.forEach(x => { if(x.comp_de) return; out.push(x); (par[x.id] || []).forEach(c => out.push(c)); });
+  p.items = out;
 }
 
 // ---------- Voir une checklist (grandes cases, animations douces) ----------
@@ -341,7 +360,7 @@ function prGroupes(p){
   const mode = (PR.vue === 'lieu' || PR.vue === 'grand') && p.items.some(i => i.lieu) ? PR.vue : 'cat';
   const g = [], idx = new Map();
   p.items.forEach(it => {
-    const nom = mode === 'lieu' ? (it.lieu ? prChemin(it.lieu) : 'Sans rangement') : mode === 'grand' ? (it.lieu ? prGrand(it.lieu) : 'Sans rangement') : (it.cat || 'Essentiel');
+    const nom = mode === 'lieu' ? (it.lieu ? prChemin(it.lieu) : 'Sans emplacement') : mode === 'grand' ? (it.lieu ? prGrand(it.lieu) : 'Sans emplacement') : (it.cat || 'Essentiel');
     let x = idx.get(nom); if(!x){ x = { nom, items: [], kitId: null, mode }; idx.set(nom, x); g.push(x); }
     x.items.push(it); if(mode === 'cat' && it.kit_id) x.kitId = it.kit_id;
   });
@@ -349,9 +368,10 @@ function prGroupes(p){
 }
 const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.filter(i => i.pris).length, total: u.length }; };
 function prRowHtml(p, it){
-  const id = p.id, sub = [it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(PR.vue === 'grand' ? it.lieu : prChemin(it.lieu)) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
-  const sl = it.chef ? prSousDe(p, it) : [], badge = it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '';
-  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''}" data-iid="${it.id}" data-sur="${it.sur_id || ''}"${prLSt(it.lieu)}>
+  const tgt = it.comp_de ? p.items.find(x => x.id === it.comp_de) : null, nbc = prCompsDe(p, it).length;
+  const id = p.id, sub = [tgt ? 'Complément de ' + E(tgt.nom) : '', it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(PR.vue === 'grand' ? it.lieu : prChemin(it.lieu)) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
+  const sl = it.chef ? prSousDe(p, it) : [], badge = (it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '') + (nbc ? `<span class="ck-q ck-in" title="Part toujours avec lui">+ ${nbc} complément${nbc > 1 ? 's' : ''}</span>` : '');
+  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''} ${it.comp_de ? 'ck-comp' : ''} ${!it.pris && !it.inutile && prBloque(p, it).length ? 'ck-attend' : ''}" data-iid="${it.id}" data-sur="${it.sur_id || ''}"${prLSt(it.lieu)}>
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
       <span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       ${it.photo ? `<img class="ck-pic" src="${E(it.photo)}" alt="" onclick="prImgVoir(${id},'${it.id}',event)">` : ''}<span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>
@@ -371,7 +391,7 @@ function prRowHtml(p, it){
 }
 function prVueMaj(id){
   const p = prGet(id), el = document.getElementById('prVueIn'); if(!p || !el) return;
-  el.dataset.pid = id;
+  el.dataset.pid = id; prRegroupe(p);
   if(prSv(p).fin_at && !PR.depart){ el.innerHTML = prRetourHtml(p); return; }
   const S = prScore(p), j = jours(p.date_evt), niv = prNiveau(S.pct), fini = p.date_evt && j < 0;
   const G = prGroupes(p), aLieu = p.items.some(i => i.lieu), conseils = prConseils(p);
@@ -390,9 +410,9 @@ function prVueMaj(id){
       ${fini || p.statut === 'finie' ? `<button class="ck-big" onclick="prBilan(${id})">${p.bilan ? 'Voir le bilan' : 'Faire le bilan'}</button>` : ''}
     </div>
     ${conseils.length ? `<details class="ck-tips"><summary>${agIcon('bulb', 14)} Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
-    ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' && PR.vue !== 'grand' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par catégorie</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par rangement</button>${p.items.some(i => i.lieu && prChaine(i.lieu).length > 1) ? `<button type="button" class="${PR.vue === 'grand' ? 'on' : ''}" onclick="prMode(${id},'grand')">${agIcon('bag', 14)} Par grand sac</button>` : ''}</div>` : ''}
-    ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? prLSt(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom) : ''}><div class="ck-gt"><b>${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? (g.mode === 'lieu' ? g.nom.split(' › ') : [g.nom]).map(n => `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(n))},()=>prVueMaj(${id}))" title="Photo : ${E(n)}">${prLieuImg(n, 30) || agIcon('camera', 15)}</span>`).join('') : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
-        <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans rangement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? (() => { const kit = PR.kits.find(x => x.id === g.kitId), dif = kit ? prKitDiff(p, kit) : null; return `${kit ? `<button type="button" class="ck-gall" onclick="prKitDepuisCk(${id},${g.kitId})" title="Ouvrir ce kit pour le modifier, puis revenir ici">${agIcon('edit', 14)} Modifier le kit</button>` : ''}${dif && dif.n ? `<button type="button" class="ck-gall sync" onclick="prKitSync(${id},${g.kitId})" title="Le kit a changé depuis que tu l'as ajouté">${agIcon('refresh', 14)} Kit modifié : mettre à jour (${dif.n})</button>` : ''}<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>`; })() : ''}</div></div>
+    ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' && PR.vue !== 'grand' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par kit</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par emplacement</button>${p.items.some(i => i.lieu && prChaine(i.lieu).length > 1) ? `<button type="button" class="${PR.vue === 'grand' ? 'on' : ''}" onclick="prMode(${id},'grand')">${agIcon('bag', 14)} Par grand emplacement</button>` : ''}</div>` : ''}
+    ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? prLSt(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom) : ''}><div class="ck-gt"><b>${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? (g.mode === 'lieu' ? g.nom.split(' › ') : [g.nom]).map(n => `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(n))},()=>prVueMaj(${id}))" title="Photo : ${E(n)}">${prLieuImg(n, 30) || agIcon('camera', 15)}</span>`).join('') : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
+        <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? (() => { const kit = PR.kits.find(x => x.id === g.kitId), dif = kit ? prKitDiff(p, kit) : null; return `${kit ? `<button type="button" class="ck-gall" onclick="prKitDepuisCk(${id},${g.kitId})" title="Ouvrir ce kit pour le modifier, puis revenir ici">${agIcon('edit', 14)} Modifier le kit</button>` : ''}${dif && dif.n ? `<button type="button" class="ck-gall sync" onclick="prKitSync(${id},${g.kitId})" title="Le kit a changé depuis que tu l'as ajouté">${agIcon('refresh', 14)} Kit modifié : mettre à jour (${dif.n})</button>` : ''}<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>`; })() : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
     <div class="ck-add"><input id="prAddNom" placeholder="Ajouter : ex Chargeur du Mini PC" onkeydown="if(event.key==='Enter')prAjouter(${id})"><input id="prAddQte" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité"><button class="ck-big ok" onclick="prAjouter(${id})">Ajouter</button>
       <label class="ck-tmp"><input type="checkbox" id="prAddTemp" checked> <span>Juste pour cet événement <small>(disparaît après)</small></span></label></div>
@@ -450,11 +470,28 @@ function prRowMaj(p, it){
 function prApres(p){ prVueMaj(p.id); prSauverItems(p); }
 window.prCoche = function(id, iid, on){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it || it.inutile) return;
-  it.pris = typeof on === 'boolean' ? on : !it.pris;
+  const veut = typeof on === 'boolean' ? on : !it.pris;
+  const row0 = document.querySelector(`#prVueIn .ck-it[data-iid="${iid}"]`);
+  if(veut){
+    const bl = prBloque(p, it);
+    if(bl.length){ // il manque son complément : on ne coche pas
+      agToast(`Prends d'abord : ${bl.map(x => x.nom).join(', ')}`, 'info'); prVibre([30, 40]);
+      if(row0){ row0.classList.remove('shake'); void row0.offsetWidth; row0.classList.add('shake'); setTimeout(() => row0.classList.remove('shake'), 500); }
+      return;
+    }
+  }
+  it.pris = veut;
   const autres = [];
   if(it.chef){ prSousDe(p, it).forEach(x => { x.pris = it.pris; autres.push(x); }); }
   else if(it.sur_id){ const ch = prSyncChef(p, it.sur_id); if(ch) autres.push(ch); }
-  const row = document.querySelector(`#prVueIn .ck-it[data-iid="${iid}"]`);
+  if(it.comp_de){
+    const t = p.items.find(x => x.id === it.comp_de);
+    if(t){
+      if(!it.pris && t.pris){ t.pris = false; if(t.sur_id && !t.chef){ const ch = prSyncChef(p, t.sur_id); if(ch) autres.push(ch); } }
+      autres.push(t);
+    }
+  }
+  const row = row0;
   if(row){
     row.classList.toggle('pris', it.pris);
     const m = row.querySelector('.ck-main'); if(m) m.setAttribute('aria-pressed', it.pris ? 'true' : 'false');
@@ -469,16 +506,24 @@ window.prCoche = function(id, iid, on){
 window.prToutCocher = function(id, btn){
   const p = prGet(id); if(!p) return;
   const g = prGroupes(p).find(x => x.nom === btn.dataset.g); if(!g) return;
+  const marques = g.items.filter(i => !i.inutile && !i.pris);
+  marques.forEach(it => { it.pris = true; });
+  // un élément dont le complément est ailleurs (et pas pris) reste à prendre
+  let bloques = 0, ch;
+  do { ch = false; marques.forEach(it => { if(it.pris && prBloque(p, it).length){ it.pris = false; bloques++; ch = true; } }); } while(ch);
+  const faits = marques.filter(it => it.pris);
+  if(!faits.length){ agToast(marques.length ? 'Il manque des compléments : prends-les d\'abord' : 'Tout est déjà pris ici', marques.length ? 'info' : undefined); return; }
   let n = 0;
-  g.items.filter(i => !i.inutile && !i.pris).forEach(it => {
-    it.pris = true; n++;
+  faits.forEach(it => {
+    n++;
     const row = document.querySelector(`#prVueIn .ck-it[data-iid="${it.id}"]`);
     if(row) setTimeout(() => { row.classList.add('pris', 'pop'); const m = row.querySelector('.ck-main'); if(m) m.setAttribute('aria-pressed', 'true'); setTimeout(() => row.classList.remove('pop'), 700); }, n * 70);
   });
-  if(!n){ agToast('Tout est déjà pris ici'); return; }
   prVibre([20, 30, 40]);
   const sids = [...new Set(g.items.map(i => i.sur_id).filter(Boolean))];
-  setTimeout(() => { sids.forEach(sid => { const ch = prSyncChef(p, sid); if(ch) prRowMaj(p, ch); }); prMajHero(p, true); prMajGroupes(p); }, n * 70 + 80);
+  const cibles = [...new Set(faits.map(i => i.comp_de).filter(Boolean))];
+  setTimeout(() => { sids.forEach(sid => { const c2 = prSyncChef(p, sid); if(c2) prRowMaj(p, c2); }); cibles.forEach(tid => { const t = p.items.find(x => x.id === tid); if(t) prRowMaj(p, t); }); prMajHero(p, true); prMajGroupes(p); }, n * 70 + 80);
+  if(bloques) agToast(`${bloques} élément${bloques > 1 ? 's attendent' : ' attend'} leur complément`, 'info');
   prSauverItems(p);
 };
 window.prPlus = function(id, iid){
@@ -487,9 +532,10 @@ window.prPlus = function(id, iid){
 };
 // Changer l'ordre dans la checklist : un objet avec ses éléments dedans se déplace d'un bloc ; un élément dedans bouge parmi ses voisins
 function prBlocs(p){
-  const blocs = [], idx = new Map();
+  const blocs = [], idx = new Map(), byId = new Map(p.items.map(x => [x.id, x]));
+  const cle0 = (x, n) => { if(x.comp_de && n < 3){ const t = byId.get(x.comp_de); if(t) return cle0(t, n + 1); } return x.sur_id || ('i' + x.id); };
   p.items.forEach(it => {
-    const key = it.sur_id || ('i' + it.id);
+    const key = cle0(it, 0);
     let b = idx.get(key); if(!b){ b = []; idx.set(key, b); blocs.push(b); }
     b.push(it);
   });
@@ -497,6 +543,7 @@ function prBlocs(p){
 }
 window.prMonter = function(id, iid, d){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  if(it.comp_de){ agToast('Un complément reste collé à son élément', 'info'); return; }
   if(it.sur_id && !it.chef){
     const sib = p.items.filter(x => x.sur_id === it.sur_id && !x.chef), i = sib.indexOf(it), o = sib[i + d]; if(!o) return;
     const a = p.items.indexOf(it), b = p.items.indexOf(o); p.items[a] = o; p.items[b] = it;
@@ -515,12 +562,15 @@ window.prMonter = function(id, iid, d){
 window.prDupliquer = function(id, iid){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
   const cp = x => { const c = { ...x, id: uid(), pris: false }; delete c.ret; delete c.ret_note; delete c.pose; delete c.inutile; return c; };
-  let clones, apres;
+  let clones, apres; const idmap = new Map();
   if(it.chef){
     const blk = p.items.filter(x => x.sur_id === it.chef), sid = uid();
-    clones = blk.map(x => { const c = cp(x); c.sur_id = sid; if(x.chef) c.chef = sid; return c; });
+    clones = blk.map(x => { const c = cp(x); c.sur_id = sid; if(x.chef) c.chef = sid; idmap.set(x.id, c.id); return c; });
     apres = Math.max(...blk.map(x => p.items.indexOf(x)));
-  } else { clones = [cp(it)]; apres = p.items.indexOf(it); }
+  } else { const c0 = cp(it); idmap.set(it.id, c0.id); clones = [c0]; apres = p.items.indexOf(it); }
+  // les compléments sont copiés avec leur élément
+  const cps = p.items.filter(x => x.comp_de && idmap.has(x.comp_de)).map(x => { const c = cp(x); c.comp_de = idmap.get(x.comp_de); return c; });
+  clones = clones.concat(cps);
   p.items.splice(apres + 1, 0, ...clones);
   PR.open = clones[0].id; prSauverItems(p); prVueMaj(id);
   setTimeout(() => {
@@ -548,9 +598,10 @@ window.prPasBesoin = async function(id, iid){
   const ok = await prAsk(`Attention : tu vas mettre « ${it.nom} » de côté pour cette checklist.\n\nIl ne sera plus compté dans ce qu'il reste à prendre, mais il reste dans la liste (grisé) et tu pourras le remettre quand tu veux.${kit ? `\n\nLe kit « ${kit.nom} » n'est pas modifié.` : ''}`);
   if(!ok) return false;
   it.inutile = true; it.pris = false; PR.open = null;
+  prCompsDe(p, it).forEach(c => { c.inutile = true; c.pris = false; prRowMaj(p, c); });
   prRowMaj(p, it); prSyncDe(p, it); prMajHero(p, false); prMajGroupes(p); prSauverItems(p); agToast('Mis de côté : pas besoin cette fois'); return true;
 };
-window.prRemettre = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return; it.inutile = false; PR.open = null; prRowMaj(p, it); prSyncDe(p, it); prMajHero(p, false); prMajGroupes(p); prSauverItems(p); agToast('Remis dans la liste'); };
+window.prRemettre = function(id, iid){ const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return; it.inutile = false; PR.open = null; prCompsDe(p, it).forEach(c => { c.inutile = false; prRowMaj(p, c); }); prRowMaj(p, it); prSyncDe(p, it); prMajHero(p, false); prMajGroupes(p); prSauverItems(p); agToast('Remis dans la liste'); };
 // Retirer un élément. Un élément qui vient d'un kit ne s'enlève qu'après un avertissement (le kit lui-même ne change pas).
 window.prRetirer = async function(id, iid){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
@@ -559,7 +610,7 @@ window.prRetirer = async function(id, iid){
     const ok = await prAsk(`Attention : « ${it.nom} » fait partie du kit « ${nomKit} ».\n\nLe retirer ici l'enlève seulement de cette checklist : le kit reste intact dans tes kits.\n\nSi tu n'en as juste pas besoin cette fois, utilise plutôt « Pas besoin cette fois » (il reste dans la liste, grisé).\n\nLe retirer quand même ?`);
     if(!ok) return;
   }
-  p.items = p.items.filter(x => x.id !== iid); PR.open = null; if(it.sur_id && !it.chef) prSyncChef(p, it.sur_id); prApres(p);
+  p.items = p.items.filter(x => x.id !== iid && x.comp_de !== iid); PR.open = null; if(it.sur_id && !it.chef) prSyncChef(p, it.sur_id); if(it.comp_de){ const t = p.items.find(x => x.id === it.comp_de); if(t && t.sur_id && !t.chef) prSyncChef(p, t.sur_id); } prApres(p);
 };
 // Retirer tout un kit de la checklist (le kit reste dans « Mes kits »).
 window.prRetirerKit = async function(id, kid){
@@ -621,7 +672,8 @@ window.prSupprimer = async function(id){
 // ---------- "As-tu pris ?" une chose après l'autre ----------
 window.prQuiz = function(id, k){
   const p = prGet(id); if(!p) return;
-  const L = prScore(p).reste; k = k || 0;
+  const R0 = prScore(p).reste, L = [];
+  R0.forEach(x => { if(x.comp_de && R0.some(t => t.id === x.comp_de)) return; R0.filter(c => c.comp_de === x.id).forEach(c => L.push(c)); L.push(x); }); k = k || 0;
   if(k >= L.length || !L.length){
     const S = prScore(p), pret = S.pct === 100 && S.total > 0;
     agSheet('prQuiz', `<div class="ck-qz fin"><div class="ck-ring big ${prNiveau(S.pct)}" style="--p:${S.pct}"><b>${S.pct}%</b></div>
@@ -641,6 +693,8 @@ window.prQuiz = function(id, k){
 window.prQuizRep = async function(id, iid, rep, k){
   const p = prGet(id); const it = p && p.items.find(x => x.id === iid); if(!it) return;
   if(rep === 'oui'){
+    const bl = prBloque(p, it);
+    if(bl.length){ agToast(`Prends d'abord : ${bl.map(x => x.nom).join(', ')}`, 'info'); prQuiz(id, k + 1); return; }
     it.pris = true; prVibre(25);
     const c = document.getElementById('ckQCard'); if(c) c.classList.add('yes');
     await new Promise(r => setTimeout(r, 340)); // le temps de voir la case se valider
@@ -650,6 +704,7 @@ window.prQuizRep = async function(id, iid, rep, k){
     if(!ok) return; // on reste sur la même question
     it.inutile = true;
   }
+  if(rep === 'non' && it.comp_de){ const t = p.items.find(x => x.id === it.comp_de); if(t) t.pris = false; }
   prSauverItems(p); prVueMaj(id);
   prQuiz(id, rep === 'non' ? k + 1 : k);
 };
@@ -914,7 +969,8 @@ window.prKits = async function(){
   agSheet('prKits', `<h3>Mes kits</h3>
     <div class="ag-hint" style="margin-top:0">Un kit, c'est un ensemble rangé au même endroit (un sac, un carton). Ex : « Appareil photo » dans le sac noir, avec ses piles et son chargeur. Tu l'ajoutes en un geste à une checklist.</div>
     <button class="ck-big ok" onclick="prKitForm()">+ Nouveau kit</button>
-    ${lieux.map(l => { const L = perm.filter(k => (k.lieu || '') === l); return `<div class="ck-grp"><div class="ck-gt"><b>${l ? agIcon('bag', 14) + ' ' + E(l) : 'Sans rangement'}</b><span class="ck-gc">${L.length}</span></div></div>${L.map(carte).join('')}`; }).join('')}
+    <button class="ck-big" onclick="prEmpListe()">${agIcon('bag', 16)} Mes emplacements (sacs, cartons, boîtes)</button>
+    ${lieux.map(l => { const L = perm.filter(k => (k.lieu || '') === l); return `<div class="ck-grp"><div class="ck-gt"><b>${l ? agIcon('bag', 14) + ' ' + E(l) : 'Sans emplacement'}</b><span class="ck-gc">${L.length}</span></div></div>${L.map(carte).join('')}`; }).join('')}
     ${temp.length ? `<div class="ck-grp"><div class="ck-gt"><b>Temporaires (disparaissent après l'événement)</b><span class="ck-gc">${temp.length}</span></div></div>${temp.map(carte).join('')}` : ''}
     ${!PR.kits.length ? '<div class="ag-empty">Aucun kit pour l\'instant.</div>' : ''}`);
 };
@@ -923,7 +979,7 @@ window.prKitForm = function(id, o){
   o = o || {};
   const k = id ? PR.kits.find(x => x.id === id) : null;
   PR.kfOpen = new WeakSet(); PR.kq = ''; PR.kv = null; PR.kvs = null;
-  PR.kf = { back: o.back || null, prot: k ? k.protege !== false : !(o && o.temp), id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x })) } : {}) })) : [], addTo: o.addTo || null };
+  PR.kf = { back: o.back || null, prot: k ? k.protege !== false : !(o && o.temp), id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.comp).length ? { comp: prArr(i.comp).map(c => ({ ...c })) } : {}), ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x, ...(prArr(x.comp).length ? { comp: prArr(x.comp).map(c => ({ ...c })) } : {}) })) } : {}) })) : [], addTo: o.addTo || null };
   const temp = k ? !!k.temporaire : !!o.temp, exp = k ? k.expire_le || '' : o.expire || '';
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
@@ -962,6 +1018,7 @@ function prLieuLabel(k, m, t){
   return kit ? 'Même endroit que le kit : ' + E(prChemin(kit)) : 'Choisir l\'emplacement';
 }
 // Arbre des emplacements : chaque emplacement avec son niveau (0 = grand emplacement). Sans doublon, sans boucle.
+const prCptEmp = () => prEmpCompte(prEmpTout()).total;
 function prArbre(noms, exclure){
   const set = new Set(noms.filter(Boolean)), kids = {}, roots = [];
   set.forEach(n => { const p = PR.lieuxDans[n]; if(p && set.has(p) && p !== n) (kids[p] = kids[p] || []).push(n); else roots.push(n); });
@@ -979,7 +1036,7 @@ window.prKitLieu = function(k, m){
     <div class="ag-hint" style="margin-top:0">Par défaut, une chose est rangée au même emplacement que son kit. Si elle est ailleurs (un sac, un carton, une boîte, une poche), choisis l'emplacement ici. Les emplacements dans un autre sont décalés vers la droite.</div>
     <div class="ph-btns">
       <button type="button" class="ck-big ${t.lieu ? '' : 'ok'}" onclick="prKitLieuGo('')">Même emplacement que le kit</button>
-      ${prArbre(connus).map(({ nom: l, niv }) => `<div class="lx-r" style="margin-left:${Math.min(niv, 6) * 14}px;${l ? '' : ''}--lc:${prLCol(l)}"><button type="button" class="ck-big lx-main lx-two ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${prLieuImg(l, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(l)}</b><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand emplacement'}</small></span></button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(l))},prLieuRef)" aria-label="Photo de ${E(l)}" title="Photo">${agIcon('camera', 18)}</button><button type="button" class="lx-cam" onclick="prLieuDans(${E(JSON.stringify(l))})" aria-label="Cet emplacement est dans quoi ?" title="Cet emplacement est dans quoi ?">${agIcon('edit', 18)}</button></div>`).join('')}
+      ${prArbre(connus).map(({ nom: l, niv }) => `<div class="lx-r" style="margin-left:${Math.min(niv, 6) * 14}px;${l ? '' : ''}--lc:${prLCol(l)}"><button type="button" class="ck-big lx-main lx-two ${t.lieu === l ? 'ok' : ''}" onclick="prKitLieuGo(${E(JSON.stringify(l))})">${prLieuImg(l, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(l)}</b><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand emplacement'} · ${prObjs(prCptEmp()[l] || 0)}</small></span></button><button type="button" class="lx-cam" onclick="prEmp(${E(JSON.stringify(l))})" aria-label="Voir le contenu de ${E(l)}" title="Voir ce qu\'il y a dedans">${agIcon('eye', 18)}</button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(l))},prLieuRef)" aria-label="Photo de ${E(l)}" title="Photo">${agIcon('camera', 18)}</button><button type="button" class="lx-cam" onclick="prLieuDans(${E(JSON.stringify(l))})" aria-label="Cet emplacement est dans quoi ?" title="Cet emplacement est dans quoi ?">${agIcon('edit', 18)}</button></div>`).join('')}
     </div>
     <label for="prKLieuN">Un nouvel emplacement</label>
     <div class="kc-add"><input id="prKLieuN" data-iac-off placeholder="Ex : Pochette noire, Carton solide" onkeydown="if(event.key==='Enter')prKitLieuGo(this.value)"><button type="button" onclick="prKitLieuGo(document.getElementById('prKLieuN').value)">Choisir</button></div>`);
@@ -1042,7 +1099,7 @@ function prKitRows(){
     const sous = prArr(i.sous), q2 = Number(i.qte) || 1, l = prLieuEff(k, -1, i);
     return `<button type="button" class="kl-row"${prLSt(l ? prChaine(l)[0] : '')} onclick="prKObjOpen(${k})">${i.photo ? `<img class="kl-ph" src="${E(i.photo)}" alt="">` : `<span class="kl-ph kl-pi">${E(prInit(i.nom))}</span>`}
       <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? `<i class="lc-dot"></i>` + E(prChemin(l)) : 'Pas encore d\'emplacement'}</span></span>
-      ${i.de_kit ? `<span class="kl-b kl-sk">sous-kit</span>` : ''}${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
+      ${i.de_kit ? `<span class="kl-b kl-sk">sous-kit</span>` : ''}${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${prArr(i.comp).length ? `<span class="kl-b kl-cp">+ compl.</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
   }).join('');
 }
 window.prKitFiltre = function(v){ PR.kq = v || ''; const e = document.getElementById('prKList'); if(e) e.innerHTML = prKitRows(); };
@@ -1056,6 +1113,113 @@ function prKitItems(){
   prKitDraftSave();
   prKObjRefresh();
 }
+
+
+// ----- Compléments : ce qui part TOUJOURS avec un élément (ex. le câble d'un disque dur externe). Chaque complément est une copie, propre à son élément. -----
+const prCiId = (k, m) => `prCi_${k}_${m < 0 ? 'o' : m}`;
+function prKCompSec(k, m, t){
+  const L = prArr(t.comp);
+  return `<div class="kd-sec">Complément · ${L.length}</div><div class="kd-pan">
+    <div class="kd-note" style="margin:0 0 8px">Ce qui part toujours avec « ${E(t.nom || 'cet élément')} » (ex. le câble d'un disque dur). Dans la checklist, on ne peut pas le cocher « pris » sans son complément.</div>
+    ${L.map((c, j) => `<div class="kd-cp"><span class="kd-cpn"><i class="kd-plus">+</i><b>${E(c.nom)}</b>${c.detail ? ` <small>${E(c.detail)}</small>` : ''}</span><span class="kc-qty kd-cq"><button type="button" onclick="prCompQte(${k},${m},${j},-1)" aria-label="Moins">−</button><b>${Number(c.qte) || 1}</b><button type="button" onclick="prCompQte(${k},${m},${j},1)" aria-label="Plus">+</button></span><button type="button" class="kd-cpx" onclick="prCompSuppr(${k},${m},${j})" aria-label="Retirer ce complément">${agIcon('trash', 16)}</button></div>`).join('') || '<div class="kd-vide">Pas de complément.</div>'}
+    <div class="kc-add"><input id="${prCiId(k, m)}" data-iac-off placeholder="+ Ex : Câble USB-C" onkeydown="if(event.key==='Enter')prCompAjout(${k},${m})"><button type="button" onclick="prCompAjout(${k},${m})">Ajouter</button></div>
+    <button type="button" class="kd-act kd-act2" onclick="prCompChoix(${k},${m})">${agIcon('copy', 16)} Choisir un élément existant (en copie)</button></div>`;
+}
+window.prCompAjout = function(k, m, nom){
+  const t = prCible2(k, m); if(!t) return;
+  const inp = document.getElementById(prCiId(k, m)), n = nd(String(nom || (inp ? inp.value : '')).trim()); if(!n) return;
+  t.comp = prArr(t.comp);
+  const ex = t.comp.find(c => c.nom.toLowerCase() === n.toLowerCase() && !c.detail);
+  if(ex) ex.qte = (Number(ex.qte) || 1) + 1; else t.comp.push({ nom: n, qte: 1 });
+  prKitItems(); agToast(`« ${n} » part maintenant avec « ${t.nom} »`);
+};
+window.prCompQte = function(k, m, j, d){ const t = prCible2(k, m), c = t && prArr(t.comp)[j]; if(c){ c.qte = Math.max(1, (Number(c.qte) || 1) + d); prKitItems(); } };
+window.prCompSuppr = function(k, m, j){ const t = prCible2(k, m); if(!t || !prArr(t.comp)[j]) return; t.comp.splice(j, 1); if(!t.comp.length) delete t.comp; prKitItems(); };
+// Choisir un élément qui existe déjà dans un kit : il est COPIÉ comme complément (l'original ne bouge pas)
+window.prCompChoix = function(k, m){
+  const t = prCible2(k, m); if(!t) return;
+  const vus = new Set(), L = [];
+  const add = (x, kit) => { if(!x || !x.nom || x === t) return; const cle = x.nom.toLowerCase() + '|' + (x.detail || '').toLowerCase(); if(vus.has(cle)) return; vus.add(cle); L.push({ nom: x.nom, detail: x.detail || '', photo: x.photo || '', kit }); };
+  const kitNom = (document.getElementById('prKNom') || {}).value || 'ce kit';
+  PR.kf.items.forEach(i => { add(i, kitNom); prArr(i.sous).forEach(x => add(x, kitNom)); });
+  PR.kits.filter(x => !PR.kf || x.id !== PR.kf.id).forEach(kt => prArr(kt.items).forEach(i => { add(i, kt.nom); prArr(i.sous).forEach(x => add(x, kt.nom)); }));
+  PR.cpCand = L;
+  agSheet('prKComp', `<h3>Complément de « ${E(t.nom)} »</h3>
+    <div class="ag-hint" style="margin-top:0">Touche un élément : il est copié comme complément. L'original reste où il est.</div>
+    <div class="kl-search">${agIcon('search', 18)}<input id="prKCq" data-iac-off type="search" placeholder="Retrouver un élément…" oninput="prCompFiltre(this.value)"></div>
+    <div id="prKCl" class="ph-btns">${L.map((x, i) => `<button type="button" class="ck-big kcl-r" data-n="${E((x.nom + ' ' + x.kit).toLowerCase())}" onclick="prCompChoisi(${k},${m},${i})"><span class="lx-n"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><small>${E(x.kit)}</small></span></button>`).join('') || '<div class="kd-vide">Aucun autre élément pour l\'instant.</div>'}</div>`);
+};
+window.prCompFiltre = function(v){ v = String(v || '').toLowerCase().trim(); document.querySelectorAll('#prKCl .kcl-r').forEach(b => { b.style.display = !v || b.dataset.n.includes(v) ? '' : 'none'; }); };
+window.prCompChoisi = function(k, m, i){
+  const t = prCible2(k, m), x = (PR.cpCand || [])[i]; if(!t || !x) return;
+  t.comp = prArr(t.comp);
+  const ex = t.comp.find(c => c.nom.toLowerCase() === x.nom.toLowerCase() && (c.detail || '') === x.detail);
+  if(ex) ex.qte = (Number(ex.qte) || 1) + 1; else t.comp.push({ nom: x.nom, qte: 1, ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}) });
+  agCloseSheet('prKComp'); prKitItems(); agToast(`« ${x.nom} » copié comme complément de « ${t.nom} »`);
+};
+
+
+// ----- Contenu d'un emplacement : tout ce qui est rangé dedans (tous kits mélangés) + les emplacements plus petits -----
+// Les kits enregistrés, avec le kit en cours de modification à la place de sa version enregistrée
+function prKitsPourEmp(){
+  const L = PR.kits.map(k => (PR.kf && PR.kf.id === k.id) ? { ...k, nom: (document.getElementById('prKNom') || {}).value || k.nom, lieu: (document.getElementById('prKLieu') || {}).value || k.lieu, items: PR.kf.items } : k);
+  if(PR.kf && !PR.kf.id && document.getElementById('prKitF')) L.push({ id: 0, nom: (document.getElementById('prKNom') || {}).value || 'Nouveau kit', lieu: (document.getElementById('prKLieu') || {}).value || '', items: PR.kf.items });
+  return L;
+}
+function prEmpTout(){
+  const out = [];
+  prKitsPourEmp().forEach(k => {
+    const kl = nd(String(k.lieu || '').trim()), kn = k.nom || 'Kit';
+    prArr(k.items).forEach(i => {
+      const li = i.lieu || kl;
+      out.push({ nom: i.nom, detail: i.detail || '', qte: Number(i.qte) || 1, kit: kn, lieu: li, type: '' });
+      prArr(i.comp).forEach(c => out.push({ nom: c.nom, detail: c.detail || '', qte: Number(c.qte) || 1, kit: kn, lieu: c.lieu || li, type: 'comp', de: i.nom }));
+      prArr(i.sous).forEach(x => {
+        const lx = x.lieu || li;
+        out.push({ nom: x.nom, detail: x.detail || '', qte: Number(x.qte) || 1, kit: kn, lieu: lx, type: 'dedans', de: i.nom });
+        prArr(x.comp).forEach(c => out.push({ nom: c.nom, detail: c.detail || '', qte: Number(c.qte) || 1, kit: kn, lieu: c.lieu || lx, type: 'comp', de: x.nom }));
+      });
+    });
+  });
+  return out;
+}
+// Tous les emplacements connus
+function prEmpNoms(tout){
+  return [...new Set([].concat(Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos), (tout || prEmpTout()).map(x => x.lieu)).filter(Boolean))];
+}
+// Compteur : objets rangés directement dans chaque emplacement, et au total (avec tout ce qui est dans ses petits emplacements)
+function prEmpCompte(tout){
+  const noms = prEmpNoms(tout), direct = {}, total = {};
+  noms.forEach(n => { direct[n] = 0; total[n] = 0; });
+  tout.forEach(x => { if(x.lieu){ direct[x.lieu] = (direct[x.lieu] || 0) + x.qte; } });
+  Object.keys(direct).forEach(n => { prChaine(n).forEach(a => { total[a] = (total[a] || 0) + direct[n]; }); });
+  return { noms, direct, total };
+}
+const prObjs = n => `${n} objet${n > 1 ? 's' : ''}`;
+const prEmpLigne = (n, sous, cnt) => `<button type="button" class="kl-row emp-r"${prLSt(n)} onclick="prEmp(${E(JSON.stringify(n))})">${prLieuImg(n, 40) || `<span class="kl-ph kl-pi">${agIcon('bag', 18)}</span>`}<span class="kl-t"><b>${E(n)}</b><span class="kl-w">${sous}</span></span><span class="kl-b">${prObjs(cnt)}</span><span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
+window.prEmp = function(nom){
+  const tout = prEmpTout(), C = prEmpCompte(tout), ch = prChaine(nom).slice().reverse();
+  const direct = tout.filter(x => x.lieu === nom);
+  const petits = C.noms.filter(n => PR.lieuxDans[n] === nom && n !== nom).sort((a, b) => a.localeCompare(b, 'fr'));
+  const parKit = {}; direct.forEach(x => { (parKit[x.kit] = parKit[x.kit] || []).push(x); });
+  const ligne = x => `<div class="emp-it"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b>${x.type ? `<span class="emp-de">${x.type === 'comp' ? 'Complément de' : 'Dedans :'} ${E(x.de)}</span>` : ''}${x.qte > 1 ? `<span class="kl-b">×${x.qte}</span>` : ''}</div>`;
+  agSheet('prEmp', `<h3>${E(nom)}</h3>
+    <div class="emp-path">${ch.map((n, i) => i === ch.length - 1 ? `<b>${E(n)}</b>` : `<button type="button" onclick="prEmp(${E(JSON.stringify(n))})">${E(n)}</button><span class="kd-ar">›</span>`).join('')}</div>
+    <div class="emp-cnt"><b>${prObjs(C.total[nom] || 0)}</b><span>${C.direct[nom] ? `dont ${C.direct[nom]} directement dedans` : 'rien directement dedans'}${petits.length ? ` · ${petits.length} petit${petits.length > 1 ? 's' : ''} emplacement${petits.length > 1 ? 's' : ''}` : ''}</span></div>
+    ${petits.length ? `<div class="kd-sec">Emplacements dedans</div><div class="kd-pan">${petits.map(n => prEmpLigne(n, 'dans « ' + E(nom) + ' »', C.total[n] || 0)).join('')}</div>` : ''}
+    <div class="kd-sec">Directement dedans · ${direct.length}</div>
+    <div class="kd-pan">${Object.keys(parKit).map(kn => `<div class="emp-kit">${agIcon('briefcase', 14)} Kit « ${E(kn)} »</div>${parKit[kn].map(ligne).join('')}`).join('') || '<div class="kd-vide">Vide pour l\'instant : il reste de la place.</div>'}</div>
+    <div class="ph-btns" style="margin-top:12px">
+      <button type="button" class="ck-big" onclick="prLieuDans(${E(JSON.stringify(nom))})">${agIcon('bag', 16)} Déplacer cet emplacement ou changer sa photo</button>
+    </div>`);
+};
+// Mes emplacements : l'arbre complet avec le compteur de chacun
+window.prEmpListe = function(){
+  const tout = prEmpTout(), C = prEmpCompte(tout), arbre = prArbre(C.noms);
+  agSheet('prEmp', `<h3>Mes emplacements</h3>
+    <div class="ag-hint" style="margin-top:0">Sacs, cartons, boîtes, valises : tout ce qui range des choses. Un emplacement dans un autre est décalé vers la droite. Touche-en un pour voir ce qu'il contient.</div>
+    ${arbre.map(({ nom, niv }) => `<div style="margin-left:${Math.min(niv, 6) * 14}px">${prEmpLigne(nom, PR.lieuxDans[nom] ? 'dans « ' + E(PR.lieuxDans[nom]) + ' »' : 'grand emplacement', C.total[nom] || 0)}</div>`).join('') || '<div class="ag-empty">Aucun emplacement pour l\'instant : choisis où est rangé un objet dans un kit.</div>'}`);
+};
 
 // ----- Écran d'un objet -----
 window.prKObjOpen = function(k){
@@ -1075,6 +1239,7 @@ function prKLieuSec(k, m, t){
   const l = prLieuEff(k, m, t), herite = !t.lieu;
   return `<div class="kd-sec">Emplacement</div><div class="kd-pan"${l ? prLSt(prChaine(l)[0]) : ''}><div class="kd-path">${prCheminHtml(l)}</div>
     <button type="button" class="kd-chg" onclick="prKitLieu(${k},${m})">${agIcon('bag', 16)} ${l ? 'Déplacer vers un autre emplacement' : 'Choisir l\'emplacement'}</button>
+    ${l ? `<button type="button" class="kd-chg kd-voir" onclick="prEmp(${E(JSON.stringify(prChaine(l)[0]))})">${agIcon('eye', 16)} Voir tout ce qu\'il y a dans « ${E(prChaine(l)[0])} »</button>` : ''}
     ${herite && l ? `<div class="kd-note">${m >= 0 && PR.kf.items[k].lieu ? 'Comme l\'objet du dessus.' : 'Comme le kit.'}</div>` : ''}</div>`;
 }
 function prKObjRender(){
@@ -1090,6 +1255,7 @@ function prKObjRender(){
     <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="prKSubOpen(${k},${m})">${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
       <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
       <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
+    ${prKCompSec(k, -1, i)}
     <button type="button" class="kd-act" onclick="prKitDup(${k},-1)">${agIcon('copy', 18)} Dupliquer cet objet</button>
     <button type="button" class="kd-del" onclick="prKObjSuppr()">${agIcon('trash', 18)} ${i.de_kit ? 'Retirer ce sous-kit' : 'Supprimer cet objet'}</button>
     ${i.de_kit ? `<div class="kd-note" style="text-align:center">Copie du kit « ${E(i.de_kit)} » : le kit d'origine reste dans Mes kits.</div>` : ''}`;
@@ -1125,6 +1291,7 @@ function prKSubRender(){
     ${prKFiche(k, m, t)}
     ${prKLieuSec(k, m, t)}
     <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">−</button><b>${Number(t.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKSubMove(-1)`, `prKSubMove(1)`, m > 0, m < n - 1)}</div>
+    ${prKCompSec(k, m, t)}
     <button type="button" class="kd-act" onclick="prKitDup(${k},${m})">${agIcon('copy', 18)} Dupliquer cet élément</button>
     <button type="button" class="kd-del" onclick="prKSubSuppr()">${agIcon('trash', 18)} Supprimer cet élément</button>`;
   el.parentNode.scrollTop = y;
@@ -1140,7 +1307,7 @@ function prKObjRefresh(){ if(document.getElementById('prKObjIn')) prKObjRender()
 window.prKitDup = function(k, m){
   if(!PR.kf) return;
   const src = m < 0 ? PR.kf.items : PR.kf.items[k].sous, i = m < 0 ? k : m;
-  const c = JSON.parse(JSON.stringify(src[i])); src.splice(i + 1, 0, c);
+  const c = JSON.parse(JSON.stringify(src[i])); const nu = o => { delete o._k; prArr(o.comp).forEach(nu); prArr(o.sous).forEach(nu); }; nu(c); src.splice(i + 1, 0, c);
   prKitItems();
   const box = document.querySelectorAll('#prKItems .kb')[m < 0 ? k + 1 : k];
   const card = box && (m < 0 ? box.querySelector('.kc') : box.querySelectorAll('.kc2')[m + 1]);
@@ -1168,7 +1335,8 @@ window.prSousKit = function(kid){
   const k = PR.kits.find(x => x.id === kid); if(!k || !PR.kf) return;
   if(PR.kf.id === kid){ agToast('Un kit ne peut pas se contenir lui-même', 'info'); return; }
   const sous = [];
-  k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}), ...((i.lieu || k.lieu) ? { lieu: i.lieu || k.lieu } : {}) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...((x.lieu || i.lieu || k.lieu) ? { lieu: x.lieu || i.lieu || k.lieu } : {}) })); });
+  const cc = a => { const L = prArr(a && a.comp).filter(c => c && c.nom).map(c => ({ nom: c.nom, qte: Number(c.qte) || 1, ...(c.detail ? { detail: c.detail } : {}), ...(c.photo ? { photo: c.photo } : {}) })); return L.length ? { comp: L } : {}; };
+  k.items.forEach(i => { sous.push({ nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}), ...((i.lieu || k.lieu) ? { lieu: i.lieu || k.lieu } : {}), ...cc(i) }); prArr(i.sous).forEach(x => sous.push({ nom: i.nom + ' : ' + x.nom, qte: (Number(x.qte) || 1) * (Number(i.qte) || 1), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...((x.lieu || i.lieu || k.lieu) ? { lieu: x.lieu || i.lieu || k.lieu } : {}), ...cc(x) })); });
   PR.kf.items.push({ nom: k.nom, qte: 1, sous, de_kit: k.nom }); prKitItems(); agToast(`« ${k.nom} » ajouté comme sous-kit`);
 };
 window.prKitItems = prKitItems;
@@ -1242,7 +1410,7 @@ window.prKitGo = async function(){
   const extra = { lieu: nd(document.getElementById('prKLieu').value.trim()) || null, temporaire, expire_le: temporaire ? expire : null, protege: !!PR.kf.prot };
   const b = document.getElementById('prKBtn'); if(b) b.disabled = true;
   const addTo = PR.kf.addTo;
-  PR.kf.items.forEach(i => { if(!i._k) i._k = uid(); prArr(i.sous).forEach(x => { if(!x._k) x._k = uid(); }); });
+  PR.kf.items.forEach(i => { [i].concat(prArr(i.sous)).forEach(t => { if(!t._k) t._k = uid(); prArr(t.comp).forEach(c => { if(!c._k) c._k = uid(); }); }); });
   const r = await prKitSauver(PR.kf.id, nom, nd(document.getElementById('prKDesc').value.trim()), PR.kf.items, extra);
   if(b) b.disabled = false;
   if(!r) return;
@@ -1293,9 +1461,11 @@ window.prVersKit = async function(id){
   if(!nomF) return;
   const items = [];
   const ok = p.items.filter(i => !i.inutile && !i.temp);
-  ok.filter(i => !i.sur_id || i.chef).forEach(i => {
+  const compDe = (t, qt) => ok.filter(c => c.comp_de === t.id).map(c => ({ nom: c.nom, qte: Math.max(1, Math.round((Number(c.qte) || 1) / (qt || 1))), ...(c.detail ? { detail: c.detail } : {}), ...(c.photo ? { photo: c.photo } : {}) }));
+  ok.filter(i => (!i.sur_id || i.chef) && !i.comp_de).forEach(i => {
     const o = { nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}), ...(i.lieu ? { lieu: i.lieu } : {}) };
-    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...(x.lieu ? { lieu: x.lieu } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
+    { const cc = compDe(i, o.qte); if(cc.length) o.comp = cc; }
+    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...(x.lieu ? { lieu: x.lieu } : {}), ...(compDe(x, o.qte).length ? { comp: compDe(x, o.qte) } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
     else if(!items.some(x => x.nom.toLowerCase() === o.nom.toLowerCase() && (x.detail || '') === (o.detail || ''))) items.push(o);
   });
   ok.filter(i => i.sur_id && !i.chef && !ok.some(c => c.chef === i.sur_id)).forEach(i => items.push({ nom: i.nom, qte: Number(i.qte) || 1 }));
@@ -1691,15 +1861,15 @@ function prRetoursAttente(){
 function prKitDiff(p, k){
   const exp = prItemsDuKit(k), cur = p.items.filter(i => i.kit_id === k.id);
   const vus = new Set(((prSv(p).kits_vus || {})[k.id]) || []);
-  const parK = new Map(cur.filter(i => i.kref).map(i => [i.kref, i])), used = new Set(), pairs = [], ajout = [], change = [];
+  const parK = new Map(cur.filter(i => i.kref).map(i => [i.kref, i])), used = new Set(), pairs = [], ajout = [], change = [], idmap = new Map();
   exp.forEach(e => {
     let c = e.kref && parK.get(e.kref);
     if(!c) c = cur.find(i => !used.has(i) && !i.kref && i.nom === e.nom && (i.detail || '') === (e.detail || '')) || null;
-    if(c){ used.add(c); pairs.push([e, c]); if(c.nom !== e.nom || (c.detail || '') !== (e.detail || '') || (c.photo || '') !== (e.photo || '') || (c.lieu || '') !== (e.lieu || '') || (Number(c.qte) || 1) !== (Number(e.qte) || 1)) change.push([e, c]); }
+    if(c){ used.add(c); pairs.push([e, c]); idmap.set(e.id, c.id); if(c.nom !== e.nom || (c.detail || '') !== (e.detail || '') || (c.photo || '') !== (e.photo || '') || (c.lieu || '') !== (e.lieu || '') || (Number(c.qte) || 1) !== (Number(e.qte) || 1)) change.push([e, c]); }
     else if(!(e.kref && vus.has(e.kref))) ajout.push(e);
   });
   const retire = cur.filter(c => !used.has(c) && c.kref && !exp.some(e => e.kref === c.kref));
-  return { exp, pairs, ajout, change, retire, n: ajout.length + change.length + retire.length };
+  return { exp, pairs, ajout, change, retire, idmap, n: ajout.length + change.length + retire.length };
 }
 window.prKitDepuisCk = function(id, kid){ prKitForm(kid, { back: id }); };
 window.prKitSync = async function(id, kid, auto){
@@ -1711,14 +1881,15 @@ window.prKitSync = async function(id, kid, auto){
   d.pairs.forEach(([e, c]) => { c.kref = e.kref; c.nom = e.nom; c.qte = e.qte; if(e.detail) c.detail = e.detail; else delete c.detail; if(e.photo) c.photo = e.photo; else delete c.photo; if(e.lieu) c.lieu = e.lieu; else delete c.lieu; });
   // sacs (groupes) : un nouvel élément dedans rejoint l'objet déjà présent
   const sid = new Map(); d.pairs.forEach(([e, c]) => { if(e.chef && c.sur_id) sid.set(e.chef, c.sur_id); });
-  const neufs = d.ajout.map(e => { const c = { ...e }; if(c.sur_id && sid.has(c.sur_id)) c.sur_id = sid.get(c.sur_id); if(c.chef && sid.has(c.chef)) c.chef = sid.get(c.chef); return c; });
-  const ids = new Set(d.retire.map(x => x.id)); p.items = p.items.filter(x => !ids.has(x.id));
+  const neufs = d.ajout.map(e => { const c = { ...e }; if(c.sur_id && sid.has(c.sur_id)) c.sur_id = sid.get(c.sur_id); if(c.chef && sid.has(c.chef)) c.chef = sid.get(c.chef); if(c.comp_de && d.idmap.has(c.comp_de)) c.comp_de = d.idmap.get(c.comp_de); return c; });
+  const ids = new Set(d.retire.map(x => x.id)); p.items = p.items.filter(x => !ids.has(x.id) && !(x.comp_de && ids.has(x.comp_de)));
   neufs.forEach(c => {
     const dernierGroupe = c.sur_id ? Math.max(-1, ...p.items.map((x, i) => x.sur_id === c.sur_id ? i : -1)) : -1;
     const dernierKit = Math.max(-1, ...p.items.map((x, i) => x.kit_id === kid ? i : -1));
     const pos = dernierGroupe >= 0 ? dernierGroupe : dernierKit;
     if(pos >= 0) p.items.splice(pos + 1, 0, c); else p.items.push(c);
   });
+  prRegroupe(p);
   const vus = { ...(prSv(p).kits_vus || {}) }; vus[kid] = d.exp.map(x => x.kref).filter(Boolean);
   await prSuiviSave(p, { kits_vus: vus }); prVueMaj(id); prRender(); agToast('Checklist mise à jour avec le kit');
 };
@@ -1895,6 +2066,22 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
+.emp-path{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 10px;color:var(--muted);font-size:14px}.emp-path b{color:var(--text)}.emp-path button{background:none;border:0;padding:6px 4px;margin:0;width:auto!important;color:var(--accent);font-size:14px;cursor:pointer;text-decoration:underline}
+.emp-cnt{display:flex;flex-direction:column;gap:2px;margin:0 0 6px;padding:14px;border-radius:16px;background:var(--card2);border:1px solid var(--border)}.emp-cnt b{font-size:22px;color:var(--text)}.emp-cnt span{font-size:13px;color:var(--muted)}
+.emp-r{margin:0 0 8px!important}
+.emp-kit{margin:12px 0 6px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px}.emp-kit:first-child{margin-top:0}
+.emp-it{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;margin:0 0 8px;border-radius:12px;background:var(--card2);border:1px solid var(--border);color:var(--text);font-size:15px}.emp-it b{flex:1 1 auto;min-width:40%}.emp-de{flex:1 0 100%;font-size:12.5px;color:var(--muted);order:3}
+.kd-voir{margin-top:8px!important}
+.ck-it.ck-comp{margin-left:24px;position:relative}.ck-it.ck-comp::before{content:'+';position:absolute;left:-16px;top:50%;transform:translateY(-50%);font-weight:800;color:var(--accent);font-size:16px}
+.ck-it.ck-comp .ck-t{font-size:14px}
+.ck-it.ck-attend .ck-box{opacity:.5;border-style:dashed}
+.ck-it.shake{animation:ckShake .45s}@keyframes ckShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(4px)}}
+.kd-cp{display:flex;align-items:center;gap:8px;margin:0 0 8px}.kd-cpn{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;background:var(--card2);border:1px solid var(--border);color:var(--text);font-size:15px}.kd-cpn b{overflow:hidden;text-overflow:ellipsis}
+.kd-plus{flex:none;font-style:normal;font-weight:800;color:var(--accent)}
+.kd-cq{flex:none}.kd-cpx{flex:none;width:44px!important;height:44px;margin:0!important;padding:0!important;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.kd-act2{height:46px!important;margin-top:10px!important}
+.kl-b.kl-cp{color:var(--accent)}
+.kcl-r{display:flex;align-items:center;justify-content:flex-start;text-align:left;margin:0!important}
 .pr-it{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
 .pr-it label{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;margin:0;cursor:pointer;font-size:14px;color:var(--text)}
 .pr-it input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);flex-shrink:0}
