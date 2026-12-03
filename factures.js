@@ -376,6 +376,7 @@ window.pfForm = async function(id, copie, opts){
     if(opts.from) Object.assign(f, depuis(type, opts.from));
     if(opts.pre){ const o = opts.pre; if(o.client) f.client = Object.assign(f.client, o.client); if(Array.isArray(o.lignes) && o.lignes.length) f.lignes = o.lignes.map(l => ({ ...l })); if(o.remise_pct) f.remise_pct = o.remise_pct; if(o.acompte_pct) f.acompte_pct = o.acompte_pct; if(o.notes) f.notes = o.notes; }
   }
+  if(num(f.remise_pct) > 0){ const cc = calc(f); if(cc.remise > 0) f._remF = cc.remise; }
   PF.f = f; PF.step = 0; PF.autoCond = !f.conditions;
   agSheet('pfForm', `<div class="pf"><div id="pfHead"></div><div id="pfStep"></div></div>`);
   const sh = document.getElementById('pfForm'); if(sh){ sh.style.zIndex = 100001; sh.setAttribute('data-iac-off', ''); }
@@ -424,7 +425,7 @@ function etPrestations(){
     <div style="margin-top:12px"><b>Les prestations</b> <span style="color:var(--muted)">(prix en FCFA${p.tva ? ', hors taxe' : ''})</span></div>
     <div id="pfLignes"></div>
     <button class="btn-ghost" style="margin-top:4px;min-height:44px" onclick="pfAjoutLigne()">+ Ajouter une ligne</button>
-    <details ${f.remise_pct ? 'open' : ''}><summary>Faire une remise (facultatif)</summary><div class="ag-hint" style="margin:6px 0">Un pourcentage retiré du total. Exemple : 10 pour 10 % de moins.</div>${inp('pfRem', 'Remise (%)', f.remise_pct || '', '0', 'number')}</details>
+    <details ${f.remise_pct || f._remF ? 'open' : ''}><summary>Faire une remise (facultatif)</summary><div class="ag-hint" style="margin:6px 0">Écris la remise <b>en francs</b> (ex : 5000 pour 5 000 F de moins) : l'app calcule le reste. Ou en pourcentage (ex : 10 pour 10 % de moins).</div>${inp('pfRemF', 'Remise en francs (F)', f._remF != null ? f._remF : '', 'Ex : 5000', 'number')}${inp('pfRem', 'ou remise en pourcentage (%)', f._remF != null ? '' : (f.remise_pct || ''), '0', 'number')}</details>
     <div id="pfTots" class="tots"></div>
     ${nav(true)}`;
 }
@@ -483,7 +484,7 @@ function etEnvoi(){
 function lireEtape(){
   const g = id => nd((document.getElementById(id) || {}).value), f = PF.f, k = PF.step;
   if(k === 0){ f.client = { nom: g('pfcNom'), adresse: g('pfcAdr'), ncc: g('pfcNcc'), contact: g('pfcCont'), tel: g('pfcTel'), email: g('pfcMail') }; }
-  if(k === 1){ f.objet = g('pfObjet'); f.remise_pct = num(g('pfRem')); }
+  if(k === 1){ f.objet = g('pfObjet'); if(f._remF != null) remDeF(f); else f.remise_pct = num(g('pfRem')); }
   if(k === 2){ if(document.getElementById('pfTva')) f.tva_pct = num(g('pfTva')); if(document.getElementById('pfDeja')) f.deja_paye = num(g('pfDeja')); f.conditions = String((document.getElementById('pfCond') || {}).value || '').trim(); f.notes = String((document.getElementById('pfNotes') || {}).value || '').trim(); }
 }
 window.pfSuiv = function(){
@@ -493,8 +494,11 @@ window.pfSuiv = function(){
   PF.step = Math.min(3, k + 1); etape();
 };
 window.pfPrec = function(){ lireEtape(); PF.step = Math.max(0, PF.step - 1); etape(); };
+// Remise écrite en francs : l'app en déduit le pourcentage exact (sans arrondi), et le recalcule si les prix changent
+function remDeF(f){ const ht = calc({ lignes: f.lignes }).ht; f.remise_pct = ht > 0 && num(f._remF) > 0 ? Math.min(100, num(f._remF) * 100 / ht) : 0; }
 function totaux(){
   const el = document.getElementById('pfTots'); if(!el || !PF.f) return;
+  if(PF.f._remF != null) remDeF(PF.f);
   const c = calc(PF.f), fac = FAM(PF.f.type) === 'facture';
   el.innerHTML = `<div><span>Total HT</span><b>${fmt(c.ht)} F</b></div>${c.remise ? `<div><span>Remise</span><b>- ${fmt(c.remise)} F</b></div>` : ''}${c.tvaPct ? `<div><span>TVA ${c.tvaPct} %</span><b>${fmt(c.tva)} F</b></div>` : ''}
     <div class="g"><span>${c.tvaPct ? 'Total TTC' : 'Total'}</span><b>${fmt(c.ttc)} F</b></div>
@@ -509,7 +513,8 @@ function lignes(){
     <input type="number" inputmode="decimal" min="0" placeholder="Prix" value="${E(l.prix)}" oninput="pfLigne(${i},'prix',this.value)" aria-label="Prix pour une unité, en FCFA">
     <button class="btn-ghost" style="margin:0;padding:0;height:42px" onclick="pfSupprLigne(${i})" aria-label="Retirer cette ligne">${agIcon('x', 14)}</button>
     <div class="tot" id="pfLt${i}">${l.prix ? 'Total de la ligne : ' + fmt((num(l.qte) || 1) * num(l.prix)) + ' F' : ''}</div></div>`).join('');
-  const r = document.getElementById('pfRem'); if(r) r.oninput = () => { PF.f.remise_pct = num(r.value); totaux(); };
+  const r = document.getElementById('pfRem'); if(r) r.oninput = () => { PF.f._remF = null; const rf = document.getElementById('pfRemF'); if(rf) rf.value = ''; PF.f.remise_pct = num(r.value); totaux(); };
+  const rf = document.getElementById('pfRemF'); if(rf) rf.oninput = () => { PF.f._remF = rf.value === '' ? null : num(rf.value); if(PF.f._remF == null) PF.f.remise_pct = 0; const rp = document.getElementById('pfRem'); if(rp) rp.value = ''; totaux(); };
 }
 window.pfLigne = function(i, k, v){
   const l = PF.f.lignes[i]; if(!l) return; l[k] = v;
@@ -528,8 +533,8 @@ window.pfDepuisDevis = function(id){
   const d = (typeof PX !== 'undefined' ? PX.devis : []).find(x => String(x.id) === String(id)); if(!d || !PF.f) return;
   PF.f.lignes = (d.items || []).map(i => ({ nom: i.name, qte: i.qty || 1, prix: i.price })); if(!PF.f.lignes.length) PF.f.lignes = [{ nom: '', qte: 1, prix: '' }];
   PF.f.devis_id = d.id; const sub = num(d.subtotal), disc = num(d.discount);
-  PF.f.remise_pct = sub && disc ? Math.round(disc / sub * 10000) / 100 : 0;
-  const rem = document.getElementById('pfRem'); if(rem){ rem.value = PF.f.remise_pct || ''; if(PF.f.remise_pct && rem.closest('details')) rem.closest('details').open = true; }
+  PF.f._remF = disc > 0 ? Math.round(disc) : null; if(PF.f._remF != null) remDeF(PF.f); else PF.f.remise_pct = 0;
+  const rem = document.getElementById('pfRemF'); if(rem){ rem.value = PF.f._remF != null ? PF.f._remF : ''; const rp = document.getElementById('pfRem'); if(rp) rp.value = ''; if(PF.f._remF && rem.closest('details')) rem.closest('details').open = true; }
   if(d.client_name && !PF.f.client.nom) PF.f.client.nom = d.client_name;
   lignes(); totaux();
 };
@@ -546,6 +551,7 @@ async function insererDoc(row, prefixe){
 }
 window.pfEnregistrer = async function(action){
   const f = PF.f; if(!f) return;
+  if(f._remF != null) remDeF(f);
   const c = calc(f), fam = FAM(f.type);
   const row = { type: f.type, numero: f.numero, annee: f.annee, client: f.client, objet: f.objet || null, lignes: c.L.map(l => ({ nom: nd(l.nom), qte: Math.max(1, num(l.qte) || 1), prix: num(l.prix) })), remise_pct: num(f.remise_pct), tva_pct: c.tvaPct, acompte_pct: fam === 'proforma' ? num(f.acompte_pct) : 0, total_ht: c.ht, total_tva: c.tva, total_ttc: c.ttc,
     date_emission: f.date_emission, validite: fam === 'proforma' ? f.validite : null, echeance: fam === 'facture' ? f.echeance : null, conditions: f.conditions || null, notes: f.notes || null, devis_id: f.devis_id || null, parent_id: f.parent_id || null, deja_paye: fam === 'facture' ? num(f.deja_paye) : 0, shoot_id: f.shoot_id || null, updated_at: new Date().toISOString() };
@@ -740,7 +746,7 @@ function pdfDoc(d){
     dc(C.ligne); doc.setLineWidth(0.2); doc.line(M, y + h, R, y + h); y += h;
   });
   // Totaux
-  const lignesT = [['Total HT', fmt(c.ht) + ' F']]; if(c.remise) lignesT.push(['Remise (' + num(d.remise_pct) + ' %)', '- ' + fmt(c.remise) + ' F']); if(c.remise && c.tvaPct) lignesT.push(['Net HT', fmt(c.net) + ' F']);
+  const lignesT = [['Total HT', fmt(c.ht) + ' F']]; if(c.remise) lignesT.push([Math.abs(num(d.remise_pct) * 100 - Math.round(num(d.remise_pct) * 100)) < 1e-6 ? 'Remise (' + num(d.remise_pct) + ' %)' : 'Remise', '- ' + fmt(c.remise) + ' F']); if(c.remise && c.tvaPct) lignesT.push(['Net HT', fmt(c.net) + ' F']);
   lignesT.push(c.tvaPct ? ['TVA ' + c.tvaPct + ' %', fmt(c.tva) + ' F'] : ['TVA', 'Non applicable']);
   if(neg) lignesT.forEach(l => { if(/^Total HT/.test(l[0])) l[1] = neg + l[1]; });
   if(y + 14 + lignesT.length * 6 + (c.acompte ? 12 : 0) + 60 > 280){ doc.addPage(); y = 18; }
