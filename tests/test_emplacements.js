@@ -446,6 +446,16 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   await pg.evaluate(() => prLxSupprimer([...PR.empSel])); await pg.waitForTimeout(300);
   t('Supprimer plusieurs d\'un coup : A et B disparaissent, C reste', await pg.evaluate(() => !PR.lieuxListe.includes('A') && !PR.lieuxListe.includes('B') && PR.lieuxListe.includes('C') && PR.empSel === null));
   await pg.evaluate(() => { document.querySelectorAll('#prEmp, #prLxR, #prKLieuD').forEach(e => e.remove()); PR.kits = []; PR.preps = []; });
+  // ====== Photo d'un grand kit ======
+  await pg.evaluate(px => { document.querySelectorAll('#prKitF, #prKits').forEach(e => e.remove()); PR.kitPhotos = { 7: px }; PR.kits = [{ id: 7, nom: 'Mes flashs', lieu: '', items: [{ nom: 'Flash', qte: 1 }] }, { id: 8, nom: 'Sans photo', lieu: '', items: [{ nom: 'X', qte: 1 }] }]; prKits(); }, PX);
+  t('Liste des kits : la photo du kit s\'affiche sur sa carte, pas sur l\'autre', await pg.evaluate(() => { const c = [...document.querySelectorAll('#prKits .pr-card')]; return c.length === 2 && c.filter(x => x.querySelector('.ic img')).length === 1; }));
+  await pg.evaluate(() => { document.querySelectorAll('#prKits').forEach(e => e.remove()); prKitForm(7); });
+  t('Écran du kit : le cadre photo montre la photo du kit', await pg.evaluate(() => !!document.querySelector('#prKitPhB img')));
+  await pg.evaluate(() => { document.querySelectorAll('#prKitF').forEach(e => e.remove()); prKitForm(8); });
+  t('Kit sans photo : le cadre propose d\'en ajouter une', await pg.evaluate(() => !document.querySelector('#prKitPhB img')) && /Photo du kit/.test(await pg.innerText('#prKitF')));
+  await pg.evaluate(() => { PR.kf.id = null; PR.kf.photo = ''; prKitPhoto(); PR.ph.onPick('data:image/png;base64,ZZZZ'); });
+  t('Nouveau kit : la photo choisie est gardée en attendant l\'enregistrement', await pg.evaluate(() => PR.kf.photo === 'data:image/png;base64,ZZZZ' && !!document.querySelector('#prKitPhB img')));
+  await pg.evaluate(() => { document.querySelectorAll('#prKitF, #prPhC').forEach(e => e.remove()); PR.kf = null; PR.kits = []; PR.kitPhotos = {}; });
   // ====== Blocs visibles : un objet + ses éléments = une grande carte ======
   const bl = await pg.evaluate(() => {
     const el = document.getElementById('prVueIn'); const sv = el.innerHTML;

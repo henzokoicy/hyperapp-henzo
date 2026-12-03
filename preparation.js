@@ -414,7 +414,7 @@ function prVueMaj(id){
     </div>
     ${conseils.length ? `<details class="ck-tips"><summary>${agIcon('bulb', 14)} Conseils (${conseils.length})</summary>${conseils.map(c => `<div>${agIcon('bulb', 14)} ${E(c)}</div>`).join('')}</details>` : ''}
     ${aLieu ? `<div class="ag-pills ck-mode"><button type="button" class="${PR.vue !== 'lieu' && PR.vue !== 'grand' ? 'on' : ''}" onclick="prMode(${id},'cat')">Par kit</button><button type="button" class="${PR.vue === 'lieu' ? 'on' : ''}" onclick="prMode(${id},'lieu')">${agIcon('bag', 14)} Par emplacement</button>${p.items.some(i => i.lieu && prChaine(i.lieu).length > 1) ? `<button type="button" class="${PR.vue === 'grand' ? 'on' : ''}" onclick="prMode(${id},'grand')">${agIcon('bag', 14)} Par grand emplacement</button>` : ''}</div>` : ''}
-    ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? prLSt(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom) : ''}><div class="ck-gt"><b>${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? (g.mode === 'lieu' ? g.nom.split(' › ') : [g.nom]).map(n => `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(n))},()=>prVueMaj(${id}))" title="Photo : ${E(n)}">${prLieuImg(n, 30) || agIcon('camera', 15)}</span>`).join('') : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
+    ${G.map(g => { const c = prCompte(g.items); return `<div class="ck-grp ${c.total && c.pris === c.total ? 'done' : ''}" data-g="${E(g.nom)}"${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? prLSt(g.mode === 'lieu' ? g.nom.split(' › ')[0] : g.nom) : ''}><div class="ck-gt"><b>${g.mode === 'cat' && g.kitId && prPhKit(g.kitId) ? `<img class="lx-ph kit-ph-g" src="${E(prPhKit(g.kitId))}" alt="">` : ''}${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? (g.mode === 'lieu' ? g.nom.split(' › ') : [g.nom]).map(n => `<span class="lx-hd" onclick="prLieuPhoto(${E(JSON.stringify(n))},()=>prVueMaj(${id}))" title="Photo : ${E(n)}">${prLieuImg(n, 30) || agIcon('camera', 15)}</span>`).join('') : ''}${E(g.nom)}</b><span class="ck-gc">${c.pris}/${c.total}</span></div>
         <div class="ck-gb">${g.mode !== 'cat' || c.total ? `<button type="button" class="ck-gall" data-g="${E(g.nom)}" onclick="prToutCocher(${id},this)">${g.mode !== 'cat' && g.nom !== 'Sans emplacement' ? 'Tout est dedans' : 'Tout prendre'}</button>` : ''}${g.kitId ? (() => { const kit = PR.kits.find(x => x.id === g.kitId), dif = kit ? prKitDiff(p, kit) : null; return `${kit ? `<button type="button" class="ck-gall ghost" onclick="prKitDepuisCk(${id},${g.kitId})" title="Ouvrir ce kit pour le modifier, puis revenir ici">${agIcon('edit', 14)} Modifier le kit</button>` : ''}${dif && dif.n ? `<button type="button" class="ck-gall sync" onclick="prKitSync(${id},${g.kitId})" title="Le kit a changé depuis que tu l'as ajouté">${agIcon('refresh', 14)} Kit modifié : mettre à jour (${dif.n})</button>` : ''}<button type="button" class="ck-gall ghost" onclick="prRetirerKit(${id},${g.kitId})" title="Retirer tout ce kit de cette checklist">Retirer le kit</button>`; })() : ''}</div></div>
       ${g.items.map(it => prRowHtml(p, it)).join('')}`; }).join('') || '<div class="ag-empty">Liste vide. Ajoute des choses ou un kit ci-dessous.</div>'}
     <div class="ck-zone"><div class="ck-zt">${agIcon('plus', 14)} Ajouter un élément</div>
@@ -917,6 +917,8 @@ try { PR.lieuxPhotos = JSON.parse(localStorage.getItem('pr_lieux_ph') || '{}') |
 try { PR.lieuxCouleur = JSON.parse(localStorage.getItem('pr_lieux_col') || '{}') || {}; } catch(e){ PR.lieuxCouleur = {}; }
 try { PR.bases = JSON.parse(localStorage.getItem('pr_bases') || '{}') || {}; } catch(e){ PR.bases = {}; }
 try { PR.lieuxListe = JSON.parse(localStorage.getItem('pr_lieux_liste') || '[]') || []; } catch(e){ PR.lieuxListe = []; }
+try { PR.kitPhotos = JSON.parse(localStorage.getItem('pr_kits_ph') || '{}') || {}; } catch(e){ PR.kitPhotos = {}; }
+const prPhKit = id => (id && PR.kitPhotos && PR.kitPhotos[id]) || '';
 if(!Array.isArray(PR.lieuxListe)) PR.lieuxListe = [];
 // Une couleur pour chaque sac : attribuée toute seule, jamais la même que celle d'un autre (tant qu'il en reste), modifiable
 const PR_PAL = ['#b4f13c', '#ff9f43', '#4da3ff', '#ff6b9d', '#a98bff', '#2ed3b7', '#ffd23f', '#ff6b5a', '#5ee0ff', '#c49a6c', '#8be0a4', '#e08bf0'];
@@ -936,12 +938,12 @@ const prChemin = l => prChaine(l).join(' › ');
 let prAvert = 0;
 const prAvertir = m => { if(Date.now() - prAvert > 60000){ prAvert = Date.now(); agToast(m, 'info'); } };
 async function prLieuxSauver(){
-  try { localStorage.setItem(PR_LX_LS, JSON.stringify(PR.lieuxDans)); localStorage.setItem('pr_lieux_ph', JSON.stringify(PR.lieuxPhotos)); localStorage.setItem('pr_lieux_col', JSON.stringify(PR.lieuxCouleur)); localStorage.setItem('pr_lieux_liste', JSON.stringify(PR.lieuxListe)); } catch(e){ prAvertir('Mémoire du navigateur pleine : tes photos sont gardées dans « Mes photos »'); }
+  try { localStorage.setItem(PR_LX_LS, JSON.stringify(PR.lieuxDans)); localStorage.setItem('pr_lieux_ph', JSON.stringify(PR.lieuxPhotos)); localStorage.setItem('pr_lieux_col', JSON.stringify(PR.lieuxCouleur)); localStorage.setItem('pr_lieux_liste', JSON.stringify(PR.lieuxListe)); localStorage.setItem('pr_kits_ph', JSON.stringify(PR.kitPhotos)); } catch(e){ prAvertir('Mémoire du navigateur pleine : tes photos sont gardées dans « Mes photos »'); }
   prBibMiroir();
   try {
     const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null; if(!u) return;
     const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', u.id).maybeSingle();
-    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_lieux: PR.lieuxDans, checklist_lieux_photos: PR.lieuxPhotos, checklist_lieux_couleurs: PR.lieuxCouleur, checklist_bases: PR.bases, checklist_lieux_liste: PR.lieuxListe });
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_lieux: PR.lieuxDans, checklist_lieux_photos: PR.lieuxPhotos, checklist_lieux_couleurs: PR.lieuxCouleur, checklist_bases: PR.bases, checklist_lieux_liste: PR.lieuxListe, checklist_kits_photos: PR.kitPhotos });
     const r = data ? await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id) : await sb.from('user_settings').upsert({ user_id: u.id, user_preferences: prefs }, { onConflict: 'user_id' });
     if(r && r.error){ console.warn('lieux', r.error); prAvertir('Photos gardées sur ce téléphone, pas encore envoyées sur ton compte'); }
   } catch(e){ console.warn('lieux', e); prAvertir('Photos gardées sur ce téléphone, pas encore envoyées sur ton compte'); }
@@ -958,6 +960,8 @@ async function prModelesCharger(){
       if(lc && typeof lc === 'object'){ PR.lieuxCouleur = Object.assign({}, lc, PR.lieuxCouleur); try { localStorage.setItem('pr_lieux_col', JSON.stringify(PR.lieuxCouleur)); } catch(e){} }
       const lp = data && data.user_preferences && data.user_preferences.checklist_lieux_photos;
       if(lp && typeof lp === 'object'){ PR.lieuxPhotos = Object.assign({}, lp, PR.lieuxPhotos); try { localStorage.setItem('pr_lieux_ph', JSON.stringify(PR.lieuxPhotos)); } catch(e){} }
+      const kp = data && data.user_preferences && data.user_preferences.checklist_kits_photos;
+      if(kp && typeof kp === 'object'){ PR.kitPhotos = Object.assign({}, kp, PR.kitPhotos); try { localStorage.setItem('pr_kits_ph', JSON.stringify(PR.kitPhotos)); } catch(e){} }
       const ll = data && data.user_preferences && data.user_preferences.checklist_lieux_liste;
       if(Array.isArray(ll)) PR.lieuxListe = [...new Set(ll.concat(PR.lieuxListe))];
       const bs = data && data.user_preferences && data.user_preferences.checklist_bases;
@@ -1027,7 +1031,7 @@ window.prModeleOrigine = async function(){
 window.prKits = async function(){
   if(!PR.charge) await prCharger();
   const perm = PR.kits.filter(k => !k.temporaire), temp = PR.kits.filter(k => k.temporaire);
-  const carte = k => `<div class="pr-card" onclick="prKitForm(${k.id})"><div class="ic">${agIcon('briefcase', 18)}</div><div class="d"><b>${k.protege !== false ? agIcon('lock', 13) + ' ' : ''}${E(k.nom)}</b><span>${k.items.length} chose${k.items.length > 1 ? 's' : ''} : ${E(k.items.slice(0, 4).map(i => i.nom).join(', '))}${k.items.length > 4 ? '...' : ''}</span>${k.temporaire ? `<small class="ck-tag">Temporaire${k.expire_le ? ' · jusqu\'au ' + E(dateFr(k.expire_le)) : ''}</small>` : ''}</div>${agIcon('chev', 16)}</div>`;
+  const carte = k => `<div class="pr-card" onclick="prKitForm(${k.id})"><div class="ic ${prPhKit(k.id) ? 'has-ph' : ''}">${prPhKit(k.id) ? `<img src="${E(prPhKit(k.id))}" alt="">` : agIcon('briefcase', 18)}</div><div class="d"><b>${k.protege !== false ? agIcon('lock', 13) + ' ' : ''}${E(k.nom)}</b><span>${k.items.length} chose${k.items.length > 1 ? 's' : ''} : ${E(k.items.slice(0, 4).map(i => i.nom).join(', '))}${k.items.length > 4 ? '...' : ''}</span>${k.temporaire ? `<small class="ck-tag">Temporaire${k.expire_le ? ' · jusqu\'au ' + E(dateFr(k.expire_le)) : ''}</small>` : ''}</div>${agIcon('chev', 16)}</div>`;
   const lieux = [...new Set(perm.map(k => k.lieu || ''))].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0) || a.localeCompare(b));
   agSheet('prKits', `<h3>Mes kits</h3>
     <div class="ag-hint" style="margin-top:0">Un kit, c'est un ensemble rangé au même endroit (un sac, un carton). Ex : « Appareil photo » dans le sac noir, avec ses piles et son chargeur. Tu l'ajoutes en un geste à une checklist.</div>
@@ -1049,6 +1053,7 @@ window.prKitForm = function(id, o){
   const kitBox = agSheet('prKitF', `<h3>${k ? 'Modifier le kit' : temp ? 'Nouveau kit temporaire' : 'Nouveau kit'}</h3>
     <div class="ck-zone ck-z1"><div class="ck-zt">${agIcon('briefcase', 14)} Le kit</div>
     <label for="prKNom">Nom du kit</label><input id="prKNom" class="ttl-in" value="${E(k ? k.nom : o.nom || '')}" placeholder="Ex : Appareil photo, Mini PC, Kit mariage">${prCasseBtns('prKNom')}
+    <div class="kit-phrow"><button type="button" class="ph-mini kit-ph" id="prKitPhB" onclick="prKitPhoto()" aria-label="Photo du kit">${prKitPhHtml()}</button><button type="button" class="ck-big" onclick="prKitPhoto()">Photo du kit</button></div>
     <label>Emplacement (sac, carton, boîte, valise...)</label><input id="prKLieu" type="hidden" value="${E(k ? k.lieu || '' : '')}">
     <button type="button" class="ck-big lx-two" id="prKLieuBtn" onclick="prKitLieuKit()"></button>
     <div class="ph-row" style="margin-top:8px"><div id="prKLieuPh" class="ph-mini" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">${k && k.lieu && prLPh(k.lieu) ? `<img src="${E(prLPh(k.lieu))}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">Photo du sac ou de l'endroit</button></div>
@@ -1511,6 +1516,16 @@ window.prKDepose = async function(k, m, dest){
   PR.kmv = [{ k, m }]; prKMoveGo(dest);
 };
 
+// ----- Photo d'un kit (le grand kit lui-même, pas son emplacement) : gardée sur le téléphone et dans les préférences du compte -----
+function prKitPhHtml(){ const d = PR.kf ? (PR.kf.id ? prPhKit(PR.kf.id) : PR.kf.photo) : ''; return d ? `<img src="${E(d)}" alt="">` : agIcon('camera', 26); }
+window.prKitPhoto = function(){
+  if(!PR.kf) return;
+  const nom = (document.getElementById('prKNom') || {}).value || 'ce kit', cur = PR.kf.id ? prPhKit(PR.kf.id) : (PR.kf.photo || '');
+  const poser = d => { if(PR.kf.id){ if(d) PR.kitPhotos[PR.kf.id] = d; else delete PR.kitPhotos[PR.kf.id]; prLieuxSauver(); } else PR.kf.photo = d || ''; const b = document.getElementById('prKitPhB'); if(b) b.innerHTML = prKitPhHtml(); if(document.getElementById('prKits')) prKits(); };
+  prPhotoSheet({ titre: 'Photo : ' + nom, aide: 'Pour reconnaître ce kit d\'un coup d\'œil, dans la liste et dans la checklist.', courant: cur || null, taille: 520,
+    onPick: d => { poser(d); agToast('Photo du kit ajoutée'); }, onRemove: () => poser('') });
+};
+
 // ----- Écran d'un objet -----
 window.prKObjOpen = function(k){
   if(!PR.kf || !PR.kf.items[k]) return;
@@ -1709,6 +1724,7 @@ window.prKitGo = async function(){
   const r = await prKitSauver(PR.kf.id, nom, nd(document.getElementById('prKDesc').value.trim()), PR.kf.items, extra);
   if(b) b.disabled = false;
   if(!r) return;
+  if(!PR.kf.id && PR.kf.photo){ PR.kitPhotos[r.id] = PR.kf.photo; prLieuxSauver(); }
   prKitDraftClear(); agCloseSheet('prKitF'); if(document.getElementById('prKits')) prKits();
   if(addTo && prGet(addTo)){ const p = prGet(addTo); if(!p.items.some(i => i.kit_id === r.id)){ p.items.push(...prItemsDuKit(r)); prSauverItems(p); prVusNote(p, r); } prVueMaj(addTo); }
   prRender(); agToast('Kit enregistré : ' + nom);
@@ -2531,6 +2547,8 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
+.kit-phrow{display:flex;align-items:center;gap:12px;margin:10px 0 4px}.kit-phrow .ck-big{flex:1;margin:0}.kit-ph{flex:none;width:72px;height:72px;border-radius:16px;overflow:hidden;padding:0!important;display:flex;align-items:center;justify-content:center}.kit-ph img{width:100%;height:100%;object-fit:cover}
+.pr-card .ic.has-ph{padding:0;overflow:hidden}.pr-card .ic.has-ph img{width:100%;height:100%;object-fit:cover;border-radius:inherit}.kit-ph-g{width:34px!important;height:34px!important;border-radius:10px;margin-right:8px;vertical-align:middle;object-fit:cover}
 .bib-g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.bib-c{position:relative}.bib-i{display:flex;flex-direction:column;gap:4px;width:100%!important;margin:0!important;padding:0!important;border:1px solid var(--border);border-radius:14px;background:var(--card2);color:var(--muted);font-size:11.5px;overflow:hidden;cursor:pointer;text-align:left}.bib-i img{width:100%;aspect-ratio:1;object-fit:cover;display:block}.bib-i span{padding:0 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bib-x{position:absolute;top:4px;right:4px;width:30px!important;height:30px;margin:0!important;padding:0!important;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
 /* Bloc : un objet + ses éléments dedans = UNE grande carte, bien séparée des autres */

@@ -304,3 +304,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Boutons : fiche d'un emplacement (`prEmp`, avec les objets dedans), écran crayon (`prLieuDans`), et « Mes emplacements » → « Choisir plusieurs (pour supprimer) » (`PR.empSel`, `prEmpCoche`, barre `#prEmpBar`).
 - Test : 119 contrôles dans `test_emplacements.js`. Voir le contenu d'un emplacement (œil) existait déjà (section 29).
 
+## 38. PHOTO D'UN GRAND KIT (décembre 2026, preparation.js v52)
+- Demande de Henzo : mettre une image sur le kit lui-même (pas seulement sur son emplacement). Il veut la voir dans la liste des kits, dans la checklist (à côté du titre du kit) et dans l'écran de modification (cadre photo sous le nom).
+- Stockage SANS toucher à la table `kits` (pas de SQL) : `PR.kitPhotos` {id du kit: photo}, localStorage `pr_kits_ph` + préférences du compte `checklist_kits_photos` (même mécanique et même règle « local d'abord » que les photos d'emplacements). Nouveau kit : photo gardée dans `PR.kf.photo` puis rattachée à l'id à l'enregistrement. `prPhKit(id)`, `prKitPhoto()`. Test : 123 contrôles.
+- À FAIRE (demandé par Henzo, profondeur « autant que je veux ») : des éléments dans des éléments sans limite (Mini PC > Sacoche > Disque dur > Câble), et pouvoir déplacer un objet qui contient déjà des éléments (il emmène son contenu). Aujourd'hui : `sous` sur un seul niveau, adressage `(k, m)`. C'est un gros chantier : voir plan dans la conversation (adressage par chemin, `prItemsDuKit` récursif avec `niv`, `prSousDe` = enfants directs, synchro des « chef » du plus profond au plus haut, indentation par niveau, blocs visibles sur tous les niveaux).
+
