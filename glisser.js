@@ -27,13 +27,13 @@ const REGLES = [
   },
   { // lignes d'une checklist (dans leur groupe)
     trouve: t => {
-      const r = t.closest && t.closest('#prVueIn .ck-it[data-iid]'); if(!r || r.querySelector('.ck-mq')) return null;
+      const r = t.closest && t.closest('#prVueIn .ck-it[data-iid]'); if(!r || r.querySelector('.ck-mq') || r.classList.contains('ck-comp')) return null;
       if(t.closest('input, textarea, .ck-act')) return null;
       const sous = r.classList.contains('ck-sous'), sid = r.dataset.sur || '';
       // les voisines : même groupe (entre deux en-têtes), et pour un élément dedans : le même objet
       let a = r; while(a.previousElementSibling && !a.previousElementSibling.classList.contains('ck-grp')) a = a.previousElementSibling;
       const grp = []; for(let x = a; x && !x.classList.contains('ck-grp'); x = x.nextElementSibling){ if(x.classList.contains('ck-it')) grp.push(x); }
-      const pairs = grp.filter(x => sous ? (x.classList.contains('ck-sous') && x.dataset.sur === sid) : !x.classList.contains('ck-sous'));
+      const pairs = grp.filter(x => !x.classList.contains('ck-comp') && (sous ? (x.classList.contains('ck-sous') && x.dataset.sur === sid) : !x.classList.contains('ck-sous')));
       return pairs.length > 1 ? { row: r, pairs } : null;
     },
     deplace: (row, de, vers) => { const pid = Number(document.getElementById('prVueIn').dataset.pid || 0), d = vers > de ? 1 : -1; for(let i = 0; i < Math.abs(vers - de); i++){ if(typeof window.prMonter === 'function') window.prMonter(pid, row.dataset.iid, d); } }

@@ -15,7 +15,7 @@ window.__conf = 0; function agConfirm(){ window.__conf++; return Promise.resolve
 var agRenderDashMini = function(){}; document.body.insertAdjacentHTML('beforeend', '<div id="agDashMini"><div class="ag-hello"></div></div>');
 function agPrompt(){ return Promise.resolve(''); }
 <\/script>
-<script src="/preparation.js"></script>`;
+<script src="/preparation.js"></script><script src="/glisser.js"></script>`;
 const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   if(u === '/h.html'){ r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end(PAGE); }
   fs.readFile(path.join(ROOT, u), (e, d) => { if(e){ r.writeHead(404); r.end(); } else { r.writeHead(200, { 'Content-Type': 'text/javascript' }); r.end(d); } }); });
@@ -230,6 +230,106 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   await pg.evaluate(id => { prTempChoisir(2, id); prTempGo('Sac photo'); }, bid);
   t('Ligne à la main sans base : l\'emplacement choisi devient son emplacement (pas temporaire)', (await L2()).find(x => x.nom === 'Batterie externe').lieu === 'Sac photo' && (await L2()).find(x => x.nom === 'Batterie externe').base === null);
   t('Cet emplacement est retenu pour la prochaine fois', await pg.evaluate(() => PR.bases['batterie externe']) === 'Sac photo');
+
+  // ====== DÉPLACER ENTRE OBJETS, CHOISIR PLUSIEURS, RAPPELS QUI CONTINUENT ======
+  await pg.evaluate(() => {
+    document.querySelectorAll('#prKItems, #prKNom, #prKLieu').forEach(e => e.remove());
+    document.body.insertAdjacentHTML('beforeend', '<input id="prKNom" value="Kit test"><input id="prKLieu" value="Sac noir"><div id="prKItems"></div>');
+    PR.lieuxDans = {}; PR.lieuxPhotos = {}; PR.kits = []; PR.ksm = null;
+    PR.kf = { id: null, items: [
+      { nom: 'Mini PC', qte: 1, sous: [{ nom: 'Chargeur', qte: 1 }, { nom: 'Souris', qte: 1, lieu: 'Pochette' }, { nom: 'Câble HDMI', qte: 2 }] },
+      { nom: 'Sac accessoires', qte: 1 },
+      { nom: 'Disque', qte: 1, comp: [{ nom: 'Câble USB', qte: 1 }] }
+    ] };
+    PR.kfOpen = new WeakSet(); PR.kv = null; PR.kvs = null; prKitItems();
+  });
+  const nomsDe = () => pg.evaluate(() => PR.kf.items.map(i => i.nom + ':' + (i.sous || []).map(x => x.nom).join('+')));
+  // un seul élément : Chargeur -> Sac accessoires
+  await pg.evaluate(() => prKMoveOpen([{ k: 0, m: 0 }]));
+  t('Déplacer : la fenêtre propose « Sortir » et les autres objets (pas le parent)', await pg.evaluate(() => { const x = document.getElementById('prKMv').textContent; return /Sortir/.test(x) && /Sac accessoires/.test(x) && /Disque/.test(x) && !/Mini PC\s*\d+ dedans/.test(x); }));
+  await pg.evaluate(() => prKMoveGo(1));
+  let N = await nomsDe();
+  t('Chargeur est maintenant dans « Sac accessoires » et plus dans le Mini PC', N[0] === 'Mini PC:Souris+Câble HDMI' && N[1] === 'Sac accessoires:Chargeur');
+  t('Son emplacement ne change pas (il reste dans « Sac noir », comme le kit)', await pg.evaluate(() => !PR.kf.items[1].sous[0].lieu));
+  t('La souris garde son emplacement à part (Pochette) quand on la déplace', await (async () => { await pg.evaluate(() => { prKMoveOpen([{ k: 0, m: 0 }]); prKMoveGo(1); }); return await pg.evaluate(() => { const s = PR.kf.items[1].sous.find(x => x.nom === 'Souris'); return !!s && s.lieu === 'Pochette'; }); })());
+  // sortir
+  await pg.evaluate(() => { prKMoveOpen([{ k: 1, m: 0 }]); prKMoveGo(-1); });
+  N = await nomsDe();
+  t('Sortir : Chargeur redevient un objet du kit, juste après son ancien objet', N[2] === 'Chargeur:' && N.length === 4);
+  // plusieurs éléments dedans : Câble HDMI + Souris -> Disque
+  await pg.evaluate(() => { PR.kf.items[0].sous = [{ nom: 'Chargeur2', qte: 1 }, { nom: 'Souris2', qte: 1 }, { nom: 'HDMI2', qte: 1 }]; prKitItems(); prKMulti(0); });
+  t('Choisir plusieurs : le mode s\'active avec une barre d\'actions', await pg.evaluate(() => !!PR.ksm && PR.ksm.k === 0) );
+  await pg.evaluate(() => { prKObjOpen(0); });
+  await pg.evaluate(() => { prKSel(0, 1); prKSel(0, 2); });
+  t('Deux éléments choisis : « 2 choisis »', await pg.evaluate(() => PR.ksm.set.size) === 2);
+  await pg.evaluate(() => prKLot('move'));
+  const dIdx = await pg.evaluate(() => PR.kf.items.findIndex(i => i.nom === 'Disque'));
+  await pg.evaluate(j => prKMoveGo(j), dIdx);
+  const D = await pg.evaluate(() => ({ disque: PR.kf.items.find(i => i.nom === 'Disque').sous.map(x => x.nom), pc: PR.kf.items[0].sous.map(x => x.nom), mode: PR.ksm }));
+  t('Plusieurs d\'un coup : Souris2 et HDMI2 sont dans « Disque », Chargeur2 reste dans le Mini PC', JSON.stringify(D.disque) === '["Souris2","HDMI2"]' && JSON.stringify(D.pc) === '["Chargeur2"]' && D.mode === null);
+  t('Le complément du Disque (Câble USB) est toujours là', await pg.evaluate(() => PR.kf.items.find(i => i.nom === 'Disque').comp[0].nom) === 'Câble USB');
+  // objets du kit : un objet sans dedans va dans un autre ; un objet avec dedans est refusé
+  await pg.evaluate(() => { window.__toasts.length = 0; PR.kf.items.push({ nom: 'Boîte vide', qte: 1 }); prKitItems(); prKMulti(-1); prKSel(-1, 0); prKSel(-1, PR.kf.items.findIndex(i => i.nom === 'Boîte vide')); prKLot('move'); });
+  await pg.evaluate(() => prKMoveGo(PR.kf.items.findIndex(i => i.nom === 'Disque')));
+  const T2 = await pg.evaluate(() => ({ toasts: window.__toasts.slice(), disque: PR.kf.items.find(i => i.nom === 'Disque').sous.map(x => x.nom), top: PR.kf.items.map(i => i.nom) }));
+  t('Objet sans dedans (Boîte vide) rangé dans Disque', T2.disque.includes('Boîte vide') && !T2.top.includes('Boîte vide'));
+  t('Objet qui contient déjà des éléments (Mini PC) : refusé avec un message clair', T2.top.includes('Mini PC') && T2.toasts.some(m => /contient déjà des éléments/.test(m)));
+  // emplacement pour plusieurs
+  await pg.evaluate(() => { PR.ksm = null; });
+  await pg.evaluate(() => { PR.kf.items[0].sous = [{ nom: 'a1', qte: 1 }, { nom: 'a2', qte: 1 }, { nom: 'a3', qte: 1 }]; prKitItems(); prKMulti(0); prKSel(0, 0); prKSel(0, 1); prKLot('lieu'); });
+  t('Emplacement en lot : le titre annonce « Déplacer 2 choses vers… »', /Déplacer 2 choses vers/.test(await pg.innerText('#prKLieuS')));
+  await pg.evaluate(() => prKitLieuGo('Valise bleue'));
+  t('Les deux choisies sont rangées dans « Valise bleue », la troisième non', await pg.evaluate(() => { const s = PR.kf.items[0].sous; return s[0].lieu === 'Valise bleue' && s[1].lieu === 'Valise bleue' && !s[2].lieu; }));
+
+  // rappels : si moins de 3 restent, on en programme d'autres
+  await pg.evaluate(() => {
+    PR.kf = null; window.__ins.length = 0;
+    const d = new Date(); d.setDate(d.getDate() - 5);
+    PR.lieuxDans = {}; PR.kits = [];
+    PR.preps = [{ id: 5, titre: 'Mariage', date_evt: d.toISOString().slice(0, 10), items: [{ id: 'x1', nom: 'Flash', qte: 1, lieu: 'Valise rouge', base_lieu: 'Sac photo' }], rappels: [], suivi: { rap_remise: [{ id: 1, due: new Date(Date.now() + 86400000).toISOString() }] } }];
+  });
+  await pg.evaluate(() => prRemiseEntretien()); await pg.waitForTimeout(300);
+  const rr = await pg.evaluate(() => ({ n: window.__ins.filter(x => x[0] === 'reminders').length, suivi: PR.preps[0].suivi.rap_remise.length }));
+  t('Rappels : il en restait 1 à venir, l\'app en programme d\'autres (au moins 3 de plus)', rr.n >= 3 && rr.suivi >= 4);
+  await pg.evaluate(() => { window.__ins.length = 0; PR.preps[0].items[0].lieu = 'Sac photo'; delete PR.preps[0].items[0].base_lieu; });
+  await pg.evaluate(() => prRemiseEntretien()); await pg.waitForTimeout(300);
+  t('Tout est remis : plus aucun rappel créé, la liste de rappels est vidée', await pg.evaluate(() => window.__ins.filter(x => x[0] === 'reminders').length) === 0 && await pg.evaluate(() => (PR.preps[0].suivi.rap_remise || []).length) === 0);
+
+  // ====== GLISSER dans la checklist avec des compléments (pas de retour en arrière) ======
+  await pg.evaluate(() => {
+    document.querySelectorAll('#prKItems, #prKNom, #prKLieu, #prKMv, #prKLieuS, #prKObj, #prKSub').forEach(e => e.remove());
+    PR.kf = null; PR.lieuxDans = {}; PR.bases = {};
+    PR.kits = [{ id: 11, nom: 'Kit glisse', lieu: 'Sac', items: [
+      { nom: 'Disque', qte: 1, comp: [{ nom: 'Câble USB', qte: 1 }] },
+      { nom: 'Flash', qte: 1 },
+      { nom: 'Trépied', qte: 1 }
+    ] }];
+    PR.preps = [{ id: 8, titre: 'Glisse', items: [], rappels: [], suivi: {} }];
+    document.getElementById('prVueIn').dataset.pid = 8;
+    prAjouterKit(8, 11); prVueMaj(8);
+  });
+  const ordreG = () => pg.evaluate(() => PR.preps[0].items.map(i => i.nom).join(' | '));
+  t('Départ : Disque, Câble USB, Flash, Trépied', await ordreG() === 'Disque | Câble USB | Flash | Trépied');
+  const box = async n => pg.evaluate(n => { const e0 = [...document.querySelectorAll('#prVueIn .ck-it')].find(e => e.querySelector('.ck-t').textContent === n); const r = e0.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height }; }, n);
+  await pg.evaluate(() => { [...document.querySelectorAll('#prVueIn .ck-it')].find(e => e.querySelector('.ck-t').textContent === 'Flash').scrollIntoView({ block: 'center' }); });
+  const bFlash = await box('Flash'), bTrep = await box('Trépied');
+  await pg.mouse.move(bFlash.x, bFlash.y); await pg.mouse.down(); await pg.waitForTimeout(520);
+  for(let i = 1; i <= 8; i++){ await pg.mouse.move(bFlash.x, bFlash.y + (bTrep.y - bFlash.y + bTrep.h * 0.4) * i / 8); await pg.waitForTimeout(40); }
+  await pg.mouse.up(); await pg.waitForTimeout(300);
+  t('Glisser le Flash sous le Trépied : l\'ordre change', await ordreG() === 'Disque | Câble USB | Trépied | Flash');
+  await pg.evaluate(() => { [...document.querySelectorAll('#prVueIn .ck-it')].find(e => e.querySelector('.ck-t').textContent === 'Disque').scrollIntoView({ block: 'center' }); });
+  const bDisq = await box('Disque'), bTr2 = await box('Trépied');
+  await pg.mouse.move(bDisq.x, bDisq.y); await pg.mouse.down(); await pg.waitForTimeout(520);
+  for(let i = 1; i <= 8; i++){ await pg.mouse.move(bDisq.x, bDisq.y + (bTr2.y - bDisq.y + bTr2.h * 0.4) * i / 8); await pg.waitForTimeout(40); }
+  await pg.mouse.up(); await pg.waitForTimeout(300);
+  const o2 = await ordreG();
+  t('Glisser le Disque : il emmène son câble (toujours collé dessous), il passe sous le Trépied', /Trépied \| Disque \| Câble USB/.test(o2) || /Trépied \| Flash \| Disque \| Câble USB/.test(o2));
+  await pg.evaluate(() => { [...document.querySelectorAll('#prVueIn .ck-it')].find(e => e.querySelector('.ck-t').textContent === 'Câble USB').scrollIntoView({ block: 'center' }); });
+  const bCab = await box('Câble USB'); const avant = await ordreG();
+  await pg.mouse.move(bCab.x, bCab.y); await pg.mouse.down(); await pg.waitForTimeout(520);
+  for(let i = 1; i <= 6; i++){ await pg.mouse.move(bCab.x, bCab.y + 60 * i / 6); await pg.waitForTimeout(40); }
+  await pg.mouse.up(); await pg.waitForTimeout(300);
+  t('Un complément ne se glisse pas tout seul : l\'ordre ne change pas', await ordreG() === avant);
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);
   console.log(`\n${ok} OK, ${ko} ECHEC`); await br.close(); srv.close(); process.exit(ko ? 1 : 0);
 })();

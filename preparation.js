@@ -1050,7 +1050,8 @@ window.prKitLieu = function(k, m){
 window.prKitLieuGo = function(v){
   const o = PR.kl || {}, t = prKitCible(o.k, o.m); if(!t) return;
   v = nd(String(v || '').trim());
-  if(v) t.lieu = v; else delete t.lieu;
+  (o.lot && o.lot.length ? o.lot : [{ k: o.k, m: o.m }]).forEach(r => { const x = prKitCible(r.k, r.m); if(!x) return; if(v) x.lieu = v; else delete x.lieu; });
+  if(o.lot && o.lot.length > 1){ PR.ksm = null; agToast(`${o.lot.length} choses : ${v ? 'rangées dans « ' + v + ' »' : 'même emplacement que le kit'}`); }
   agCloseSheet('prKLieuS'); prKitItems();
   if(v && !(v in PR.lieuxDans)) prLieuDans(v); // première fois : ce sac est-il dans un plus grand sac ?
 };
@@ -1103,7 +1104,7 @@ function prKitRows(){
   if(!rows.length) return '<div class="ag-hint">Aucun objet ne correspond.</div>';
   return rows.map(({ i, k }) => {
     const sous = prArr(i.sous), q2 = Number(i.qte) || 1, l = prLieuEff(k, -1, i);
-    return `<button type="button" class="kl-row"${prLSt(l ? prChaine(l)[0] : '')} onclick="prKObjOpen(${k})">${i.photo ? `<img class="kl-ph" src="${E(i.photo)}" alt="">` : `<span class="kl-ph kl-pi">${E(prInit(i.nom))}</span>`}
+    return `<button type="button" class="kl-row ${prKSelOn(-1, k) ? 'sel' : ''}"${prLSt(l ? prChaine(l)[0] : '')} onclick="${PR.ksm && PR.ksm.k === -1 ? `prKSel(-1,${k})` : `prKObjOpen(${k})`}">${PR.ksm && PR.ksm.k === -1 ? `<span class="kd-ck ${prKSelOn(-1, k) ? 'on' : ''}"></span>` : ''}${i.photo ? `<img class="kl-ph" src="${E(i.photo)}" alt="">` : `<span class="kl-ph kl-pi">${E(prInit(i.nom))}</span>`}
       <span class="kl-t"><b>${E(i.nom || 'Sans nom')}${i.detail ? ` <small>${E(i.detail)}</small>` : ''}</b><span class="kl-w">${l ? `<i class="lc-dot"></i>` + E(prChemin(l)) : 'Pas encore d\'emplacement'}</span></span>
       ${i.de_kit ? `<span class="kl-b kl-sk">sous-kit</span>` : ''}${sous.length ? `<span class="kl-b">${sous.length} dedans</span>` : ''}${prArr(i.comp).length ? `<span class="kl-b kl-cp">+ compl.</span>` : ''}${q2 > 1 ? `<span class="kl-b">×${q2}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
   }).join('');
@@ -1115,6 +1116,8 @@ function prKitItems(){
   const n = PR.kf.items.length;
   el.innerHTML = '<datalist id="prKMat">' + mat.map(m => `<option value="${E(m.nom)}">`).join('') + '</datalist>'
     + (n > 4 ? `<div class="kl-search">${agIcon('search', 18)}<input id="prKQ" data-iac-off type="search" placeholder="Retrouver un objet…" value="${E(PR.kq)}" oninput="prKitFiltre(this.value)"><b>${n} objets</b></div>` : (n ? `<div class="kl-count">${n} objet${n > 1 ? 's' : ''} · touche pour modifier, maintiens et glisse pour déplacer</div>` : ''))
+    + (n > 1 ? `<button type="button" class="kd-chg kd-multi" onclick="prKMulti(-1)">${PR.ksm && PR.ksm.k === -1 ? 'Annuler la sélection' : 'Choisir plusieurs objets'}</button>` : '')
+    + (PR.ksm && PR.ksm.k === -1 ? prKBar() : '')
     + `<div id="prKList">${prKitRows()}</div>`;
   prKitDraftSave();
   prKObjRefresh();
@@ -1227,6 +1230,62 @@ window.prEmpListe = function(){
     ${arbre.map(({ nom, niv }) => `<div style="margin-left:${Math.min(niv, 6) * 14}px">${prEmpLigne(nom, PR.lieuxDans[nom] ? 'dans « ' + E(PR.lieuxDans[nom]) + ' »' : 'grand emplacement', C.total[nom] || 0)}</div>`).join('') || '<div class="ag-empty">Aucun emplacement pour l\'instant : choisis où est rangé un objet dans un kit.</div>'}`);
 };
 
+
+// ----- Déplacer des choses d'un objet à l'autre (un par un, ou plusieurs avec « Choisir plusieurs ») -----
+// PR.ksm = { k, set } : k = -1 pour les objets du kit, sinon l'objet dont on choisit les éléments dedans
+const prKSelOn = (k, m) => !!(PR.ksm && PR.ksm.k === k && PR.ksm.set.has(m));
+function prKBar(){
+  const n = PR.ksm ? PR.ksm.set.size : 0;
+  return `<div class="kd-bar"><b>${n ? `${n} choisi${n > 1 ? 's' : ''}` : 'Touche les lignes à déplacer'}</b>
+    <div><button type="button" ${n ? '' : 'disabled'} onclick="prKLot('move')">${agIcon('transfer', 16)} Mettre dans un autre objet</button><button type="button" ${n ? '' : 'disabled'} onclick="prKLot('lieu')">${agIcon('bag', 16)} Changer l'emplacement</button></div></div>`;
+}
+window.prKMulti = function(k){ PR.ksm = (PR.ksm && PR.ksm.k === k) ? null : { k, set: new Set() }; prKitItems(); };
+window.prKSel = function(k, m){ if(!PR.ksm || PR.ksm.k !== k) return; if(PR.ksm.set.has(m)) PR.ksm.set.delete(m); else PR.ksm.set.add(m); prKitItems(); };
+const prKRefs = () => PR.ksm ? [...PR.ksm.set].map(m => PR.ksm.k === -1 ? { k: m, m: -1 } : { k: PR.ksm.k, m }) : [];
+window.prKLot = function(quoi){
+  const refs = prKRefs(); if(!refs.length) return;
+  if(quoi === 'move') prKMoveOpen(refs);
+  else { prKitLieu(refs[0].k, refs[0].m); if(PR.kl) PR.kl.lot = refs; const h = document.querySelector('#prKLieuS h3'); if(h && refs.length > 1) h.textContent = `Déplacer ${refs.length} choses vers…`; }
+};
+// Fenêtre : dans quel objet ? (ou « sortir » pour des éléments dedans)
+window.prKMoveOpen = function(refs){
+  if(!PR.kf || !refs.length) return;
+  PR.kmv = refs;
+  const sousNiv = refs.every(r => r.m >= 0), objs = PR.kf.items.map((o, j) => ({ o, j }));
+  const exclus = new Set(refs.map(r => r.k));
+  const nom = refs.length === 1 ? ((prKitCible(refs[0].k, refs[0].m) || {}).nom || 'cette chose') : `${refs.length} choses`;
+  agSheet('prKMv', `<h3>Déplacer « ${E(nom)} » dans…</h3>
+    <div class="ag-hint" style="margin-top:0">L'emplacement de chaque chose ne change pas : elle reste rangée au même endroit. Seul son objet change.</div>
+    <div class="ph-btns">
+      ${sousNiv ? `<button type="button" class="ck-big ok" onclick="prKMoveGo(-1)">Sortir : en faire des objets du kit</button>` : ''}
+      ${objs.filter(({ j }) => !exclus.has(j)).map(({ o, j }) => `<button type="button" class="ck-big kcl-r" onclick="prKMoveGo(${j})"><span class="lx-n"><b>${E(o.nom || 'Sans nom')}${o.detail ? ` <small>${E(o.detail)}</small>` : ''}</b><small>${prArr(o.sous).length} dedans</small></span></button>`).join('') || (sousNiv ? '' : '<div class="kd-vide">Pas d\'autre objet dans ce kit.</div>')}
+    </div>`);
+};
+window.prKMoveGo = function(dest){
+  const refs = (PR.kmv || []).slice(); if(!PR.kf || !refs.length) return;
+  const items = PR.kf.items, cible = dest >= 0 ? items[dest] : null;
+  const kitLieu = nd(String((document.getElementById('prKLieu') || {}).value || '').trim());
+  const heritage = cible ? (cible.lieu || kitLieu) : kitLieu;
+  // on garde les objets eux-mêmes (les numéros changent quand on retire des lignes)
+  const lignes = refs.map(r => ({ r, t: prKitCible(r.k, r.m), par: items[r.k], eff: prLieuEff(r.k, r.m, prKitCible(r.k, r.m) || {}) })).filter(x => x.t);
+  let n = 0, saute = [];
+  lignes.forEach(({ r, t, par, eff }) => {
+    if(r.m < 0 && (prArr(t.sous).length || t === cible)){ saute.push(t.nom); return; } // un objet qui contient déjà des éléments ne devient pas un élément
+    if(r.m >= 0 && par === cible) return;
+    if(r.m < 0){ const i = items.indexOf(t); if(i >= 0) items.splice(i, 1); } else { const i = par.sous.indexOf(t); if(i >= 0) par.sous.splice(i, 1); if(!par.sous.length) delete par.sous; }
+    if(eff && eff !== heritage) t.lieu = eff; else delete t.lieu;
+    if(cible){ cible.sous = prArr(cible.sous); cible.sous.push(t); PR.kfOpen.add(cible); }
+    else { const ip = items.indexOf(par); items.splice(ip + 1 + (n), 0, t); }
+    n++;
+  });
+  agCloseSheet('prKMv'); PR.kmv = null; PR.ksm = null;
+  agCloseSheet('prKSub'); PR.kvs = null;
+  if(PR.kv && !items[PR.kv.k]) prKObjFermer(); else if(PR.kv && refs.some(r => r.m < 0)) prKObjFermer();
+  prKitItems();
+  if(n) agToast(cible ? `${n} chose${n > 1 ? 's' : ''} déplacée${n > 1 ? 's' : ''} dans « ${cible.nom} »` : `${n} chose${n > 1 ? 's' : ''} sortie${n > 1 ? 's' : ''} : maintenant dans le kit`);
+  if(saute.length) agToast(`« ${saute.join(', ')} » contient déjà des éléments : ouvre-le et déplace ses éléments d'abord`, 'info');
+};
+
 // ----- Écran d'un objet -----
 window.prKObjOpen = function(k){
   if(!PR.kf || !PR.kf.items[k]) return;
@@ -1234,7 +1293,7 @@ window.prKObjOpen = function(k){
   const sh = agSheet('prKObj', '<div id="prKObjIn"></div>'); if(sh){ sh.setAttribute('data-no-draft', ''); sh.onclick = e => { if(e.target === sh) prKObjFermer(); }; }
   prKObjRender();
 };
-window.prKObjFermer = function(){ agCloseSheet('prKSub'); agCloseSheet('prKObj'); PR.kv = null; PR.kvs = null; prKitItems(); };
+window.prKObjFermer = function(){ agCloseSheet('prKSub'); agCloseSheet('prKObj'); PR.kv = null; PR.kvs = null; if(PR.ksm && PR.ksm.k >= 0) PR.ksm = null; prKitItems(); };
 const prNav = (retour, titre) => `<div class="kd-nav"><button type="button" class="kd-back" onclick="${retour}">‹ Retour</button><div class="kd-ttl">${E(titre)}</div></div>`;
 function prKFiche(k, m, t){
   const sous = m < 0;
@@ -1258,10 +1317,13 @@ function prKObjRender(){
     ${prKLieuSec(k, -1, i)}
     <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prKitQte(${k},-1)" aria-label="Moins">−</button><b>${Number(i.qte) || 1}</b><button type="button" onclick="prKitQte(${k},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKObjMove(-1)`, `prKObjMove(1)`, k > 0, k < n - 1)}</div>
     <div class="kd-sec">Dedans · ${sous.length} élément${sous.length > 1 ? 's' : ''}</div>
-    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="prKSubOpen(${k},${m})">${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
+    ${sous.length > 1 ? `<button type="button" class="kd-chg kd-multi" onclick="prKMulti(${k})">${PR.ksm && PR.ksm.k === k ? 'Annuler la sélection' : 'Choisir plusieurs'}</button>` : ''}
+    ${PR.ksm && PR.ksm.k === k ? prKBar() : ''}
+    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub ${prKSelOn(k, m) ? 'sel' : ''}"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="${PR.ksm && PR.ksm.k === k ? `prKSel(${k},${m})` : `prKSubOpen(${k},${m})`}">${PR.ksm && PR.ksm.k === k ? `<span class="kd-ck ${prKSelOn(k, m) ? 'on' : ''}"></span>` : ''}${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span></span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
       <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
       <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
     ${prKCompSec(k, -1, i)}
+    ${sous.length ? '' : `<button type="button" class="kd-act" onclick="prKMoveOpen([{k:${k},m:-1}])">${agIcon('transfer', 18)} Mettre dans un autre objet</button>`}
     <button type="button" class="kd-act" onclick="prKitDup(${k},-1)">${agIcon('copy', 18)} Dupliquer cet objet</button>
     <button type="button" class="kd-del" onclick="prKObjSuppr()">${agIcon('trash', 18)} ${i.de_kit ? 'Retirer ce sous-kit' : 'Supprimer cet objet'}</button>
     ${i.de_kit ? `<div class="kd-note" style="text-align:center">Copie du kit « ${E(i.de_kit)} » : le kit d'origine reste dans Mes kits.</div>` : ''}`;
@@ -1298,6 +1360,7 @@ function prKSubRender(){
     ${prKLieuSec(k, m, t)}
     <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">−</button><b>${Number(t.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKSubMove(-1)`, `prKSubMove(1)`, m > 0, m < n - 1)}</div>
     ${prKCompSec(k, m, t)}
+    <button type="button" class="kd-act" onclick="prKMoveOpen([{k:${k},m:${m}}])">${agIcon('transfer', 18)} Déplacer dans un autre objet</button>
     <button type="button" class="kd-act" onclick="prKitDup(${k},${m})">${agIcon('copy', 18)} Dupliquer cet élément</button>
     <button type="button" class="kd-del" onclick="prKSubSuppr()">${agIcon('trash', 18)} Supprimer cet élément</button>`;
   el.parentNode.scrollTop = y;
@@ -1962,6 +2025,7 @@ window.prRemisLieu = function(lieu){
   prRemise();
 };
 window.prRemise = function(){
+  prRemiseEntretien();
   const L = prTousARemettre(), old = document.getElementById('prRemise'), y = old ? old.scrollTop : 0;
   if(!L.length){ agCloseSheet('prRemise'); if(old) agToast('Tout est rangé dans son emplacement d\'origine'); prMajAccueil(); return; }
   const grp = new Map(); L.forEach(o => { const k = o.it.lieu || ''; if(!grp.has(k)) grp.set(k, []); grp.get(k).push(o); });
@@ -1982,7 +2046,7 @@ async function prPlanRemise(p){
     const fin = prSv(p).fin_at ? new Date() : (p.date_evt ? new Date(p.date_evt + 'T12:00:00') : null); if(!fin) return;
     const T = [];
     if(prSv(p).fin_at) T.push([new Date(Date.now() + 3 * 3600000), txt]);
-    [1, 2, 4, 7, 10].forEach(k => { const d = new Date(fin); d.setDate(d.getDate() + k); d.setHours(9, 0, 0, 0); T.push([d, txt]); });
+    [1, 2, 4, 6, 8, 10, 12, 14].forEach(k => { const d = new Date(fin); d.setDate(d.getDate() + k); d.setHours(9, 0, 0, 0); T.push([d, txt]); });
     const out = await prRapCreer(T);
     const cur = prGet(p.id) || p; await prSuiviSave(cur, { rap_remise: out });
   } catch(e){ console.warn('rappels remise', e); }
@@ -1992,6 +2056,26 @@ function prPlanRemiseSi(p){ const now = new Date().toISOString(); if(!(prSv(p).r
 async function prPlanRemiseStop(p){
   try { if((prSv(p).rap_remise || []).length){ await prRapSupprimer(p, 'rap_remise'); const cur = prGet(p.id) || p; await prSuiviSave(cur, { rap_remise: [] }); } } catch(e){}
 }
+
+// Les rappels continuent tant que quelque chose n'est pas remis : à chaque ouverture de l'app, si moins de 3 rappels restent à venir, on en programme d'autres (un tous les 2 jours, à 9 h)
+async function prRemiseEntretien(){
+  try {
+    const now = new Date().toISOString();
+    for(const p of PR.preps.slice()){
+      if(!prFiniRem(p)) continue;
+      const n = prARemettre(p).length, liste = prSv(p).rap_remise || [];
+      if(!n){ if(liste.length) await prPlanRemiseStop(p); continue; }
+      const futurs = liste.filter(r => r.due > now);
+      if(futurs.length >= 3) continue;
+      let d = futurs.length ? new Date(futurs[futurs.length - 1].due) : new Date();
+      const T = [], txt = `${p.titre} : remets ${n} chose${n > 1 ? 's' : ''} dans leur emplacement d'origine (ouvre la checklist, « Voir la liste »).`;
+      for(let i = futurs.length; i < 6; i++){ d = new Date(d); d.setDate(d.getDate() + (futurs.length || i ? 2 : 1)); d.setHours(9, 0, 0, 0); T.push([d, txt]); }
+      const out = await prRapCreer(T), cur = prGet(p.id) || p;
+      await prSuiviSave(cur, { rap_remise: futurs.concat(out) });
+    }
+  } catch(e){ console.warn('entretien rappels remise', e); }
+}
+window.prRemiseEntretien = prRemiseEntretien;
 // Carte sur l'accueil
 (function(){
   if(typeof agRenderDashMini !== 'function') return;
@@ -2047,7 +2131,7 @@ window.prKitSync = async function(id, kid, auto){
   await prSuiviSave(p, { kits_vus: vus }); prVueMaj(id); prRender(); agToast('Checklist mise à jour avec le kit');
 };
 
-setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.auth.getSession()).data : null; if(s && s.session){ await prCharger(); prMajAccueil(); if(document.getElementById('page-prep') && document.getElementById('page-prep').classList.contains('active')) prRender(); } } catch(e){} }, 1600);
+setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.auth.getSession()).data : null; if(s && s.session){ await prCharger(); prMajAccueil(); prRemiseEntretien(); if(document.getElementById('page-prep') && document.getElementById('page-prep').classList.contains('active')) prRender(); } } catch(e){} }, 1600);
 
 (function prCss(){
   if(document.getElementById('prCss')) return;
@@ -2219,6 +2303,10 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
+.kd-multi{margin:0 0 10px!important}
+.kd-ck{flex:none;width:24px;height:24px;border-radius:8px;border:2px solid var(--border);background:var(--card2);display:inline-block}.kd-ck.on{background:var(--accent);border-color:var(--accent);position:relative}.kd-ck.on::after{content:'';position:absolute;left:7px;top:2px;width:6px;height:12px;border:solid #111;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.kl-row.sel,.kd-sub.sel{outline:2px solid var(--accent)}
+.kd-bar{position:sticky;bottom:8px;z-index:3;margin:8px 0;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--accent);box-shadow:0 6px 20px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px}.kd-bar b{font-size:14px;color:var(--text)}.kd-bar div{display:flex;flex-wrap:wrap;gap:8px}.kd-bar button{flex:1 1 140px;height:46px;margin:0;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}.kd-bar button[disabled]{opacity:.45}
 .ck-q.ck-tmp{color:#f5a524;border:1px solid #f5a524;border-radius:99px;padding:2px 8px;font-size:11.5px;font-weight:800;background:transparent}
 .ck-it.ck-tempo{box-shadow:inset 3px 0 0 #f5a524}
 .rem-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:10px 12px}
