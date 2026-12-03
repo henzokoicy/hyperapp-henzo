@@ -10,8 +10,9 @@ function agIcon(n, s){ return '<i class="ic-' + n + '"></i>'; }
 function agSheet(id, html){ agCloseSheet(id); var d = document.createElement('div'); d.id = id; d.innerHTML = html; document.body.appendChild(d); return d; }
 function agCloseSheet(id){ var e = document.getElementById(id); if(e) e.remove(); }
 window.__toasts = []; function agToast(m){ window.__toasts.push(m); }
-async function dbUpdate(t, id, d){ return Object.assign({}, ((window.PR && PR.preps) || []).find(function(x){ return x.id === id; }) || {}, d); } async function dbInsert(t, d){ return d; } async function dbDelete(){ return true; }
-function agConfirm(){ return Promise.resolve(true); }
+async function dbUpdate(t, id, d){ return Object.assign({}, ((window.PR && PR.preps) || []).find(function(x){ return x.id === id; }) || {}, d); } window.__ins = []; async function dbInsert(t, d){ var r = Object.assign({ id: 100 + window.__ins.length }, d); window.__ins.push([t, r]); return r; } async function dbDelete(){ return true; }
+window.__conf = 0; function agConfirm(){ window.__conf++; return Promise.resolve(true); }
+var agRenderDashMini = function(){}; document.body.insertAdjacentHTML('beforeend', '<div id="agDashMini"><div class="ag-hello"></div></div>');
 function agPrompt(){ return Promise.resolve(''); }
 <\/script>
 <script src="/preparation.js"></script>`;
@@ -163,6 +164,72 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   t('Mes emplacements : arbre avec Carton solide, Sac à dos, Pochette et compteurs', /Carton solide/.test(e3) && /Sac à dos/.test(e3) && /Pochette/.test(e3) && /4 objets/.test(e3));
   await pg.evaluate(() => { PR.kits = []; prEmp('Pochette'); });
   t('Emplacement vide : message « il reste de la place »', /il reste de la place/.test(await pg.innerText('#prEmp')));
+
+  // ====== EMPLACEMENT TEMPORAIRE ET REMISE ======
+  await pg.evaluate(() => {
+    PR.lieuxDans = { 'Pochette': 'Sac photo' }; PR.lieuxPhotos = {}; PR.bases = {}; PR.kf = null; window.__ins.length = 0;
+    PR.kits = [{ id: 9, nom: 'Kit studio', lieu: 'Sac photo', items: [
+      { nom: 'Flash', qte: 1 },
+      { nom: 'Mini PC', qte: 1, sous: [{ nom: 'Chargeur', qte: 1 }, { nom: 'Souris', qte: 1, lieu: 'Pochette' }], comp: [{ nom: 'Housse', qte: 1 }] },
+      { nom: 'Trépied', qte: 1, lieu: 'Sac photo' }
+    ] }];
+    const d = new Date(); d.setDate(d.getDate() + 3);
+    PR.preps = [{ id: 2, titre: 'Voyage Abidjan', date_evt: d.toISOString().slice(0, 10), items: [], rappels: [], suivi: {} }];
+    prAjouterKit(2, 9); prVueMaj(2);
+  });
+  const L2 = () => pg.evaluate(() => PR.preps[0].items.map(i => ({ nom: i.nom, lieu: i.lieu || '', base: i.base_lieu === undefined ? null : i.base_lieu, id: i.id })));
+  const idDe = async n => (await L2()).find(x => x.nom === n).id;
+  t('Départ : le flash est dans son emplacement de base « Sac photo »', (await L2()).find(x => x.nom === 'Flash').lieu === 'Sac photo' && (await L2()).find(x => x.nom === 'Flash').base === null);
+  // une ligne : Flash -> Valise rouge
+  await pg.evaluate(id => prTempChoisir(2, id), await idDe('Flash'));
+  t('Ranger ailleurs : la liste propose les emplacements en arbre (Sac photo, Pochette)', /Sac photo/.test(await pg.innerText('#prTemp')) && /Pochette/.test(await pg.innerText('#prTemp')));
+  await pg.evaluate(() => prTempGo('Valise rouge'));
+  let F = (await L2()).find(x => x.nom === 'Flash');
+  t('Flash : maintenant dans « Valise rouge », sa base « Sac photo » est gardée', F.lieu === 'Valise rouge' && F.base === 'Sac photo');
+  t('Badge « Temporaire » et « Vient de Sac photo » sur la ligne', await pg.evaluate(() => { const r = document.querySelector('#prVueIn .ck-tempo'); return !!r && /Temporaire/.test(r.textContent) && /Vient de Sac photo/.test(r.textContent); }));
+  t('Le kit enregistré n\'est pas modifié', await pg.evaluate(() => !PR.kits[0].items[0].lieu && PR.kits[0].lieu === 'Sac photo'));
+  t('Des rappels téléphone sont programmés (table reminders)', await pg.evaluate(() => window.__ins.filter(x => x[0] === 'reminders' && /remets 1 chose/.test(x[1].text)).length) >= 3);
+  // un objet avec dedans : tout bouge sauf ce qui a son propre emplacement
+  await pg.evaluate(id => { prTempChoisir(2, id); prTempGo('Valise rouge'); }, await idDe('Mini PC'));
+  const M = await L2(); const g = n => M.find(x => x.nom === n);
+  t('Mini PC : l\'objet, son chargeur et sa housse partent dans la Valise rouge', g('Mini PC').lieu === 'Valise rouge' && g('Chargeur').lieu === 'Valise rouge' && g('Housse').lieu === 'Valise rouge' && g('Housse').base === 'Sac photo');
+  t('La souris (rangée à part dans la Pochette) ne bouge pas', g('Souris').lieu === 'Pochette' && g('Souris').base === null);
+  // plusieurs d'un coup
+  await pg.evaluate(() => prTempLot(2));
+  t('Plusieurs d\'un coup : la fenêtre s\'ouvre avec la liste des choses', /Flash/.test(await pg.innerText('#prTempLot')) && /Trépied/.test(await pg.innerText('#prTempLot')));
+  await pg.evaluate(id => prTempLotSel(id), await idDe('Trépied'));
+  await pg.evaluate(() => prTempLotDest('Carton du voyage'));
+  t('Bouton de confirmation actif et clair', /Ranger 1 chose dans « Carton du voyage »/.test(await pg.innerText('#prTempLot')) && await pg.evaluate(() => [...document.querySelectorAll('#prTempLot button')].some(b => /^Ranger 1 chose/.test(b.textContent.trim()) && !b.disabled)));
+  await pg.evaluate(() => prTempLotGo());
+  F = (await L2()).find(x => x.nom === 'Trépied');
+  t('Trépied : dans « Carton du voyage », vient de « Sac photo »', F.lieu === 'Carton du voyage' && F.base === 'Sac photo');
+  // un emplacement temporaire n'est PAS un « kit modifié »
+  await pg.evaluate(async () => { window.__conf = 0; await prKitSync(2, 9, true); });
+  t('Emplacement temporaire : la checklist ne propose pas « kit modifié : mettre à jour »', await pg.evaluate(() => window.__conf) === 0);
+  // pas d'alerte avant la fin de l'événement
+  t('Avant la fin de l\'événement : pas de carte ni de liste à remettre', await pg.evaluate(() => { agRenderDashMini(); return !document.getElementById('prDashRem') && !/à remettre dans leur emplacement/.test(document.getElementById('prVueIn').textContent); }));
+  // l'événement est fini (date passée)
+  await pg.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); PR.preps[0].date_evt = d.toISOString().slice(0, 10); prVueMaj(2); agRenderDashMini(); });
+  t('Événement passé : bandeau « à remettre dans leur emplacement d\'origine » dans la checklist', /à remettre dans leur emplacement d'origine/.test(await pg.innerText('#prVueIn')));
+  t('Carte sur l\'accueil : « 5 choses à remettre »', await pg.evaluate(() => { const c = document.getElementById('prDashRem'); return !!c && /5 choses à remettre/.test(c.textContent); }));
+  await pg.evaluate(() => prRemise());
+  const rem = await pg.innerText('#prRemise');
+  t('Liste à remettre : groupée par emplacement temporaire, avec « Remettre dans : Sac photo »', /Valise rouge/.test(rem) && /Carton du voyage/.test(rem) && /Remettre dans : Sac photo/.test(rem));
+  // un par un
+  await pg.evaluate(id => prRemis(2, id), await idDe('Trépied'));
+  F = (await L2()).find(x => x.nom === 'Trépied');
+  t('Trépied remis : retour dans « Sac photo », plus de badge', F.lieu === 'Sac photo' && F.base === null);
+  // par emplacement
+  await pg.evaluate(() => prRemisLieu('Valise rouge'));
+  const apres = await L2();
+  t('Tout ce qui était dans la Valise rouge est remis dans « Sac photo »', ['Flash', 'Mini PC', 'Chargeur', 'Housse'].every(n => apres.find(x => x.nom === n).lieu === 'Sac photo' && apres.find(x => x.nom === n).base === null));
+  t('Plus rien à remettre : la liste se ferme, les alertes s\'arrêtent', await pg.evaluate(() => !document.getElementById('prRemise') && PR.preps[0].items.every(i => i.base_lieu === undefined)));
+  // ligne à la main : emplacement retenu
+  await pg.evaluate(() => { prVueMaj(2); document.getElementById('prAddNom').value = 'Batterie externe'; document.getElementById('prAddTemp').checked = false; prAjouter(2); });
+  const bid = await idDe('Batterie externe');
+  await pg.evaluate(id => { prTempChoisir(2, id); prTempGo('Sac photo'); }, bid);
+  t('Ligne à la main sans base : l\'emplacement choisi devient son emplacement (pas temporaire)', (await L2()).find(x => x.nom === 'Batterie externe').lieu === 'Sac photo' && (await L2()).find(x => x.nom === 'Batterie externe').base === null);
+  t('Cet emplacement est retenu pour la prochaine fois', await pg.evaluate(() => PR.bases['batterie externe']) === 'Sac photo');
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);
   console.log(`\n${ok} OK, ${ko} ECHEC`); await br.close(); srv.close(); process.exit(ko ? 1 : 0);
 })();

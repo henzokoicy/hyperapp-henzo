@@ -369,9 +369,9 @@ function prGroupes(p){
 const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.filter(i => i.pris).length, total: u.length }; };
 function prRowHtml(p, it){
   const tgt = it.comp_de ? p.items.find(x => x.id === it.comp_de) : null, nbc = prCompsDe(p, it).length;
-  const id = p.id, sub = [tgt ? 'Complément de ' + E(tgt.nom) : '', it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(PR.vue === 'grand' ? it.lieu : prChemin(it.lieu)) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
-  const sl = it.chef ? prSousDe(p, it) : [], badge = (it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '') + (nbc ? `<span class="ck-q ck-in" title="Part toujours avec lui">+ ${nbc} complément${nbc > 1 ? 's' : ''}</span>` : '');
-  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''} ${it.comp_de ? 'ck-comp' : ''} ${!it.pris && !it.inutile && prBloque(p, it).length ? 'ck-attend' : ''}" data-iid="${it.id}" data-sur="${it.sur_id || ''}"${prLSt(it.lieu)}>
+  const id = p.id, sub = [tgt ? 'Complément de ' + E(tgt.nom) : '', it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', prTempMis(it) ? agIcon('refresh', 13) + ' Vient de ' + E(prChemin(it.base_lieu)) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(PR.vue === 'grand' ? it.lieu : prChemin(it.lieu)) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
+  const sl = it.chef ? prSousDe(p, it) : [], badge = (it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '') + (prTempMis(it) ? `<span class="ck-q ck-tmp" title="Emplacement temporaire pour cet événement">Temporaire</span>` : '') + (nbc ? `<span class="ck-q ck-in" title="Part toujours avec lui">+ ${nbc} complément${nbc > 1 ? 's' : ''}</span>` : '');
+  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''} ${it.comp_de ? 'ck-comp' : ''} ${prTempMis(it) ? 'ck-tempo' : ''} ${!it.pris && !it.inutile && prBloque(p, it).length ? 'ck-attend' : ''}" data-iid="${it.id}" data-sur="${it.sur_id || ''}"${prLSt(it.lieu)}>
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
       <span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       ${it.photo ? `<img class="ck-pic" src="${E(it.photo)}" alt="" onclick="prImgVoir(${id},'${it.id}',event)">` : ''}<span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>
@@ -384,6 +384,8 @@ function prRowHtml(p, it){
       <span class="ck-mv"><button type="button" class="ck-btn" onclick="prMonter(${id},'${it.id}',-1)">${agIcon('up', 14)} Monter</button><button type="button" class="ck-btn" onclick="prMonter(${id},'${it.id}',1)">${agIcon('down', 14)} Descendre</button></span>
       <button type="button" class="ck-btn" onclick="prDupliquer(${id},'${it.id}')">${agIcon('copy', 14)} Dupliquer</button>
       <button type="button" class="ck-btn" onclick="prImg(${id},'${it.id}')">${agIcon('camera', 14)} ${it.photo ? 'Changer la photo' : 'Ajouter une photo'}</button>
+      ${it.inutile ? '' : `<button type="button" class="ck-btn" onclick="prTempChoisir(${id},'${it.id}')">${agIcon('bag', 14)} ${prTempMis(it) ? 'Changer l\'emplacement temporaire' : 'Ranger ailleurs pour cet événement'}</button>`}
+      ${prTempMis(it) ? `<button type="button" class="ck-btn" onclick="prRemis(${id},'${it.id}')">${agIcon('refresh', 14)} Remis dans son emplacement d'origine</button>` : ''}
       ${it.inutile ? '' : `<button type="button" class="ck-btn" onclick="prPose(${id},'${it.id}')">${agIcon('pin', 14)} ${it.pose ? 'Changer l\'endroit' : 'Je l\'ai posé à…'}</button>`}
       ${it.inutile ? `<button type="button" class="ck-btn" onclick="prRemettre(${id},'${it.id}')">${agIcon('refresh', 14)} Remettre dans la liste</button>` : `<button type="button" class="ck-btn" onclick="prPasBesoin(${id},'${it.id}')">Pas besoin cette fois</button>`}
       <button type="button" class="ck-btn dng" onclick="prRetirer(${id},'${it.id}')">Retirer</button>
@@ -406,6 +408,7 @@ function prVueMaj(id){
     <div class="ck-ready" id="ckReady" ${PR.pret[id] ? '' : 'hidden'}>${agIcon('check', 16)} Prêt ! Tout est pris. Bon départ.</div>
     <div class="ck-acts">
       <button class="ck-big ok" id="ckQuizBtn" onclick="prQuiz(${id})" ${S.reste.length ? '' : 'hidden'}>As-tu pris ?<small id="ckQuizN">${S.reste.length} à vérifier</small></button>
+      ${p.items.length ? `<button class="ck-big" onclick="prTempLot(${id})">${agIcon('bag', 18)} Ranger ailleurs (plusieurs)</button>` : ''}
       <button class="ck-big" onclick="prRappels(${id})">${agIcon('calendar', 18)} Rappels${p.rappels.filter(r => r.due >= new Date().toISOString()).length ? ` (${p.rappels.filter(r => r.due >= new Date().toISOString()).length})` : ''}</button>
       ${fini || p.statut === 'finie' ? `<button class="ck-big" onclick="prBilan(${id})">${p.bilan ? 'Voir le bilan' : 'Faire le bilan'}</button>` : ''}
     </div>
@@ -624,7 +627,7 @@ window.prAjouter = function(id){
   const p = prGet(id), n = document.getElementById('prAddNom'); if(!p || !n) return;
   const nom = nd(n.value.trim()); if(!nom) return;
   const temp = !!(document.getElementById('prAddTemp') || {}).checked;
-  p.items.push({ id: uid(), nom, qte: Math.max(1, Math.round(Number(document.getElementById('prAddQte').value) || 1)), pris: false, cat: 'Ajouts', ...(temp ? { temp: true } : {}) });
+  p.items.push({ id: uid(), nom, qte: Math.max(1, Math.round(Number(document.getElementById('prAddQte').value) || 1)), pris: false, cat: 'Ajouts', ...(PR.bases[nom.toLowerCase()] ? { lieu: PR.bases[nom.toLowerCase()] } : {}), ...(temp ? { temp: true } : {}) });
   prApres(p);
   setTimeout(() => { const x = document.getElementById('prAddNom'); if(x) x.focus(); }, 30);
 };
@@ -863,6 +866,7 @@ PR.lieuxDans = PR.lieuxDans || {}; PR.lieuxPhotos = PR.lieuxPhotos || {}; PR.lie
 try { PR.lieuxDans = JSON.parse(localStorage.getItem(PR_LX_LS) || '{}') || {}; } catch(e){ PR.lieuxDans = {}; }
 try { PR.lieuxPhotos = JSON.parse(localStorage.getItem('pr_lieux_ph') || '{}') || {}; } catch(e){ PR.lieuxPhotos = {}; }
 try { PR.lieuxCouleur = JSON.parse(localStorage.getItem('pr_lieux_col') || '{}') || {}; } catch(e){ PR.lieuxCouleur = {}; }
+try { PR.bases = JSON.parse(localStorage.getItem('pr_bases') || '{}') || {}; } catch(e){ PR.bases = {}; }
 // Une couleur pour chaque sac : attribuée toute seule, jamais la même que celle d'un autre (tant qu'il en reste), modifiable
 const PR_PAL = ['#b4f13c', '#ff9f43', '#4da3ff', '#ff6b9d', '#a98bff', '#2ed3b7', '#ffd23f', '#ff6b5a', '#5ee0ff', '#c49a6c', '#8be0a4', '#e08bf0'];
 function prLCol(nom){
@@ -883,7 +887,7 @@ async function prLieuxSauver(){
   try {
     const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null; if(!u) return;
     const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', u.id).maybeSingle();
-    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_lieux: PR.lieuxDans, checklist_lieux_photos: PR.lieuxPhotos, checklist_lieux_couleurs: PR.lieuxCouleur });
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_lieux: PR.lieuxDans, checklist_lieux_photos: PR.lieuxPhotos, checklist_lieux_couleurs: PR.lieuxCouleur, checklist_bases: PR.bases });
     if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
     else await sb.from('user_settings').upsert({ user_id: u.id, user_preferences: prefs }, { onConflict: 'user_id' });
   } catch(e){ console.warn('lieux', e); }
@@ -900,6 +904,8 @@ async function prModelesCharger(){
       if(lc && typeof lc === 'object'){ PR.lieuxCouleur = Object.assign({}, lc, PR.lieuxCouleur); try { localStorage.setItem('pr_lieux_col', JSON.stringify(PR.lieuxCouleur)); } catch(e){} }
       const lp = data && data.user_preferences && data.user_preferences.checklist_lieux_photos;
       if(lp && typeof lp === 'object'){ PR.lieuxPhotos = lp; try { localStorage.setItem('pr_lieux_ph', JSON.stringify(lp)); } catch(e){} }
+      const bs = data && data.user_preferences && data.user_preferences.checklist_bases;
+      if(bs && typeof bs === 'object'){ PR.bases = Object.assign({}, bs, PR.bases); try { localStorage.setItem('pr_bases', JSON.stringify(PR.bases)); } catch(e){} }
       const m = data && data.user_preferences && data.user_preferences.checklist_modeles;
       if(m && typeof m === 'object'){ PR.modeles = m; try { localStorage.setItem(PR_MOD_LS, JSON.stringify(m)); } catch(e){} }
     }
@@ -1758,8 +1764,9 @@ function prAFini(p){ // la date (et l'heure de fin) est passée mais tu n'as pas
   const s = prSnoozeLire()[p.id]; return !(s && s > Date.now());
 }
 function prBandeau(p){
-  if(prAFini(p)) return `<div class="ck-ask"><b>Ton événement est-il terminé ?</b><span>Dis-le-moi : je te prépare la vérification du retour (ce qui est rentré, ce qu'il reste à récupérer).</span><div><button type="button" class="ck-big ok" onclick="prTermine(${p.id})">Oui, terminé</button><button type="button" class="ck-big" onclick="prPasEncore(${p.id})">Pas encore</button></div></div>`;
-  return '';
+  const rem = prRemBandeau(p);
+  if(prAFini(p)) return rem + `<div class="ck-ask"><b>Ton événement est-il terminé ?</b><span>Dis-le-moi : je te prépare la vérification du retour (ce qui est rentré, ce qu'il reste à récupérer).</span><div><button type="button" class="ck-big ok" onclick="prTermine(${p.id})">Oui, terminé</button><button type="button" class="ck-big" onclick="prPasEncore(${p.id})">Pas encore</button></div></div>`;
+  return rem;
 }
 window.prPasEncore = function(id){ const o = prSnoozeLire(); o[id] = Date.now() + 2 * 3600000; try { localStorage.setItem('pr_snooze', JSON.stringify(o)); } catch(e){} prVueMaj(id); prMajAccueil(); agToast('Je te redemande plus tard'); };
 window.prTermine = async function(id){
@@ -1767,6 +1774,7 @@ window.prTermine = async function(id){
   const rap = await prPlanRetour(p); const cur = prGet(id) || p;
   const r = await prSuiviSave(cur, { fin_at: new Date().toISOString(), retour_at: null, rap_jour: [], rap_retour: rap });
   if(!r) return;
+  if(prARemettre(cur).length) await prPlanRemise(prGet(id) || cur);
   PR.depart = false; PR.open = null; prVueMaj(id); prRender(); prMajAccueil(); agToast('Événement terminé : vérifie le retour');
 };
 window.prRouvrir = async function(id){
@@ -1795,6 +1803,7 @@ function prRetourHtml(p){
   const cats = new Map(); autres.forEach(i => { const k = i.cat || 'Essentiel'; if(!cats.has(k)) cats.set(k, []); cats.get(k).push(i); });
   const mq = L.filter(i => i.ret === 'manque');
   return `<h3>${E(p.titre)} : le retour</h3>
+    ${prRemBandeau(p)}
     <div class="ag-hint" style="margin-top:0">${fait ? 'Retour terminé.' : 'L\'événement est terminé. Vérifie que tout est rentré.'}</div>
     <div class="ck-hero ${niv}" id="ckHero"><div class="ck-ring" style="--p:${pct}"><b>${pct}%</b></div><div class="ck-ht"><b class="ck-hn">${fait ? (S.manque ? S.manque + ' manquant' + (S.manque > 1 ? 's' : '') : 'Tout est rentré') : (S.ok === S.total && S.total ? 'Tout est rentré' : 'Retour en cours')}</b><span class="ck-hs">${S.ok} sur ${S.total} rentrés${S.manque ? ' · ' + S.manque + ' manquant' + (S.manque > 1 ? 's' : '') : ''}</span><div class="ck-bar"><i style="width:${pct}%"></i></div></div></div>
     ${rec.length ? `<div class="ck-alerte">${agIcon('pin', 16)} Il reste ${rec.length} chose${rec.length > 1 ? 's' : ''} à récupérer sur place.</div>` : ''}
@@ -1857,6 +1866,150 @@ function prRetoursAttente(){
 })();
 
 
+
+// ----- Emplacement de base et emplacement TEMPORAIRE (voyage, événement) -----
+// Une ligne de checklist a son emplacement (lieu). Si tu la ranges ailleurs pour l'événement, l'ancien est gardé dans base_lieu : badge « Temporaire »,
+// « Vient de… », puis une alerte après l'événement jusqu'à ce que tout soit remis dans son emplacement d'origine.
+const prTempMis = it => typeof it.base_lieu === 'string' && it.base_lieu !== (it.lieu || '');
+const prFiniRem = p => !!(prSv(p).fin_at || p.statut === 'finie' || (p.date_evt && jours(p.date_evt) < 0));
+const prARemettre = p => p.items.filter(prTempMis);
+function prTousARemettre(){ const out = []; PR.preps.forEach(p => { if(prFiniRem(p)) prARemettre(p).forEach(it => out.push({ p, it })); }); return out; }
+function prBasesSauver(){ try { localStorage.setItem('pr_bases', JSON.stringify(PR.bases)); } catch(e){} prLieuxSauver(); }
+function prRemBandeau(p){
+  if(!prFiniRem(p)) return '';
+  const n = prARemettre(p).length; if(!n) return '';
+  return `<div class="ck-alerte">${agIcon('refresh', 16)} ${n} chose${n > 1 ? 's' : ''} à remettre dans leur emplacement d'origine. <button type="button" class="ck-gall" onclick="prRemise()">Voir la liste</button></div>`;
+}
+// Range une ligne (et, pour un objet, ce qu'il y a dedans et ses compléments restés au même endroit) dans un autre emplacement
+function prTempApplique(p, it, lieu){
+  lieu = nd(String(lieu || '').trim());
+  const ancien = it.lieu || '', cibles = [it];
+  if(it.chef) p.items.forEach(x => { if(x.sur_id === it.chef && x !== it && (x.lieu || '') === ancien) cibles.push(x); });
+  const base = cibles.slice();
+  p.items.forEach(x => { if(x.comp_de && base.some(b => b.id === x.comp_de) && (x.lieu || '') === ancien) cibles.push(x); });
+  cibles.forEach(c => {
+    const orig = typeof c.base_lieu === 'string' ? c.base_lieu : (c.lieu || '');
+    if(!lieu || lieu === orig){ if(typeof c.base_lieu === 'string'){ if(orig) c.lieu = orig; else delete c.lieu; delete c.base_lieu; } return; }
+    if(typeof c.base_lieu !== 'string' && c.lieu) c.base_lieu = c.lieu; // il avait un emplacement de base : le nouveau est temporaire
+    c.lieu = lieu;
+  });
+  if(!it.kit_id && lieu){ PR.bases[String(it.nom || '').toLowerCase()] = lieu; prBasesSauver(); } // une ligne à la main retient son emplacement
+  return cibles.length;
+}
+function prTempBloc(id, sel, dest, hdl, tr){
+  const noms = prEmpNoms(), arbre = prArbre(noms);
+  return arbre.map(({ nom, niv }) => `<button type="button" class="ck-big lx-main lx-two ${nom === dest ? 'ok' : ''}" style="margin-left:${Math.min(niv, 6) * 14}px;--lc:${prLCol(nom)}" onclick="${hdl}(${E(JSON.stringify(nom))})">${prLieuImg(nom, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(nom)}</b><small>${PR.lieuxDans[nom] ? 'dans ' + E(PR.lieuxDans[nom]) : 'grand emplacement'}</small></span></button>`).join('');
+}
+window.prTempChoisir = function(id, iid){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
+  PR.tp = { id, iid };
+  const mis = prTempMis(it), base = mis ? it.base_lieu : (it.lieu || '');
+  agSheet('prTemp', `<h3>Ranger « ${E(it.nom)} » ailleurs</h3>
+    <div class="ag-hint" style="margin-top:0">${base ? `Son emplacement de base est « ${E(prChemin(base))} ». Pour cet événement, tu le ranges dans un autre emplacement : l'app te dira de le remettre à sa place après.` : 'Cette ligne n\'a pas encore d\'emplacement de base : celui que tu choisis devient son emplacement.'}</div>
+    ${mis ? `<button type="button" class="ck-big ok" onclick="prTempGo('')">Revenir à son emplacement d'origine : ${E(prChemin(it.base_lieu))}</button>` : ''}
+    <div class="ph-btns" style="margin-top:10px">${prTempBloc(id, null, it.lieu || '', 'prTempGo')}</div>
+    <label for="prTpN">Un nouvel emplacement</label>
+    <div class="kc-add"><input id="prTpN" data-iac-off placeholder="Ex : Valise rouge, Carton du voyage" onkeydown="if(event.key==='Enter')prTempGo(this.value)"><button type="button" onclick="prTempGo(document.getElementById('prTpN').value)">Choisir</button></div>`);
+};
+window.prTempGo = function(v){
+  const o = PR.tp || {}, p = prGet(o.id), it = p && p.items.find(x => x.id === o.iid); if(!it) return;
+  v = nd(String(v || '').trim());
+  const avant = (it.lieu || '');
+  prTempApplique(p, it, v);
+  agCloseSheet('prTemp'); PR.open = null; prSauverItems(p); prVueMaj(p.id); prMajAccueil();
+  if(prTempMis(it)){ agToast(`« ${it.nom} » : ${prChemin(it.lieu)} (temporaire, vient de ${prChemin(it.base_lieu)})`); prPlanRemiseSi(p); }
+  else agToast(v && v !== avant ? `« ${it.nom} » est rangé dans « ${v} »` : 'Remis dans son emplacement d\'origine');
+  if(!prARemettre(p).length) prPlanRemiseStop(p);
+};
+// Plusieurs choses d'un coup : 1) on coche, 2) on choisit l'emplacement
+window.prTempLot = function(id){ if(!prGet(id)) return; PR.tl = { id, sel: new Set(), dest: '' }; prTempLotRender(); };
+function prTempLotRender(){
+  const o = PR.tl, p = o && prGet(o.id); if(!p) return;
+  const old = document.getElementById('prTempLot'), y = old ? old.scrollTop : 0;
+  const L = p.items.filter(x => !x.inutile && !x.comp_de && !(x.sur_id && !x.chef));
+  const sh = agSheet('prTempLot', `<h3>Ranger plusieurs choses ailleurs</h3>
+    <div class="ag-hint" style="margin-top:0">Pour cet événement seulement. Un objet part avec ce qu'il y a dedans. Après l'événement, l'app te dit de tout remettre à sa place.</div>
+    <div class="kd-sec">1. Les choses à déplacer</div>
+    <div class="ph-btns">${L.map(x => `<button type="button" class="ck-big kcl-r ${o.sel.has(x.id) ? 'ok' : ''}" onclick="prTempLotSel('${x.id}')"><span class="lx-n"><b>${o.sel.has(x.id) ? '✓ ' : ''}${E(x.nom)}</b><small>${x.lieu ? E(prChemin(x.lieu)) : 'Pas d\'emplacement'}</small></span></button>`).join('') || '<div class="kd-vide">Rien dans cette checklist.</div>'}</div>
+    <div class="kd-sec">2. Le nouvel emplacement${o.dest ? ' : ' + E(o.dest) : ''}</div>
+    <div class="ph-btns">${prTempBloc(o.id, null, o.dest, 'prTempLotDest')}</div>
+    <div class="kc-add"><input id="prTlN" data-iac-off placeholder="Ou un nouvel emplacement" onkeydown="if(event.key==='Enter')prTempLotDest(this.value)"><button type="button" onclick="prTempLotDest(document.getElementById('prTlN').value)">Choisir</button></div>
+    <button type="button" class="ck-big ok" style="margin-top:12px" ${o.sel.size && o.dest ? '' : 'disabled'} onclick="prTempLotGo()">${o.sel.size && o.dest ? `Ranger ${o.sel.size} chose${o.sel.size > 1 ? 's' : ''} dans « ${E(o.dest)} »` : 'Choisis des choses et un emplacement'}</button>`);
+  if(sh) sh.scrollTop = y;
+}
+window.prTempLotSel = function(iid){ const o = PR.tl; if(!o) return; if(o.sel.has(iid)) o.sel.delete(iid); else o.sel.add(iid); prTempLotRender(); };
+window.prTempLotDest = function(v){ const o = PR.tl; if(!o) return; v = nd(String(v || '').trim()); if(v) o.dest = v; prTempLotRender(); };
+window.prTempLotGo = function(){
+  const o = PR.tl, p = o && prGet(o.id); if(!p || !o.sel.size || !o.dest) return;
+  let n = 0; p.items.filter(x => o.sel.has(x.id)).forEach(x => { prTempApplique(p, x, o.dest); n++; });
+  agCloseSheet('prTempLot'); prSauverItems(p); prVueMaj(p.id); prMajAccueil();
+  agToast(`${n} chose${n > 1 ? 's' : ''} rangée${n > 1 ? 's' : ''} dans « ${o.dest} » pour cet événement`); PR.tl = null;
+  if(prARemettre(p).length) prPlanRemiseSi(p); else prPlanRemiseStop(p);
+};
+// ----- Après l'événement : tout remettre dans son emplacement d'origine -----
+window.prRemis = function(id, iid, silencieux){
+  const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it || !prTempMis(it)) return;
+  if(it.base_lieu) it.lieu = it.base_lieu; else delete it.lieu;
+  delete it.base_lieu;
+  prSauverItems(p); prMajAccueil();
+  if(!prARemettre(p).length) prPlanRemiseStop(p);
+  if(!silencieux){ agToast(`« ${it.nom} » est remis : ${it.lieu ? prChemin(it.lieu) : 'emplacement d\'origine'}`); prVueMaj(id); if(document.getElementById('prRemise')) prRemise(); }
+};
+window.prRemisLieu = function(lieu){
+  const L = prTousARemettre().filter(({ it }) => (it.lieu || '') === lieu);
+  L.forEach(({ p, it }) => prRemis(p.id, it.id, true));
+  agToast(`${L.length} chose${L.length > 1 ? 's' : ''} remise${L.length > 1 ? 's' : ''} dans leur emplacement d'origine`);
+  prRemise();
+};
+window.prRemise = function(){
+  const L = prTousARemettre(), old = document.getElementById('prRemise'), y = old ? old.scrollTop : 0;
+  if(!L.length){ agCloseSheet('prRemise'); if(old) agToast('Tout est rangé dans son emplacement d\'origine'); prMajAccueil(); return; }
+  const grp = new Map(); L.forEach(o => { const k = o.it.lieu || ''; if(!grp.has(k)) grp.set(k, []); grp.get(k).push(o); });
+  const sh = agSheet('prRemise', `<h3>À remettre dans leur emplacement d'origine</h3>
+    <div class="ag-hint" style="margin-top:0">Ces choses ont quitté leur emplacement pour un événement. Remets-les où elles vivent d'habitude, puis confirme.</div>
+    ${[...grp].map(([lieu, a]) => `<div class="ck-grp"><div class="ck-gt"><b>${agIcon('bag', 14)} Dans « ${E(lieu ? prChemin(lieu) : 'sans emplacement')} » (temporaire)</b><span class="ck-gc">${a.length}</span></div>
+        <div class="ck-gb"><button type="button" class="ck-gall" onclick="prRemisLieu(${E(JSON.stringify(lieu))})">Tout ce qui est dans « ${E(lieu || 'cet emplacement')} » est remis</button></div></div>
+      ${a.map(({ p, it }) => `<div class="ck-it ck-tempo"${prLSt(it.base_lieu)}><div class="ck-main rem-main">${prLieuImg(it.base_lieu, 40) || `<span class="kl-ph kl-pi">${agIcon('bag', 18)}</span>`}<span class="ck-nm"><span class="ck-t">${E(it.nom)}</span><span class="ck-s">Remettre dans : ${E(prChemin(it.base_lieu))} · ${E(p.titre)}</span></span>${Number(it.qte) > 1 ? `<span class="ck-q">×${Number(it.qte)}</span>` : ''}</div><button type="button" class="ck-more ck-mq" onclick="prRemis(${p.id},'${it.id}')">Remis</button></div>`).join('')}`).join('')}`);
+  if(sh) sh.scrollTop = y;
+};
+// Rappels sur le téléphone (table reminders existante) : le lendemain de l'événement, puis tous les 2-3 jours, jusqu'à ce que tout soit remis
+async function prPlanRemise(p){
+  try {
+    if(!p) return;
+    await prRapSupprimer(p, 'rap_remise');
+    const n = prARemettre(p).length; if(!n){ const c0 = prGet(p.id) || p; await prSuiviSave(c0, { rap_remise: [] }); return; }
+    const txt = `${p.titre} : remets ${n} chose${n > 1 ? 's' : ''} dans leur emplacement d'origine (ouvre la checklist, « Voir la liste »).`;
+    const fin = prSv(p).fin_at ? new Date() : (p.date_evt ? new Date(p.date_evt + 'T12:00:00') : null); if(!fin) return;
+    const T = [];
+    if(prSv(p).fin_at) T.push([new Date(Date.now() + 3 * 3600000), txt]);
+    [1, 2, 4, 7, 10].forEach(k => { const d = new Date(fin); d.setDate(d.getDate() + k); d.setHours(9, 0, 0, 0); T.push([d, txt]); });
+    const out = await prRapCreer(T);
+    const cur = prGet(p.id) || p; await prSuiviSave(cur, { rap_remise: out });
+  } catch(e){ console.warn('rappels remise', e); }
+}
+window.prPlanRemise = prPlanRemise;
+function prPlanRemiseSi(p){ const now = new Date().toISOString(); if(!(prSv(p).rap_remise || []).some(r => r.due > now)) prPlanRemise(p); }
+async function prPlanRemiseStop(p){
+  try { if((prSv(p).rap_remise || []).length){ await prRapSupprimer(p, 'rap_remise'); const cur = prGet(p.id) || p; await prSuiviSave(cur, { rap_remise: [] }); } } catch(e){}
+}
+// Carte sur l'accueil
+(function(){
+  if(typeof agRenderDashMini !== 'function') return;
+  const ap = agRenderDashMini;
+  agRenderDashMini = function(){
+    const r = ap.apply(this, arguments);
+    try {
+      const el = document.getElementById('agDashMini'); if(!el) return r;
+      const old = document.getElementById('prDashRem'); if(old) old.remove();
+      const L = prTousARemettre(); if(!L.length) return r;
+      const d = document.createElement('div'); d.id = 'prDashRem'; d.className = 'crm-fete pr-dash debut'; d.onclick = () => prRemise();
+      d.innerHTML = `<div class="ic">${agIcon('refresh')}</div><div class="d"><b>${L.length} chose${L.length > 1 ? 's' : ''} à remettre dans leur emplacement d'origine</b><span>${E(L.slice(0, 3).map(({ it }) => it.nom).join(', '))}${L.length > 3 ? '...' : ''} : touche pour voir la liste.</span></div>${agIcon('chev', 16)}`;
+      const ref = el.querySelector('.ag-hello'); if(ref && ref.nextSibling) el.insertBefore(d, ref.nextSibling); else el.insertBefore(d, el.firstChild);
+    } catch(e){ console.warn('prep remise dash', e); }
+    return r;
+  };
+})();
+
 // ----- Garder une checklist à jour avec son kit -----
 function prKitDiff(p, k){
   const exp = prItemsDuKit(k), cur = p.items.filter(i => i.kit_id === k.id);
@@ -1865,7 +2018,7 @@ function prKitDiff(p, k){
   exp.forEach(e => {
     let c = e.kref && parK.get(e.kref);
     if(!c) c = cur.find(i => !used.has(i) && !i.kref && i.nom === e.nom && (i.detail || '') === (e.detail || '')) || null;
-    if(c){ used.add(c); pairs.push([e, c]); idmap.set(e.id, c.id); if(c.nom !== e.nom || (c.detail || '') !== (e.detail || '') || (c.photo || '') !== (e.photo || '') || (c.lieu || '') !== (e.lieu || '') || (Number(c.qte) || 1) !== (Number(e.qte) || 1)) change.push([e, c]); }
+    if(c){ used.add(c); pairs.push([e, c]); idmap.set(e.id, c.id); if(c.nom !== e.nom || (c.detail || '') !== (e.detail || '') || (c.photo || '') !== (e.photo || '') || ((typeof c.base_lieu === 'string' ? c.base_lieu : c.lieu) || '') !== (e.lieu || '') || (Number(c.qte) || 1) !== (Number(e.qte) || 1)) change.push([e, c]); }
     else if(!(e.kref && vus.has(e.kref))) ajout.push(e);
   });
   const retire = cur.filter(c => !used.has(c) && c.kref && !exp.some(e => e.kref === c.kref));
@@ -1878,7 +2031,7 @@ window.prKitSync = async function(id, kid, auto){
   const lignes = [d.ajout.length ? `${d.ajout.length} à ajouter (${d.ajout.slice(0, 3).map(x => x.nom).join(', ')}${d.ajout.length > 3 ? '...' : ''})` : '', d.retire.length ? `${d.retire.length} à retirer (${d.retire.slice(0, 3).map(x => x.nom).join(', ')}${d.retire.length > 3 ? '...' : ''})` : '', d.change.length ? `${d.change.length} à mettre à jour (nom, photo, rangement…)` : ''].filter(Boolean);
   if(!await prAsk(`Le kit « ${k.nom} » a changé. Mettre à jour cette checklist ?\n\n- ${lignes.join('\n- ')}\n\nTes cases cochées sont gardées.`)) return;
   // mises à jour des choses déjà présentes
-  d.pairs.forEach(([e, c]) => { c.kref = e.kref; c.nom = e.nom; c.qte = e.qte; if(e.detail) c.detail = e.detail; else delete c.detail; if(e.photo) c.photo = e.photo; else delete c.photo; if(e.lieu) c.lieu = e.lieu; else delete c.lieu; });
+  d.pairs.forEach(([e, c]) => { c.kref = e.kref; c.nom = e.nom; c.qte = e.qte; if(e.detail) c.detail = e.detail; else delete c.detail; if(e.photo) c.photo = e.photo; else delete c.photo; if(typeof c.base_lieu === 'string'){ if(e.lieu) c.base_lieu = e.lieu; } else if(e.lieu) c.lieu = e.lieu; else delete c.lieu; });
   // sacs (groupes) : un nouvel élément dedans rejoint l'objet déjà présent
   const sid = new Map(); d.pairs.forEach(([e, c]) => { if(e.chef && c.sur_id) sid.set(e.chef, c.sur_id); });
   const neufs = d.ajout.map(e => { const c = { ...e }; if(c.sur_id && sid.has(c.sur_id)) c.sur_id = sid.get(c.sur_id); if(c.chef && sid.has(c.chef)) c.chef = sid.get(c.chef); if(c.comp_de && d.idmap.has(c.comp_de)) c.comp_de = d.idmap.get(c.comp_de); return c; });
@@ -2066,6 +2219,9 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
+.ck-q.ck-tmp{color:#f5a524;border:1px solid #f5a524;border-radius:99px;padding:2px 8px;font-size:11.5px;font-weight:800;background:transparent}
+.ck-it.ck-tempo{box-shadow:inset 3px 0 0 #f5a524}
+.rem-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:10px 12px}
 .emp-path{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 10px;color:var(--muted);font-size:14px}.emp-path b{color:var(--text)}.emp-path button{background:none;border:0;padding:6px 4px;margin:0;width:auto!important;color:var(--accent);font-size:14px;cursor:pointer;text-decoration:underline}
 .emp-cnt{display:flex;flex-direction:column;gap:2px;margin:0 0 6px;padding:14px;border-radius:16px;background:var(--card2);border:1px solid var(--border)}.emp-cnt b{font-size:22px;color:var(--text)}.emp-cnt span{font-size:13px;color:var(--muted)}
 .emp-r{margin:0 0 8px!important}

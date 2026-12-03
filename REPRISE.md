@@ -255,3 +255,11 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Test : `tests/test_emplacements.js` (44 contrôles, ajouté à `tout-lancer.sh`).
 - **À tester par Henzo** (rendu réel sur téléphone) : l'arbre dans « Déplacer vers… », l'écran Contenu, les compléments dans une vraie checklist de séance, l'ordre/monter-descendre avec compléments, la mise à jour « Kit modifié » avec compléments.
 - Idées pas faites : glisser-déposer entre objets, déplacer plusieurs éléments à la fois (« Choisir plusieurs »), compléments avec leur propre photo/emplacement, mettre le contenu d'un emplacement dans la préparation par emplacement avec les petits emplacements groupés.
+
+## 30. EMPLACEMENT DE BASE ET EMPLACEMENT TEMPORAIRE (décembre 2026, preparation.js v43)
+- Une ligne de checklist a son emplacement (`lieu`, venu du kit). « **Ranger ailleurs pour cet événement** » (options ⋯ d'une ligne, ou **Ranger ailleurs (plusieurs)** en lot) : l'ancien emplacement est gardé dans `base_lieu`, la ligne prend un **badge « Temporaire »** et « Vient de … ». Un objet emmène ses éléments dedans et ses compléments (ceux restés au même endroit). Le kit n'est jamais modifié et ne déclenche pas « Kit modifié : mettre à jour ».
+- **Ligne ajoutée à la main** (sans kit) : l'emplacement choisi devient son emplacement et est retenu pour la prochaine fois (`PR.bases`, `checklist_bases` dans `user_preferences`, comme les lieux).
+- **Après l'événement** (« terminé », statut finie, ou date passée) : bandeau dans la checklist, **carte sur l'accueil** (`prDashRem`), et la fenêtre **« À remettre dans leur emplacement d'origine »** (`prRemise`) : groupée par emplacement temporaire, bouton « Remis » par ligne ou « Tout ce qui est dans X est remis ». La ligne retrouve son emplacement d'origine et perd son badge.
+- **Notifications téléphone** : table `reminders` existante (type « Préparation »), le lendemain de l'événement à 9 h puis J+2, J+4, J+7, J+10 (et 3 h après « Événement terminé »), supprimées dès que tout est remis (`prPlanRemise`, `rap_remise` dans `suivi`). Ce n'est pas infini : 5 rappels au maximum. Pas de SQL.
+- Test : `tests/test_emplacements.js` (65 contrôles).
+- **À tester par Henzo** : le rendu sur téléphone, la vraie notification push (non vérifiable depuis le serveur de travail), la liste à remettre avec ses vrais emplacements et photos.
