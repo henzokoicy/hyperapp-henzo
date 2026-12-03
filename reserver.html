@@ -46,12 +46,12 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .btn2{background:transparent;border:1px solid var(--line);color:var(--txt);margin-top:10px}
 .err{color:#ff8b8b;font-size:14px;margin-top:10px;text-align:center;min-height:18px}
 .ok{text-align:center;padding:30px 10px}
-.ok .ic{width:70px;height:70px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;background:linear-gradient(150deg,var(--accent),var(--deep))}
+.ok .ic{width:70px;height:70px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent,#fff)}
 .ok p{color:var(--muted);line-height:1.55;margin-top:10px}
 .foot{text-align:center;color:var(--muted);opacity:.75;font-size:12px;margin-top:30px;line-height:1.6}
 .empty{text-align:center;color:var(--muted);padding:60px 10px}
 .par{margin:18px 0 6px;padding:14px 16px;border-radius:18px;background:var(--card);border:1px solid var(--accent);display:flex;gap:12px;align-items:center}
-.par .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(150deg,var(--accent),var(--deep));flex-shrink:0}
+.par .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent,#fff);flex-shrink:0}
 .par b{display:block;font-size:15px}.par span{font-size:13px;color:var(--muted)}
 .src{display:flex;flex-wrap:wrap;gap:8px}
 .src button{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:12px;padding:9px 12px;font:500 13px Inter,sans-serif;cursor:pointer}
@@ -60,7 +60,7 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .cols button{text-align:left;border:1.5px solid var(--line);background:var(--card);color:var(--txt);border-radius:16px;padding:12px 14px;font:inherit;cursor:pointer}
 .cols button b{display:block;font-size:14px}.cols button span{display:block;font-size:12px;color:var(--muted);margin-top:3px}
 .cols button.on{border-color:var(--accent);background:linear-gradient(160deg,color-mix(in srgb,var(--deep) 55%,transparent),var(--card))}
-.tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--accent);color:#fff;margin-left:6px;vertical-align:2px}
+.tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--accent);color:var(--on-accent,#fff);margin-left:6px;vertical-align:2px}
 .f .d span.x{display:block;margin-top:3px}
 .rdv{margin-top:28px;padding:18px 16px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
 .rdv h2{font-size:18px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--txt);opacity:1;margin:0 0 6px}
@@ -68,7 +68,7 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .rdv li{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .rdv li:last-child{border-bottom:0}
 .rdv .ri{position:relative;width:36px;height:36px;border-radius:12px;background:var(--card2);color:var(--light);display:grid;place-items:center;flex-shrink:0}
-.rdv .ri i{position:absolute;top:-6px;left:-6px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;font:700 10.5px Inter,sans-serif;font-style:normal;display:grid;place-items:center}
+.rdv .ri i{position:absolute;top:-6px;left:-6px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent,#fff);font:700 10.5px Inter,sans-serif;font-style:normal;display:grid;place-items:center}
 .rdv li b{display:block;font-size:15px;font-weight:600;line-height:1.35}
 .rdv li span{display:block;font-size:13.5px;color:var(--muted);margin-top:3px;line-height:1.5}
 .rdv-mh{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--light);opacity:.85;margin:14px 0 8px}
@@ -76,7 +76,7 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .rdv-m span{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:13.5px;padding:8px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 .rdv-m b{font-weight:600}.rdv-m small{font-size:12.5px;color:var(--muted)}
 </style>
-<link href="charte-pages.css?v=5" rel="stylesheet">
+<link href="charte-pages.css?v=6" rel="stylesheet">
 <style id="choix">
 /* ===== Ce que le client a choisi doit RESSORTIR : couleur d'accent, halo, coche, petite animation ===== */
 #app .cols button,#app .f,#app .o,#app .src button{position:relative;transition:transform .18s ease,box-shadow .25s ease,border-color .2s ease,background .25s ease,opacity .25s ease;-webkit-tap-highlight-color:transparent}
@@ -86,8 +86,8 @@ input:focus,textarea:focus{border-color:var(--accent)}
   background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 30%,var(--card)),color-mix(in srgb,var(--accent) 12%,var(--card)));
   box-shadow:0 0 0 2px var(--accent),0 12px 30px -10px color-mix(in srgb,var(--accent) 60%,transparent);
 }
-#app .f.on b,#app .cols button.on b,#app .o.on>.d>b{color:var(--accent-2,var(--accent))}
-#app .f.on .p{color:var(--accent-2,var(--accent))}
+#app .f.on b,#app .cols button.on b,#app .o.on>.d>b{color:var(--txt)}
+#app .f.on .p{color:var(--txt)}
 #app .src button.on{color:var(--text);font-weight:700}
 /* les choix non retenus s'estompent un peu, le choix retenu ressort davantage */
 #app [data-g="packs"]:has(.f.on) .f:not(.on),#app [data-g="cols"]:has(button.on) button:not(.on){opacity:.66}
@@ -99,13 +99,13 @@ input:focus,textarea:focus{border-color:var(--accent)}
 #app .cols button.on{padding-right:38px}
 /* options : une ligne choisie (quantité > 0) est colorée, son compteur aussi */
 #app .o.on .st{background:color-mix(in srgb,var(--accent) 34%,var(--card2))}
-#app .o.on .st b{color:var(--accent-2,var(--accent));font-size:17px}
-#app .o .tt{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:var(--accent-2,var(--accent));margin-top:2px}
+#app .o.on .st b{color:var(--txt);font-size:17px}
+#app .o .tt{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:var(--txt);margin-top:2px}
 #app .st button{transition:transform .12s ease,background .2s ease}
 #app .st button:active{transform:scale(.88);background:var(--accent);color:var(--on-accent)}
 /* rappel de ce qui est choisi, à côté du titre de chaque étape */
 #app h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#app h2 .stp{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent-2,var(--accent));font:700 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;opacity:1}
+#app h2 .stp{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 10px 3px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--txt);font:700 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;opacity:1}
 #app h2 .stp svg{flex:none}
 /* animation au moment du choix */
 @keyframes choixPop{0%{transform:scale(.95)}55%{transform:scale(1.03)}100%{transform:scale(1)}}
@@ -121,13 +121,15 @@ input:focus,textarea:focus{border-color:var(--accent)}
 /* ===== Numéro : WhatsApp de préférence, sinon numéro normal ===== */
 #app .fac{font-style:normal;font-size:12px;opacity:.75}
 #app .gen button{flex:1;min-height:48px;font-size:14.5px}
-#app .pref{font-style:normal;font-weight:700;color:var(--accent-2,var(--accent))}
+#app .pref{font-style:normal;font-weight:700;color:var(--txt)}
 #app .telaide{font-size:12.5px;line-height:1.45;color:var(--muted);margin:7px 2px 0}
 #app .nowa{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;min-height:48px;padding:10px 14px;border-radius:14px;border:1.5px dashed var(--line);background:transparent;color:var(--muted);font:600 14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer;transition:border-color .2s ease,background .25s ease,color .2s ease,transform .15s ease;-webkit-tap-highlight-color:transparent}
 #app .nowa:active{transform:scale(.98)}
 #app .nowa .bx{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line);display:grid;place-items:center;flex:none;color:var(--on-accent);transition:background .2s ease,border-color .2s ease}
 #app .nowa.on{border-style:solid;border-color:var(--accent);color:var(--text);background:color-mix(in srgb,var(--accent) 16%,transparent)}
 #app .nowa.on .bx{background:var(--accent);border-color:var(--accent)}
+/* texte secondaire des choix retenus : assez contrasté sur le fond teinté */
+#app .f.on span,#app .f.on .ls li,#app .o.on .d span,#app .cols button.on span{color:color-mix(in srgb,var(--txt) 85%,transparent)}
 </style>
 </head>
 <body>
@@ -280,7 +282,7 @@ function promoHtml(){
 }
 function parHtml(){
   if(!S.parNom) return '';
-  return '<div class="par"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div><div><b>Recommandé par ' + esc(S.parNom) + '</b><span>Merci de faire confiance à Henzo Studio.</span></div></div>';
+  return '<div class="par"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div><div><b>Recommandé par ' + esc(S.parNom) + '</b><span>Merci de faire confiance à Henzo Studio.</span></div></div>';
 }
 function srcHtml(){
   var fm = S.form;
@@ -366,14 +368,14 @@ async function envoyer(){
 function renderOk(){
   var c = calc(), fm = S.form, f = S.f.filter(function(x){ return x.id === S.sel; })[0];
   var msg = 'Bonjour Henzo Studio, je viens de réserver en ligne.\nNom : ' + [fm.prenom.trim(), fm.nom.trim()].filter(Boolean).join(' ') + (curCol() ? '\nCollection : ' + curCol().nom : '') + (f ? '\n' + (S.cols.length ? 'Pack' : 'Formule') + ' : ' + f.name : '') + (fm.date ? '\nDate souhaitée : ' + new Date(fm.date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '') + (c.rem ? '\nCode : ' + S.promo.code : '') + (S.parNom ? '\nRecommandé par : ' + S.parNom : '') + '\nTotal estimé : ' + F(c.tot - c.rem);
-  document.getElementById('app').innerHTML = '<div class="ok"><div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
+  document.getElementById('app').innerHTML = '<div class="ok"><div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
     '<h1>Demande envoyée !</h1><p>Merci ' + esc(fm.prenom.trim() || fm.nom.split(' ')[0]) + '. Henzo Studio va vous confirmer la date sur WhatsApp' + (c.rem ? ', avec votre réduction déjà appliquée' : '') + '.</p>' +
     (S.page.phone ? '<a class="btn" style="display:block;text-decoration:none;text-align:center" href="https://wa.me/' + esc(S.page.phone) + '?text=' + encodeURIComponent(msg) + '" target="_blank">Prévenir Henzo sur WhatsApp</a>' : '') +
     '<div class="foot">' + esc(S.page.marque || 'Henzo Studio') + ' · ' + esc(S.page.adresse || 'Ahougnansou, en face du Restaurant Le Rosier · Bouaké') + '</div></div>';
 }
 init();
 </script>
-<script src="pages-theme.js?v=3"></script>
+<script src="pages-theme.js?v=4"></script>
 <script src="guide-resa.js?v=3"></script>
 </body>
 </html>

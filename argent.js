@@ -1036,6 +1036,7 @@ const AG_ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  tripod: '<rect x="7.5" y="3" width="9" height="5.5" rx="1.2"/><path d="M12 8.5V13M12 13 6.5 21M12 13l5.5 8M12 13v8"/>',
   bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
   sparkles: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
@@ -1088,7 +1089,7 @@ function agCoffreIcon(c){
   return { reserve: 'shield', objectif: 'target', entreprise: 'briefcase', perso: 'heart' }[id] || 'lock';
 }
 const AG_TAB_ICONS = { dash: 'home', argent: 'wallet', coffres: 'lock', objectifs: 'target', historique: 'history',
-  photo: 'camera', clients: 'users', mood: 'palette', tarifs: 'briefcase', galerie: 'image', creations: 'palette', notes: 'note', business: 'bulb', inspiration: 'star', motiv: 'flame', ia: 'sparkles' };
+  photo: 'camera', clients: 'users', mood: 'palette', tarifs: 'briefcase', galerie: 'image', creations: 'palette', notes: 'note', business: 'bulb', inspiration: 'star', motiv: 'flame', ia: 'sparkles', materiel: 'tripod' };
 
 // ---------- Themes ----------
 // ------------------------------------------------------------
@@ -1126,6 +1127,9 @@ function agVarsTheme(g, clair){
   Object.entries(AG_THEMES).forEach(([k, t]) => {
     if(!t.gen) return;
     const v = agVarsTheme(t.gen, t.clair);
+    // Texte lisible sur les boutons : noir sur un vert vif, clair sur un vert foncé (jamais du blanc sur du vert clair)
+    v['on-accent'] = agLum(t.gen.accent) > .45 ? '#0d0f0c' : '#ffffff';
+    v['on-green'] = agLum(v.green) > .45 ? '#0d0f0c' : '#ffffff';
     t.sw = t.clair ? [t.gen.bg, t.gen.card, t.gen.accent, t.gen.text] : [t.gen.bg, t.gen.deep, t.gen.accent, t.gen.light];
     css += `[data-theme="${k}"]{${Object.entries(v).map(([n, x]) => `--${n}:${x}`).join(';')}}\n`;
   });
@@ -1145,6 +1149,7 @@ function agVarsPerso(g, clair){
   if(g.text){ v.text = g.text; v['text-2'] = agMix(g.text, g.bg, .2); v.muted = agMix(g.text, g.bg, .5); }
   const on = agLum(g.accent) > .45 ? '#0d0f0c' : '#ffffff';
   v['on-accent'] = on; v['pri-bg'] = g.accent; v['pri-fg'] = on;
+  v['on-green'] = agLum(v.green) > .45 ? '#0d0f0c' : '#ffffff';
   v.pink = v['accent-2']; v.gold = v.yellow;
   return v;
 }
@@ -1461,6 +1466,7 @@ function agSideDo(k){
     kits: () => call(window.prKits),
     contrats: () => call(window.ctListe),
     portail: () => call(window.portailOuvrir),
+    identite: () => call(window.identiteOuvrir),
     equipe: () => { if(typeof CRM === 'undefined' || typeof crmRender !== 'function') return false; CRM.view = 'equipe'; agGoTab('clients'); setTimeout(() => { try { CRM.view = 'equipe'; crmRender(); } catch(e){} }, 150); return true; }
   }[k];
   let ok = false;
@@ -1469,7 +1475,7 @@ function agSideDo(k){
   if(!ok && !agSideDo.silent){ try { agToast('Chargement en cours... réessaie dans un instant'); } catch(e){} }
 }
 // ---- On se souvient de l'outil ouvert (Fichiers, Mes liens, Coffre-fort, une checklist...) : au retour dans l'app, on le rouvre ----
-const AG_TOOLS = { files: '#hcSheet', liens: '#lkSheet', lecteur: '#lcSheet', coffre: '#cfWrap', notifs: '#otNt', data: '#otData', perso: '#nsApp', vision: '#hzVision', aide: '#caSheet', legende: '#lgSheet', proforma: '#pfSheet', prvue: '#prVue' };
+const AG_TOOLS = { identite: '#idvSheet', files: '#hcSheet', liens: '#lkSheet', lecteur: '#lcSheet', coffre: '#cfWrap', notifs: '#otNt', data: '#otData', perso: '#nsApp', vision: '#hzVision', aide: '#caSheet', legende: '#lgSheet', proforma: '#pfSheet', prvue: '#prVue' };
 const AG_TOOL_KEY = 'ag_tool';
 let agToolSeen = false;
 function agToolRead(){ try { const o = JSON.parse(localStorage.getItem(AG_TOOL_KEY) || 'null'); return o && AG_TOOLS[o.k] ? o : null; } catch(e){ return null; } }
@@ -1517,7 +1523,7 @@ const AG_STUDIO = [
   ['Séances et clients', [['tab', 'photo', 'Séances'], ['tab', 'clients', 'Clients'], ['tab', 'tarifs', 'Tarifs et devis']]],
   ['Factures et contrats', [['tool', 'proforma', 'Factures', 'card', 'pf'], ['tool', 'contrats', 'Contrats', 'note', 'ct']]],
   ['Préparation', [['tab', 'prep', 'Checklists'], ['tool', 'kits', 'Mes kits', 'bag', 'kt'], ['tab', 'materiel', 'Matériel']]],
-  ['Image et création', [['tab', 'galerie', 'Galerie'], ['tab', 'mood', 'Moodboard'], ['tab', 'creations', 'Créations'], ['tab', 'marketing', 'Marketing']]],
+  ['Image et création', [['tool', 'identite', 'Identité visuelle', 'palette', 'idv'], ['tab', 'galerie', 'Galerie'], ['tab', 'mood', 'Moodboard'], ['tab', 'creations', 'Créations'], ['tab', 'marketing', 'Marketing']]],
   ['Business et inspiration', [['tab', 'business', 'Business'], ['tab', 'inspiration', 'Inspiration'], ['tab', 'motiv', 'Motivation']]],
   ['Équipe', [['tool', 'equipe', 'Espace équipe', 'users', 'eq'], ['tool', 'portail', 'Portail équipe', 'users', 'pa']]]
 ];
@@ -1707,21 +1713,21 @@ async function agInstall(){
 agSetupInstall();
 
 // Galerie clients integree (fichier galerie.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie.js?v=9'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie.js?v=10'; document.body.appendChild(sc); })();
 // Clients, relances, promos et tarifs (fichier crm.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=42'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=43'; document.body.appendChild(sc); })();
 // Moodboard : idees de seance (fichier mood.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'mood.js?v=6'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'marketing.js?v=17'; document.body.appendChild(sc); })();
 // Studio de publication et Ma marque (fichier studio.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'studio.js?v=11'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'studio.js?v=12'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'texte-local.js?v=5'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'contexte-henzo.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'business-ia.js?v=1'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'extras.js?v=7'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=39'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=5'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=4', 'contrats.js?v=4', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'extras.js?v=8'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'budget.js?v=2'; sc.onload = () => { const x = document.createElement('script'); x.src = 'argent-clair.js?v=2'; x.onload = () => { const y = document.createElement('script'); y.src = 'objectifs-charges.js?v=1'; y.onload = () => { const z = document.createElement('script'); z.src = 'argent-travaille.js?v=1'; z.onload = () => { const w = document.createElement('script'); w.src = 'preparation.js?v=40'; w.onload = () => { const v = document.createElement('script'); v.src = 'centre-aide.js?v=2'; v.onload = () => { const u = document.createElement('script'); u.src = 'argent-precis.js?v=1'; u.onload = () => { const t = document.createElement('script'); t.src = 'personnaliser.js?v=5'; t.onload = () => { const L = ['historiques.js?v=1', 'prereglages.js?v=1', 'ecriture.js?v=1', 'contrat-commun.js?v=4', 'contrats.js?v=4', 'guides.js?v=2']; const suite = () => { const f = L.shift(); if(!f) return; const s = document.createElement('script'); s.src = f; s.onload = suite; s.onerror = suite; document.body.appendChild(s); }; suite(); }; document.body.appendChild(t); }; document.body.appendChild(u); }; document.body.appendChild(v); }; document.body.appendChild(w); }; document.body.appendChild(z); }; document.body.appendChild(y); }; document.body.appendChild(x); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'coach2.js?v=7'; sc.onload = () => { const fm = document.createElement('script'); fm.src = 'formation.js?v=2'; document.body.appendChild(fm); const n = document.createElement('script'); n.src = 'negociation-devis.js?v=2'; document.body.appendChild(n); const j = document.createElement('script'); j.src = 'journee.js?v=1'; j.onload = () => { const b = document.createElement('script'); b.src = 'bienetre.js?v=1'; document.body.appendChild(b); }; document.body.appendChild(j); }; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'equipe.js?v=4'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'equipe.js?v=5'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'messages.js?v=4'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'patron.js?v=4'; document.body.appendChild(sc); })();
 // Suivi client : impressions et dettes (fichier suivi.js)
@@ -1733,15 +1739,17 @@ agSetupInstall();
 // Légende des boutons : l'image de chaque bouton sans nom et ce qu'il fait (fichier legende.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'legende.js?v=1'; document.body.appendChild(sc); })();
 // Portail équipe (côté admin) : invitations, demandes en attente, rôles et droits (fichier portail-admin.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=5'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'portail-admin.js?v=8'; document.body.appendChild(sc); })();
+// Identité visuelle : couleurs, polices, logos, guide et atelier de retouche (fichier identite.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'identite.js?v=3'; document.body.appendChild(sc); })();
 // Page Séances : chaque séance est une ligne qui s'ouvre, boutons larges avec leur nom (fichier seances-liste.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'seances-liste.js?v=4'; document.body.appendChild(sc); })();
 // Numéro WhatsApp de préférence, case « sans WhatsApp », appel ou SMS à la place (fichier tel-whatsapp.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'tel-whatsapp.js?v=1'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'tel-whatsapp.js?v=2'; document.body.appendChild(sc); })();
 // Prénom et genre des clients : « Bonjour Jessica », « cliente » (fichier genre-prenom.js, chargé en dernier)
-(function(){ const sc = document.createElement('script'); sc.src = 'genre-prenom.js?v=2'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'genre-prenom.js?v=3'; document.body.appendChild(sc); })();
 // Créations : affiches, stories, mosaïques, cadres, carrousels (fichier creations.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'creations.js?v=9'; sc.onload = () => { const a = document.createElement('script'); a.src = 'animations.js?v=8'; a.onload = () => { const b = document.createElement('script'); b.src = 'montage.js?v=7'; b.onload = () => { const c = document.createElement('script'); c.src = 'styles-montage.js?v=6'; c.onload = () => { const d = document.createElement('script'); d.src = 'video-plus.js?v=2'; d.onload = () => { const e = document.createElement('script'); e.src = 'rushs.js?v=2'; e.onload = () => { const m1 = document.createElement('script'); m1.src = 'montage-plus.js?v=1'; m1.onload = () => { const m2 = document.createElement('script'); m2.src = 'rythme.js?v=1'; m2.onload = () => { const m3 = document.createElement('script'); m3.src = 'musique-libre.js?v=1'; m3.onload = () => { const f = document.createElement('script'); f.src = 'crea-brouillons.js?v=5'; f.onload = () => { const h = document.createElement('script'); h.src = 'brouillons-ligne.js?v=1'; h.onload = () => { const g = document.createElement('script'); g.src = 'editeur.js?v=2'; g.onload = () => { const mp = document.createElement('script'); mp.src = 'montage-pro.js?v=1'; mp.onload = () => { const mb = document.createElement('script'); mb.src = 'montage-pistes.js?v=1'; mb.onload = () => { const mc = document.createElement('script'); mc.src = 'montage-medias.js?v=2'; mc.onload = () => { const md = document.createElement('script'); md.src = 'montage-reglages.js?v=1'; md.onload = () => { const me = document.createElement('script'); me.src = 'montage-securite.js?v=1'; me.onload = () => { const mf = document.createElement('script'); mf.src = 'montage-transitions.js?v=1'; document.body.appendChild(mf); }; document.body.appendChild(me); }; document.body.appendChild(md); }; document.body.appendChild(mc); }; document.body.appendChild(mb); }; document.body.appendChild(mp); }; document.body.appendChild(g); }; document.body.appendChild(h); }; document.body.appendChild(f); }; document.body.appendChild(m3); }; document.body.appendChild(m2); }; document.body.appendChild(m1); }; document.body.appendChild(e); }; document.body.appendChild(d); }; document.body.appendChild(c); }; document.body.appendChild(b); }; document.body.appendChild(a); }; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'creations.js?v=10'; sc.onload = () => { const a = document.createElement('script'); a.src = 'animations.js?v=8'; a.onload = () => { const b = document.createElement('script'); b.src = 'montage.js?v=7'; b.onload = () => { const c = document.createElement('script'); c.src = 'styles-montage.js?v=6'; c.onload = () => { const d = document.createElement('script'); d.src = 'video-plus.js?v=2'; d.onload = () => { const e = document.createElement('script'); e.src = 'rushs.js?v=2'; e.onload = () => { const m1 = document.createElement('script'); m1.src = 'montage-plus.js?v=1'; m1.onload = () => { const m2 = document.createElement('script'); m2.src = 'rythme.js?v=1'; m2.onload = () => { const m3 = document.createElement('script'); m3.src = 'musique-libre.js?v=1'; m3.onload = () => { const f = document.createElement('script'); f.src = 'crea-brouillons.js?v=5'; f.onload = () => { const h = document.createElement('script'); h.src = 'brouillons-ligne.js?v=1'; h.onload = () => { const g = document.createElement('script'); g.src = 'editeur.js?v=2'; g.onload = () => { const mp = document.createElement('script'); mp.src = 'montage-pro.js?v=1'; mp.onload = () => { const mb = document.createElement('script'); mb.src = 'montage-pistes.js?v=1'; mb.onload = () => { const mc = document.createElement('script'); mc.src = 'montage-medias.js?v=2'; mc.onload = () => { const md = document.createElement('script'); md.src = 'montage-reglages.js?v=1'; md.onload = () => { const me = document.createElement('script'); me.src = 'montage-securite.js?v=1'; me.onload = () => { const mf = document.createElement('script'); mf.src = 'montage-transitions.js?v=1'; document.body.appendChild(mf); }; document.body.appendChild(me); }; document.body.appendChild(md); }; document.body.appendChild(mc); }; document.body.appendChild(mb); }; document.body.appendChild(mp); }; document.body.appendChild(g); }; document.body.appendChild(h); }; document.body.appendChild(f); }; document.body.appendChild(m3); }; document.body.appendChild(m2); }; document.body.appendChild(m1); }; document.body.appendChild(e); }; document.body.appendChild(d); }; document.body.appendChild(c); }; document.body.appendChild(b); }; document.body.appendChild(a); }; document.body.appendChild(sc); })();
 
 (function agDesignInit(){
   document.body.classList.add('ag-ui');

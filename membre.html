@@ -64,6 +64,16 @@ input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .mq{display:block;font-size:13px;font-weight:600;color:var(--red);margin-top:2px}
 .prog .mq{display:inline}
 .mini{flex:0 0 auto;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:13px;font-weight:700;cursor:pointer}
+.act{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;min-height:52px;margin:6px 0;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:15px;cursor:pointer;text-align:left}
+a.act{text-decoration:none}.act small{color:var(--muted);font-size:12.5px;margin-top:2px}.act.fait{color:var(--green);border-color:var(--green);opacity:.9}.act:disabled{cursor:default}
+.info{padding:12px;border-radius:12px;background:var(--card2);margin:10px 0}.info small{display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.info b{font-size:17px}.info p{margin:4px 0 0;white-space:pre-wrap;font-size:14.5px}
+.note{padding:14px;border-radius:14px;background:var(--card2);margin:0 0 14px}.nl{display:flex;align-items:center;gap:12px}.nl small{display:block;color:var(--muted);font-size:12.5px}.nl b{font-size:17px}
+.nr{min-width:64px;height:64px;border-radius:16px;display:inline-flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;background:var(--card);color:var(--muted)}
+.nr.top{background:var(--green);color:#06210f}.nr.bien{background:var(--pri-bg);color:var(--pri-fg)}.nr.moyen{background:#ff9f0a;color:#241500}.nr.bas{background:var(--red);color:#fff}
+.nb .bar{flex:1;margin:0}.nb{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:5px 0}.nb span{flex:0 0 84px}.nb b{flex:0 0 38px;text-align:right;color:var(--txt)}.conseil{font-weight:600;color:var(--txt)}
+.sel{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:0 10px;font-size:15px;margin-bottom:8px}
+.ph.petit{min-height:44px;margin-top:8px;font-size:13px}
+.np input[type=text],.np textarea{width:100%;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:10px;font-size:15px;margin-bottom:8px;font-family:inherit}
 .np{display:none;background:var(--card2);border-radius:12px;padding:12px;margin:0 0 8px}
 .np.ouvert{display:block}
 textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 12px;font-size:16px;resize:vertical}
@@ -85,6 +95,6 @@ details.kit summary b{font-size:16px}details.kit summary span,details.kit summar
 <body>
 <div class="top"><b>Henzo Studio</b><small id="qui"></small></div>
 <div class="wrap" id="app"><div class="card"><p>Chargement...</p></div></div>
-<script src="membre.js?v=4"></script>
+<script src="membre.js?v=8"></script>
 </body>
 </html>

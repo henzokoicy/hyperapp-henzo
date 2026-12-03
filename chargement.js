@@ -30,7 +30,7 @@
     }).observe(document.documentElement, { childList: true, subtree: true });
   } catch(e){}
   function fichiers(){            // 0 à 1 ; vaut 1 seulement quand plus rien n'arrive depuis un moment
-    if(document.readyState === 'complete' && fait >= total && performance.now() - dernier > 600) return 1;
+    if(document.readyState === 'complete' && fait >= total && performance.now() - dernier > 250) return 1;
     return Math.min(0.97, fait / Math.max(total, ATTENDU));
   }
 
@@ -45,7 +45,7 @@
     var p = Math.round(100 * (0.5 * sp + 0.5 * dp));
     if(p > cible) cible = Math.min(100, p);                       // ne redescend jamais
     var ecart = cible - affiche;
-    if(ecart > 0.05) affiche += Math.max(0.25, ecart * 0.12); else affiche = cible;
+    if(ecart > 0.05) affiche += donneesFinies ? Math.max(2, ecart * 0.35) : Math.max(0.25, ecart * 0.12); else affiche = cible;   // tout est prêt : on finit vite
     var v = Math.round(affiche);
     if(nb && nb.textContent !== String(v)) nb.textContent = v;
     if(fill) fill.style.width = affiche.toFixed(1) + '%';

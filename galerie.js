@@ -214,7 +214,11 @@ function galFillClient(){
   const c = (clients || []).find(x => x.id === id);
   if(!c) return;
   document.getElementById('galNom').value = c.name || '';
-  document.getElementById('galTel').value = c.phone || '';
+  const gt = document.getElementById('galTel');
+  // Case « sans WhatsApp » (tel-whatsapp.js) : on la décoche d'abord, puis on laisse le module relire ce nouveau numéro
+  const gcb = gt.parentNode && gt.parentNode.querySelector('.tw-box input'); if(gcb) gcb.checked = false;
+  gt.value = c.phone || '';
+  try { gt.dispatchEvent(new Event('change')); } catch(e){}
   document.getElementById('galMail').value = c.email || '';
   const s = (shoots || []).filter(x => x.client_id === id).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
   if(s && !document.getElementById('galCat').value) document.getElementById('galCat').value = s.type || '';

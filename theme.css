@@ -15,7 +15,7 @@
   --text:#f4f2ec; --text-2:#d9d7cd; --muted:#a8ab9d;
   --accent:#8a9a5b; --accent-2:#a3b273; --accent-dk:#4f5a35;
   --light:#c5cd9f; --deep:#4f5a35; --forest:#2b3320;
-  --green:#7fbf8a; --red:#e07a6b; --yellow:#c9b37e; --gold:#c9b37e; --gold-soft:#dccb9d;
+  --green:#7fbf8a; --on-green:#0d0f0c; --red:#e07a6b; --yellow:#c9b37e; --gold:#c9b37e; --gold-soft:#dccb9d;
   --border:#2a2d23; --border-2:#383c2d;
   --hero-1:#3a4526; --hero-2:#232a17; --hero-3:#12150d; --hero-border:#4f5a35; --glow:#a3b273;
   --on-accent:#0d0f0c; --pri-bg:#8a9a5b; --pri-fg:#0d0f0c; --nav-bg:rgba(13,15,12,.95); --head-bg:rgba(13,15,12,.86);
@@ -26,10 +26,10 @@
   --text:#ffffff; --text-2:#dcdcdc; --muted:#8e8e8e;
   --accent:#b6f23a; --accent-2:#c9f76a; --accent-dk:#7fae1c;
   --light:#e9e9e9; --deep:#2a2a2a; --forest:#1d1d1d;
-  --green:#b6f23a; --red:#ff7b7b; --yellow:#f5c542;
+  --green:#b6f23a; --on-green:#0d0f0c; --red:#ff7b7b; --yellow:#f5c542;
   --border:rgba(255,255,255,.07); --border-2:rgba(255,255,255,.11);
   --hero-1:#2c2c2c; --hero-2:#1f1f1f; --hero-3:#171717; --hero-border:#333; --glow:#b6f23a;
-  --pri-bg:#b6f23a; --pri-fg:#141414; --nav-bg:rgba(26,26,26,.96); --head-bg:rgba(20,20,20,.88);
+  --on-accent:#0d0f0c; --pri-bg:#b6f23a; --pri-fg:#141414; --nav-bg:rgba(26,26,26,.96); --head-bg:rgba(20,20,20,.88);
   --shadow-glow:none;
 }
 
@@ -47,7 +47,7 @@
   --text:#f4f2ec; --text-2:#d9d7cd; --muted:#a8ab9d;
   --accent:#8a9a5b; --accent-2:#a3b273; --accent-dk:#4f5a35;
   --light:#c5cd9f; --deep:#4f5a35; --forest:#2b3320;
-  --green:#7fbf8a; --red:#e07a6b; --yellow:#c9b37e; --gold:#c9b37e; --gold-soft:#dccb9d;
+  --green:#7fbf8a; --on-green:#0d0f0c; --red:#e07a6b; --yellow:#c9b37e; --gold:#c9b37e; --gold-soft:#dccb9d;
   --border:#2a2d23; --border-2:#383c2d;
   --hero-1:#3a4526; --hero-2:#232a17; --hero-3:#12150d; --hero-border:#4f5a35; --glow:#a3b273;
   --on-accent:#0d0f0c; --pri-bg:#8a9a5b; --pri-fg:#0d0f0c; --nav-bg:rgba(13,15,12,.95); --head-bg:rgba(13,15,12,.86);
@@ -60,7 +60,7 @@
   --text:#13150f; --text-2:#3a3d32; --muted:#5c5f54;
   --accent:#5f6e3a; --accent-2:#748549; --accent-dk:#4a572c;
   --light:#5f6e3a; --deep:#5f6e3a; --forest:#4a572c;
-  --green:#3f7d4f; --red:#b5483c; --yellow:#a68a4f; --gold:#a68a4f; --gold-soft:#c9b37e;
+  --green:#3f7d4f; --on-green:#ffffff; --red:#b5483c; --yellow:#a68a4f; --gold:#a68a4f; --gold-soft:#c9b37e;
   --border:#e2e0d6; --border-2:#d3d0c3;
   --hero-1:#6f7f45; --hero-2:#5f6e3a; --hero-3:#4a572c; --hero-border:#5f6e3a; --glow:#b7c08f;
   --on-accent:#f4f2ec; --pri-bg:#5f6e3a; --pri-fg:#f4f2ec; --nav-bg:rgba(244,242,236,.96); --head-bg:rgba(244,242,236,.92);
@@ -394,7 +394,7 @@ input,select,textarea{border-radius:12px}
 .crm-fete .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--card3);color:var(--accent);flex-shrink:0}
 .crm-fete .d{flex:1;min-width:0}.crm-fete .d b{display:block;font-size:14px}.crm-fete .d span{font-size:12px;color:var(--muted)}
 .crm-count{font-size:12px;color:var(--muted);background:var(--card2);border:1px solid var(--border);padding:2px 9px;border-radius:10px}
-.crm-av{width:40px;height:40px;border-radius:50% !important;display:grid;place-items:center;flex-shrink:0;background:linear-gradient(150deg,var(--accent),var(--deep,#00524D)) !important;color:#fff !important;font:700 13px Inter,sans-serif;letter-spacing:.02em}
+.crm-av{width:40px;height:40px;border-radius:50% !important;display:grid;place-items:center;flex-shrink:0;background:var(--accent) !important;color:var(--on-accent,#fff) !important;font:700 13px Inter,sans-serif;letter-spacing:.02em}
 .crm-av.big{width:54px;height:54px;font-size:17px}
 .crm-row,.crm-sug{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);cursor:pointer}
 .crm-row:last-child,.crm-sug:last-child{border-bottom:0}
@@ -826,3 +826,28 @@ body:has(.ot-selbar):has(.ot-bas.show) #otTop{bottom:calc(264px + env(safe-area-
    chart-4 est faible en contraste : toujours avec étiquette. */
 :root,[data-theme]{ --chart-1:#aec3b0; --chart-2:#6b9071; --chart-3:#e3eed4; --chart-4:#375534; }
 [data-theme="henzo-clair"]{ --chart-1:#375534; --chart-2:#6b9071; --chart-3:#0f2a1d; --chart-4:#aec3b0; }
+
+/* ---------- GRAPHITE SOBRE : moins de vert ----------
+   Le vert citron ne reste que sur le bouton principal. Cartes ouvertes, titres,
+   menu et prix passent en gris neutres, sans halo ni fond vert. */
+[data-theme="graphite"] body{background:var(--bg)}
+[data-theme="graphite"] #shootsList .item-card.sh-acc.open,
+[data-theme="graphite"] .px-acc.open{border-color:var(--border-2) !important;background:var(--card) !important;box-shadow:0 10px 28px -16px rgba(0,0,0,.7) !important;transform:none}
+[data-theme="graphite"] #shootsList .item-card.sh-acc.open .sh-body,
+[data-theme="graphite"] .px-body{border-top-color:var(--border-2) !important}
+[data-theme="graphite"] .sh-gh,[data-theme="graphite"] .px-k,
+[data-theme="graphite"] .ag-side-sub,[data-theme="graphite"] .drawer-sub{color:var(--muted) !important}
+[data-theme="graphite"] .sh-p,[data-theme="graphite"] .px-m,[data-theme="graphite"] .px-mp{color:var(--text) !important}
+[data-theme="graphite"] .px-els li s{color:var(--muted) !important}
+[data-theme="graphite"] .sh-ico{color:var(--text-2) !important}
+[data-theme="graphite"] .sh-cv,[data-theme="graphite"] .px-cv{background:var(--card3) !important;color:var(--text) !important}
+[data-theme="graphite"] .open .sh-cv,[data-theme="graphite"] .px-acc.open .px-cv{background:var(--text) !important;color:var(--bg) !important}
+[data-theme="graphite"] .sh-sum:active,[data-theme="graphite"] .px-sum:active{background:var(--card2)}
+[data-theme="graphite"] .px-b.on{border-color:var(--border-2) !important;color:var(--text) !important}
+/* Menu de gauche et tiroir */
+[data-theme="graphite"] details.ag-side-grp[data-g="gestion"],
+[data-theme="graphite"] details.drawer-grp[data-g="gestion"]{background:var(--card) !important}
+[data-theme="graphite"] .ag-side-it.on{background:var(--card2) !important}
+[data-theme="graphite"] .ag-side-it.on::before{background:var(--text-2) !important}
+[data-theme="graphite"] .ag-side-it.on .si{background:var(--card3) !important;color:var(--text) !important}
+[data-theme="graphite"] .tabs#mainTabs .tab-btn.active::after{background:var(--text);box-shadow:none}

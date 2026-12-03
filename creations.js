@@ -473,6 +473,7 @@ function crVueEdit(){
           <label>Police (sans empattement)</label>
           <div class="ag-pills">${Object.entries(P).map(([k, p]) => `<button type="button" class="${c.police === k ? 'on' : ''}" style="font-family:'${p.titre}',sans-serif" onclick="crSet('police','${k}')">${crE(p.titre)}</button>`).join('')}</div>
           <div class="cr-cols">${[['fond', 'Fond'], ['texte', 'Texte'], ['accent', 'Accent'], ['clair', 'Fond clair'], ['bordCouleur', 'Bordure']].map(([k, l]) => `<label>${l}<input type="color" value="${crE(c[k])}" oninput="crSetCol('${k}',this.value)"></label>`).join('')}</div>
+          ${typeof idvPalHtml === 'function' ? idvPalHtml('crea', crPalReg()) : ''}
           <button class="st-link" onclick="crCouleursMarque()">Remettre les couleurs de ma marque</button>
         </details>
         <button class="btn-ghost" style="width:100%;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px" onclick="CR.vue='photos';crRender()">${agIcon('image', 15)} Changer les photos</button>
@@ -539,7 +540,22 @@ function crSet(k, v){
 function crSetTxt(k, v){ CR.cfg[k] = v; crDessinerApercuVite(); }
 function crSetLeg(i, v){ CR.cfg.legendes = (CR.cfg.legendes || ['', '', '']).slice(); CR.cfg.legendes[i] = v; crDessinerApercuVite(); }
 function crSetNum(k, v){ CR.cfg[k] = Number(v); crDessinerApercuVite(); }
-function crSetCol(k, v){ CR.cfg[k] = v; crDessinerApercuVite(); }
+function crSetCol(k, v){ CR.cfg[k] = v; crDessinerApercuVite(); if(window.idvPalRafraichir) window.idvPalRafraichir('crea'); }
+// Mon identité visuelle (identite.js) : palette de marque + vérification dans l'éditeur
+const CR_CLES_COULEURS = ['fond', 'texte', 'accent', 'clair', 'bordCouleur'];
+function crPalDom(){ CR_CLES_COULEURS.forEach(k => { const i = document.querySelector('.cr-cols input[oninput*="crSetCol(\'' + k + '\'"]'); if(i) i.value = CR.cfg[k]; }); }
+function crPalReg(){
+  return {
+    champs: [['fond', 'Fond'], ['texte', 'Texte'], ['accent', 'Accent'], ['clair', 'Fond clair'], ['bordCouleur', 'Bordure']],
+    get: k => CR.cfg && CR.cfg[k],
+    set: (k, hex) => { CR.cfg[k] = hex; crPalDom(); crDessinerApercuVite(); },
+    tout: () => {
+      const M = window.idvMarque; Object.assign(CR.cfg, { fond: M.fond, texte: M.texte, accent: M.accent, clair: M.clair, bordCouleur: M.bordure, logo: true });
+      crPalDom(); const cb = document.querySelector('input[type=checkbox][onchange*="crSet(\'logo\'"]'); if(cb) cb.checked = true; crDessinerApercuVite();
+    },
+    extras: () => { const P = crPolice(); return [{ ok: true, txt: 'Police : ' + P.titre + ' + ' + P.texte + ' (ma charte)' }, { ok: !!(CR.cfg && CR.cfg.logo), txt: CR.cfg && CR.cfg.logo ? 'Logo de ma marque affiché' : 'Logo de ma marque masqué : coche « Mon logo / nom de marque »' }]; }
+  };
+}
 function crCouleursMarque(){ const c = crCouleurs(); Object.assign(CR.cfg, { fond: c.fond, texte: c.texte, accent: c.accent }); crRender(); }
 function crSel(i){ CR.sel = i; document.querySelectorAll('.cr-phsel button').forEach((b, j) => b.classList.toggle('on', j === i)); const z = document.querySelector('.cr-zoom input'); if(z) z.value = (CR.crop[i] || {}).z || 1; }
 function crZoom(v){ const c = CR.crop[CR.sel]; if(!c) return; c.z = Number(v); crDessinerApercuVite(); }

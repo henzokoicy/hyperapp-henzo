@@ -4243,6 +4243,7 @@ function exportHistoryPDF(){
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
 
   doc.setFillColor(13, 15, 12);
   doc.rect(0, 0, 210, 30, 'F');
@@ -6266,6 +6267,7 @@ function exportChatPDF(){
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
   const pageWidth = 182;
   const margin = 14;
   let y = 20;
@@ -7308,7 +7310,7 @@ function ouvrirRecuModal(linkId) {
       </div>
 
       <div style="text-align:center;margin-bottom:20px">
-        <div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--green),#10b981);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:42px;box-shadow:0 10px 30px color-mix(in srgb,var(--green) 40%,transparent)">✓</div>
+        <div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--green),#10b981);color:var(--on-green,#0d0f0c);display:inline-flex;align-items:center;justify-content:center;font-size:42px;box-shadow:0 10px 30px color-mix(in srgb,var(--green) 40%,transparent)">✓</div>
       </div>
 
       <div style="background:var(--card2);border-radius:14px;padding:16px;margin-bottom:16px">
@@ -9677,6 +9679,7 @@ function exportSuggestionIAEpargnePDF(){
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
 
   doc.setFillColor(13, 15, 12);
   doc.rect(0, 0, 210, 32, 'F');
@@ -10973,6 +10976,7 @@ function exportClientsPDF(){
   
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  if(window.hzPdf && window.hzPdf.sombre) window.hzPdf.sombre(doc);
   const pageWidth = 210;
   const margin = 14;
   

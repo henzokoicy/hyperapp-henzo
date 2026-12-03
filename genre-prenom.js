@@ -111,7 +111,7 @@ if(typeof crmFirst === 'function'){ crmFirst = function(c){ return prenom(c); };
 });
 
 // ---------- Les formulaires : « Genre » à côté du nom ----------
-var NOMS = ['clientName', 'shootNewClientName', 'lienNewClientName'];
+var NOMS = ['clientName', 'shootNewClientName', 'lienNewClientName', 'eqEName'];
 function ameliorer(input){
   if(!input || input.getAttribute('data-hg')) return;
   input.setAttribute('data-hg', '1');
@@ -144,6 +144,21 @@ if(typeof openClientModal === 'function'){
     try {
       var el = document.getElementById('clientName'); scan();
       // l'encadré « Genre » n'est pas forcément juste après le champ (d'autres boutons s'y ajoutent) : on le cherche par son nom
+      var box = el && el.parentNode && el.parentNode.querySelector('.hz-genre'), sel = box && box.querySelector('select');
+      if(sel){ var c = id ? (typeof clients !== 'undefined' ? clients : []).filter(function(x){ return x.id === id; })[0] : null; sel.value = (c && c.crm && c.crm.genre) || ''; box._maj && box._maj(); }
+    } catch(e){}
+    return r;
+  };
+}
+
+// La fiche « Ajouter / modifier une personne » de l'équipe (equipe.js) : on remet le genre déjà choisi
+if(typeof eqEdit === 'function'){
+  var ouvrirEq = eqEdit;
+  eqEdit = function(id){
+    var r = ouvrirEq.apply(this, arguments);
+    try {
+      scan();
+      var el = document.getElementById('eqEName');
       var box = el && el.parentNode && el.parentNode.querySelector('.hz-genre'), sel = box && box.querySelector('select');
       if(sel){ var c = id ? (typeof clients !== 'undefined' ? clients : []).filter(function(x){ return x.id === id; })[0] : null; sel.value = (c && c.crm && c.crm.genre) || ''; box._maj && box._maj(); }
     } catch(e){}

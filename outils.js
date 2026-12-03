@@ -1161,7 +1161,7 @@ showTab = function(name, btn){
   };
   if(!document.getElementById('otResaDashCss')){
     const st = document.createElement('style'); st.id = 'otResaDashCss';
-    st.textContent = '.ot-resa-dash{border:1.5px solid var(--accent) !important;animation:otPulse 2.4s ease-in-out 2}.ot-resa-dash .ic{background:var(--accent) !important;color:#fff !important}@keyframes otPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 25%,transparent)}}';
+    st.textContent = '.ot-resa-dash{border:1.5px solid var(--accent) !important;animation:otPulse 2.4s ease-in-out 2}.ot-resa-dash .ic{background:var(--accent) !important;color:var(--on-accent,#fff) !important}@keyframes otPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 25%,transparent)}}';
     document.head.appendChild(st);
   }
 })();

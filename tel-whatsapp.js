@@ -59,7 +59,7 @@ async function marquer(p, sans){
 window.telMarquer = marquer;
 
 // ---------- Les formulaires ----------
-var CHAMPS = ['clientPhone', 'shootNewClientPhone', 'lienNewClientPhone', 'lienClientPhone', 'crmEPhone', 'eqEPhone'];
+var CHAMPS = ['clientPhone', 'shootNewClientPhone', 'lienNewClientPhone', 'lienClientPhone', 'crmEPhone', 'eqEPhone', 'galTel', 'geTel'];
 function libelle(input){
   var l = input.id && document.querySelector('label[for="' + input.id + '"]');
   if(!l){ var p = input.previousElementSibling; if(p && p.tagName === 'LABEL') l = p; }
