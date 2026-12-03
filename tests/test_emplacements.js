@@ -393,6 +393,25 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   t('Élément dedans : « + Avec : Câble HDMI ×2 » écrit sur la ligne de l\'Écran Eizo', cv.d[0] === '+ Avec : Câble HDMI ×2|');
   t('Élément dedans sans complément : rien', cv.d[1] === '|');
   await pg.evaluate(() => { prKObjFermer(); document.querySelectorAll('#prKitF').forEach(e => e.remove()); PR.kf = null; });
+  // ====== Photos : retrouvées malgré les majuscules, « Mes photos », emplacements créés à l'avance ======
+  const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await pg.evaluate(px => { PR.lieuxPhotos = { 'Sac doux slim viltrox': px }; PR.lieuxListe = []; PR.lieuxDans = {}; }, PX);
+  t('La photo est retrouvée même si le nom est écrit autrement (majuscules)', await pg.evaluate(() => { PR.lieuxDans = { 'Sac Doux Slim Viltrox': 'Valise' }; prEmpListe(); const ok = !!document.querySelector('#prEmp .emp-r img.lx-ph'); document.getElementById('prEmp').remove(); PR.lieuxDans = {}; return ok; }));
+  await pg.evaluate(() => { prPhotoSheet({ titre: 'Photo : Boîte', courant: null, onPick: d => { window.__pris = d; } }); });
+  await pg.evaluate(() => prBibOuvrir()); await pg.waitForTimeout(500);
+  t('« Mes photos » propose la photo déjà utilisée dans l\'app', await pg.evaluate(() => document.querySelectorAll('#prBib .bib-i').length) >= 1);
+  await pg.evaluate(() => document.querySelector('#prBib .bib-i').click());
+  t('Toucher une photo de « Mes photos » la remet sur l\'objet (sans refaire de photo)', await pg.evaluate(px => window.__pris === px, PX));
+  await pg.evaluate(async px => { await prBibAjout(px, 'Test'); }, PX);
+  t('« Mes photos » : pas de doublon', (await pg.evaluate(async () => (await prBibListe()).length)) === 1);
+  await pg.evaluate(() => prLxNouv());
+  await pg.evaluate(() => { document.getElementById('prLnNom').value = 'Carton du placard'; prLxNouvGo(); });
+  await pg.evaluate(() => prLxNouv());
+  await pg.evaluate(() => { document.getElementById('prLnNom').value = 'Pochette flash'; document.getElementById('prLnDans').value = 'Carton du placard'; prLxNouvGo(); });
+  const EM = await pg.evaluate(() => ({ liste: PR.lieuxListe.slice(), dans: PR.lieuxDans['Pochette flash'], noms: prEmpNoms() }));
+  t('Emplacements créés à l\'avance (sans objet dedans) : ils existent et se retrouvent dans la liste', EM.liste.includes('Carton du placard') && EM.noms.includes('Pochette flash'));
+  t('La pochette est bien rangée dans le carton', EM.dans === 'Carton du placard');
+  await pg.evaluate(() => { document.querySelectorAll('#prBib, #prPhC, #prLxN, #prEmp').forEach(e => e.remove()); });
   // ====== Blocs visibles : un objet + ses éléments = une grande carte ======
   const bl = await pg.evaluate(() => {
     const el = document.getElementById('prVueIn'); const sv = el.innerHTML;

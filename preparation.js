@@ -861,19 +861,22 @@ window.prCasseGo = function(id, mode){
   const e2 = document.getElementById(id); if(e2) e2.focus();
 };
 // ----- Photo d'un sac ou d'un endroit -----
-const prLieuImg = (l, z) => (l && PR.lieuxPhotos[l] ? `<img class="lx-ph" style="width:${z || 26}px;height:${z || 26}px" src="${E(PR.lieuxPhotos[l])}" alt="">` : '');
+// Photo d'un emplacement : on la retrouve même si les majuscules ont changé (Sac Doux / sac doux)
+const prLPh = l => { if(!l) return ''; const P = PR.lieuxPhotos || {}; if(P[l]) return P[l]; const k = Object.keys(P).find(x => x.toLowerCase() === String(l).toLowerCase()); return k ? P[k] : ''; };
+window.prLPh = prLPh;
+const prLieuImg = (l, z) => (l && prLPh(l) ? `<img class="lx-ph" style="width:${z || 26}px;height:${z || 26}px" src="${E(prLPh(l))}" alt="">` : '');
 window.prLieuRef = function(){ if(PR.kl && document.getElementById('prKLieuS')) prKitLieu(PR.kl.k, PR.kl.m); prKLieuPhMaj(); };
 window.prKLieuPhMaj = function(){
   const b = document.getElementById('prKLieuPh'), l = nd(String((document.getElementById('prKLieu') || {}).value || '').trim());
-  if(b) b.innerHTML = l && PR.lieuxPhotos[l] ? `<img src="${E(PR.lieuxPhotos[l])}" alt="">` : agIcon('camera', 22);
+  if(b) b.innerHTML = l && prLPh(l) ? `<img src="${E(prLPh(l))}" alt="">` : agIcon('camera', 22);
   if(document.getElementById('prKItems')) prKitItems();
 };
 window.prLieuPhoto = function(l, apres){
   l = nd(String(l || '').trim());
   if(!l){ agToast('Écris d\'abord où c\'est rangé', 'info'); return; }
-  const cur = PR.lieuxPhotos[l] || null;
+  const cur = prLPh(l) || null;
   const fin = () => { prLieuxSauver(); if(apres) apres(); };
-  const choisir = () => prPhotoSheet({ titre: 'Photo : ' + l, aide: 'Pour reconnaître ce sac ou cet endroit d\'un coup d\'œil.', courant: PR.lieuxPhotos[l] || null, taille: 520,
+  const choisir = () => prPhotoSheet({ titre: 'Photo : ' + l, aide: 'Pour reconnaître ce sac ou cet endroit d\'un coup d\'œil.', courant: prLPh(l) || null, taille: 520,
     onPick: d => { PR.lieuxPhotos[l] = d; fin(); agToast('Photo ajoutée'); }, onRemove: () => { delete PR.lieuxPhotos[l]; fin(); } });
   if(cur) prZoom({ src: cur, titre: l, sous: prChaine(l).length > 1 ? prChemin(l) : '', actions: [{ label: 'Recadrer', fn: () => prCrop(cur, d => { PR.lieuxPhotos[l] = d; fin(); }, { taille: 520 }) }, { label: 'Changer la photo', fn: choisir }, { label: 'Retirer', danger: true, fn: () => { delete PR.lieuxPhotos[l]; fin(); } }] });
   else choisir();
@@ -885,6 +888,8 @@ try { PR.lieuxDans = JSON.parse(localStorage.getItem(PR_LX_LS) || '{}') || {}; }
 try { PR.lieuxPhotos = JSON.parse(localStorage.getItem('pr_lieux_ph') || '{}') || {}; } catch(e){ PR.lieuxPhotos = {}; }
 try { PR.lieuxCouleur = JSON.parse(localStorage.getItem('pr_lieux_col') || '{}') || {}; } catch(e){ PR.lieuxCouleur = {}; }
 try { PR.bases = JSON.parse(localStorage.getItem('pr_bases') || '{}') || {}; } catch(e){ PR.bases = {}; }
+try { PR.lieuxListe = JSON.parse(localStorage.getItem('pr_lieux_liste') || '[]') || []; } catch(e){ PR.lieuxListe = []; }
+if(!Array.isArray(PR.lieuxListe)) PR.lieuxListe = [];
 // Une couleur pour chaque sac : attribuée toute seule, jamais la même que celle d'un autre (tant qu'il en reste), modifiable
 const PR_PAL = ['#b4f13c', '#ff9f43', '#4da3ff', '#ff6b9d', '#a98bff', '#2ed3b7', '#ffd23f', '#ff6b5a', '#5ee0ff', '#c49a6c', '#8be0a4', '#e08bf0'];
 function prLCol(nom){
@@ -900,15 +905,18 @@ const prLSt = nom => (nom ? ` style="--lc:${prLCol(nom)}"` : '');
 const prChaine = l => { const o = []; let c = l; while(c && !o.includes(c) && o.length < 5){ o.push(c); c = PR.lieuxDans[c] || ''; } return o; };
 const prGrand = l => { const c = prChaine(l); return c[c.length - 1] || ''; };
 const prChemin = l => prChaine(l).join(' › ');
+let prAvert = 0;
+const prAvertir = m => { if(Date.now() - prAvert > 60000){ prAvert = Date.now(); agToast(m, 'info'); } };
 async function prLieuxSauver(){
-  try { localStorage.setItem(PR_LX_LS, JSON.stringify(PR.lieuxDans)); localStorage.setItem('pr_lieux_ph', JSON.stringify(PR.lieuxPhotos)); localStorage.setItem('pr_lieux_col', JSON.stringify(PR.lieuxCouleur)); } catch(e){}
+  try { localStorage.setItem(PR_LX_LS, JSON.stringify(PR.lieuxDans)); localStorage.setItem('pr_lieux_ph', JSON.stringify(PR.lieuxPhotos)); localStorage.setItem('pr_lieux_col', JSON.stringify(PR.lieuxCouleur)); localStorage.setItem('pr_lieux_liste', JSON.stringify(PR.lieuxListe)); } catch(e){ prAvertir('Mémoire du navigateur pleine : tes photos sont gardées dans « Mes photos »'); }
+  prBibMiroir();
   try {
     const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null; if(!u) return;
     const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', u.id).maybeSingle();
-    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_lieux: PR.lieuxDans, checklist_lieux_photos: PR.lieuxPhotos, checklist_lieux_couleurs: PR.lieuxCouleur, checklist_bases: PR.bases });
-    if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
-    else await sb.from('user_settings').upsert({ user_id: u.id, user_preferences: prefs }, { onConflict: 'user_id' });
-  } catch(e){ console.warn('lieux', e); }
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { checklist_lieux: PR.lieuxDans, checklist_lieux_photos: PR.lieuxPhotos, checklist_lieux_couleurs: PR.lieuxCouleur, checklist_bases: PR.bases, checklist_lieux_liste: PR.lieuxListe });
+    const r = data ? await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id) : await sb.from('user_settings').upsert({ user_id: u.id, user_preferences: prefs }, { onConflict: 'user_id' });
+    if(r && r.error){ console.warn('lieux', r.error); prAvertir('Photos gardées sur ce téléphone, pas encore envoyées sur ton compte'); }
+  } catch(e){ console.warn('lieux', e); prAvertir('Photos gardées sur ce téléphone, pas encore envoyées sur ton compte'); }
 }
 async function prModelesCharger(){
   try { PR.modeles = JSON.parse(localStorage.getItem(PR_MOD_LS) || '{}') || {}; } catch(e){ PR.modeles = {}; }
@@ -917,13 +925,16 @@ async function prModelesCharger(){
     if(u){
       const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', u.id).maybeSingle();
       const lx = data && data.user_preferences && data.user_preferences.checklist_lieux;
-      if(lx && typeof lx === 'object'){ PR.lieuxDans = lx; try { localStorage.setItem(PR_LX_LS, JSON.stringify(lx)); } catch(e){} }
+      if(lx && typeof lx === 'object'){ PR.lieuxDans = Object.assign({}, lx, PR.lieuxDans); try { localStorage.setItem(PR_LX_LS, JSON.stringify(lx)); } catch(e){} }
       const lc = data && data.user_preferences && data.user_preferences.checklist_lieux_couleurs;
       if(lc && typeof lc === 'object'){ PR.lieuxCouleur = Object.assign({}, lc, PR.lieuxCouleur); try { localStorage.setItem('pr_lieux_col', JSON.stringify(PR.lieuxCouleur)); } catch(e){} }
       const lp = data && data.user_preferences && data.user_preferences.checklist_lieux_photos;
-      if(lp && typeof lp === 'object'){ PR.lieuxPhotos = lp; try { localStorage.setItem('pr_lieux_ph', JSON.stringify(lp)); } catch(e){} }
+      if(lp && typeof lp === 'object'){ PR.lieuxPhotos = Object.assign({}, lp, PR.lieuxPhotos); try { localStorage.setItem('pr_lieux_ph', JSON.stringify(PR.lieuxPhotos)); } catch(e){} }
+      const ll = data && data.user_preferences && data.user_preferences.checklist_lieux_liste;
+      if(Array.isArray(ll)) PR.lieuxListe = [...new Set(ll.concat(PR.lieuxListe))];
       const bs = data && data.user_preferences && data.user_preferences.checklist_bases;
       if(bs && typeof bs === 'object'){ PR.bases = Object.assign({}, bs, PR.bases); try { localStorage.setItem('pr_bases', JSON.stringify(PR.bases)); } catch(e){} }
+      await prBibRestaure();
       const m = data && data.user_preferences && data.user_preferences.checklist_modeles;
       if(m && typeof m === 'object'){ PR.modeles = m; try { localStorage.setItem(PR_MOD_LS, JSON.stringify(m)); } catch(e){} }
     }
@@ -1011,7 +1022,7 @@ window.prKitForm = function(id, o){
     <div class="ck-zone ck-z1"><div class="ck-zt">${agIcon('briefcase', 14)} Le kit</div>
     <label for="prKNom">Nom du kit</label><input id="prKNom" class="ttl-in" value="${E(k ? k.nom : o.nom || '')}" placeholder="Ex : Appareil photo, Mini PC, Kit mariage">${prCasseBtns('prKNom')}
     <label for="prKLieu">Emplacement (sac, carton, boîte, valise...)</label><input id="prKLieu" list="prKLieux" value="${E(k ? k.lieu || '' : '')}" placeholder="Ex : Sac noir, Carton du placard" autocomplete="off">
-    <div class="ph-row" style="margin-top:8px"><div id="prKLieuPh" class="ph-mini" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">${k && k.lieu && PR.lieuxPhotos[k.lieu] ? `<img src="${E(PR.lieuxPhotos[k.lieu])}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">Photo du sac ou de l'endroit</button></div>
+    <div class="ph-row" style="margin-top:8px"><div id="prKLieuPh" class="ph-mini" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">${k && k.lieu && prLPh(k.lieu) ? `<img src="${E(prLPh(k.lieu))}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">Photo du sac ou de l'endroit</button></div>
     <datalist id="prKLieux">${lieux.map(l => `<option value="${E(l)}">`).join('')}</datalist>
     <label for="prKDesc">Description (facultatif)</label><textarea id="prKDesc" rows="2">${E(k ? k.description || '' : '')}</textarea></div>
     <div class="ck-zone"><div class="ck-zt">${agIcon('calendar', 14)} Combien de temps ?</div>
@@ -1058,7 +1069,7 @@ function prArbre(noms, exclure){
 window.prKitLieu = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
   PR.kl = { k, m };
-  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], PR.kf.items.concat(...PR.kf.items.map(i => prArr(i.sous))).map(i => i.lieu), Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos)).filter(Boolean))];
+  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], PR.kf.items.concat(...PR.kf.items.map(i => prArr(i.sous))).map(i => i.lieu), Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos), PR.lieuxListe || []).filter(Boolean))];
   agSheet('prKLieuS', `<h3>Déplacer « ${E(t.nom || 'cette chose')} » vers…</h3>
     <div class="ag-hint" style="margin-top:0">Par défaut, une chose est rangée au même emplacement que son kit. Si elle est ailleurs (un sac, un carton, une boîte, une poche), choisis l'emplacement ici. Les emplacements dans un autre sont décalés vers la droite.</div>
     <div class="ph-btns">
@@ -1079,14 +1090,14 @@ window.prKitLieuGo = function(v){
 // « Ce sac est lui-même rangé dans… » (ex. pochette flash dans la valise noire)
 window.prLieuDans = function(l){
   PR.ld = l;
-  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat(Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans)))].filter(x => x && x !== l && !prChaine(x).includes(l));
+  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat(Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), PR.lieuxListe || []))].filter(x => x && x !== l && !prChaine(x).includes(l));
   const cur = PR.lieuxDans[l] || '';
   agSheet('prKLieuD', `<h3>« ${E(l)} » est dans quel emplacement ?</h3>
     <div class="ag-hint" style="margin-top:0">Si cet emplacement est lui-même dans un plus grand (une valise, un carton, un sac), dis-le : tu sauras où le trouver.</div>
     <div class="kd-sec" style="margin-top:4px">Couleur de l'emplacement</div>
     <div class="lc-pal">${PR_PAL.map(c => { const qui = Object.keys(PR.lieuxCouleur).find(n => n !== l && PR.lieuxCouleur[n] === c); return `<button type="button" class="lc-sw ${PR.lieuxCouleur[l] === c || (!PR.lieuxCouleur[l] && prLCol(l) === c) ? 'on' : ''} ${qui ? 'used' : ''}" style="--c:${c}" onclick="prLieuColGo('${c}')" title="${qui ? 'Déjà utilisée par ' + E(qui) : 'Libre'}"></button>`; }).join('')}<label class="lc-sw lc-own" title="Autre couleur"><input type="color" value="${E(prLCol(l))}" onchange="prLieuColGo(this.value)"><span>+</span></label></div>
     <div class="kd-note" style="margin:6px 0 12px">Un point sur une couleur = déjà prise par un autre emplacement. Tu peux la choisir quand même.</div>
-    <div class="ph-row"><div class="ph-mini" id="prLDPh" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">${PR.lieuxPhotos[l] ? `<img src="${E(PR.lieuxPhotos[l])}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">Photo de « ${E(l)} »</button></div>
+    <div class="ph-row"><div class="ph-mini" id="prLDPh" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">${prLPh(l) ? `<img src="${E(prLPh(l))}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(PR.ld,prLDPhMaj)">Photo de « ${E(l)} »</button></div>
     <div class="ph-btns" style="margin-top:12px">
       <button type="button" class="ck-big ${cur ? '' : 'ok'}" onclick="prLieuDansGo('')">Dans rien : c'est un grand emplacement</button>
       ${connus.map(x => `<div class="lx-r"><button type="button" class="ck-big lx-main ${cur === x ? 'ok' : ''}" onclick="prLieuDansGo(${E(JSON.stringify(x))})">${prLieuImg(x, 30) || agIcon('bag', 16)} ${E(x)}</button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(x))},prLDRef)" aria-label="Photo de ${E(x)}">${agIcon('camera', 18)}</button></div>`).join('')}
@@ -1096,7 +1107,7 @@ window.prLieuDans = function(l){
 };
 window.prLDRef = function(){ if(PR.ld && document.getElementById('prKLieuD')) prLieuDans(PR.ld); prKLieuPhMaj(); };
 window.prLieuColGo = function(c){ const l = PR.ld; if(!l) return; PR.lieuxCouleur[l] = c; prLieuxSauver(); prLieuDans(l); prKitItems(); };
-window.prLDPhMaj = function(){ const b = document.getElementById('prLDPh'), l = PR.ld; if(b) b.innerHTML = l && PR.lieuxPhotos[l] ? `<img src="${E(PR.lieuxPhotos[l])}" alt="">` : agIcon('camera', 22); };
+window.prLDPhMaj = function(){ const b = document.getElementById('prLDPh'), l = PR.ld; if(b) b.innerHTML = l && prLPh(l) ? `<img src="${E(prLPh(l))}" alt="">` : agIcon('camera', 22); };
 window.prLieuDansGo = function(v){
   const l = PR.ld; if(!l) return;
   v = nd(String(v || '').trim());
@@ -1108,7 +1119,7 @@ window.prLieuDansGo = function(v){
 function prLieuEff(k, m, t){ return t.lieu || (m >= 0 ? PR.kf.items[k].lieu : '') || nd(String((document.getElementById('prKLieu') || {}).value || '').trim()); }
 function prLieuxPhotosHtml(l, petit){
   const ch = prChaine(l); if(!ch.length) return '';
-  return `<div class="kc-lph ${petit ? 'sm' : ''}">${ch.map(n => `<button type="button" class="kc-lp ${PR.lieuxPhotos[n] ? 'has' : ''}" onclick="prLieuPhoto(${E(JSON.stringify(n))},prKLieuPhMaj)" title="Photo : ${E(n)}">${prLieuImg(n, 34) || `<span class="kc-lpc">${agIcon('camera', 16)}</span>`}<span>${E(n)}</span></button>`).join('')}</div>`;
+  return `<div class="kc-lph ${petit ? 'sm' : ''}">${ch.map(n => `<button type="button" class="kc-lp ${prLPh(n) ? 'has' : ''}" onclick="prLieuPhoto(${E(JSON.stringify(n))},prKLieuPhMaj)" title="Photo : ${E(n)}">${prLieuImg(n, 34) || `<span class="kc-lpc">${agIcon('camera', 16)}</span>`}<span>${E(n)}</span></button>`).join('')}</div>`;
 }
 // ----- Éditeur de kit : une liste simple + un écran complet par objet (et par élément dedans) -----
 PR.kfOpen = PR.kfOpen || new WeakSet();
@@ -1117,7 +1128,7 @@ const prInit = s => String(s || '?').trim().charAt(0).toUpperCase() || '?';
 const prCible2 = (k, m) => (m == null || m < 0) ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
 function prLieuTxt(k, m, t){ const l = prLieuEff(k, m, t); return l ? prChemin(l) : ''; }
 // Où ? : le chemin avec une photo (ou un appareil photo) pour chaque sac
-const prCheminHtml = l => { const ch = prChaine(l); if(!ch.length) return '<span class="kd-vide">Pas encore d\'emplacement choisi</span>'; return ch.map((n, i) => `${i ? '<span class="kd-ar">›</span>' : ''}<button type="button" class="kd-c ${PR.lieuxPhotos[n] ? 'has' : ''}"${prLSt(n)} onclick="prLieuPhoto(${E(JSON.stringify(n))},prKitItems)" title="Photo : ${E(n)}">${prLieuImg(n, 30) || `<span class="kd-cc">${agIcon('camera', 15)}</span>`}<span>${E(n)}</span></button>`).join(''); };
+const prCheminHtml = l => { const ch = prChaine(l); if(!ch.length) return '<span class="kd-vide">Pas encore d\'emplacement choisi</span>'; return ch.map((n, i) => `${i ? '<span class="kd-ar">›</span>' : ''}<button type="button" class="kd-c ${prLPh(n) ? 'has' : ''}"${prLSt(n)} onclick="prLieuPhoto(${E(JSON.stringify(n))},prKitItems)" title="Photo : ${E(n)}">${prLieuImg(n, 30) || `<span class="kd-cc">${agIcon('camera', 15)}</span>`}<span>${E(n)}</span></button>`).join(''); };
 function prKitRows(){
   const q = PR.kq.trim().toLowerCase();
   const rows = PR.kf.items.map((i, k) => ({ i, k })).filter(({ i, k }) => !q || [i.nom, i.detail, prLieuTxt(k, -1, i), ...prArr(i.sous).map(x => x.nom)].join(' ').toLowerCase().includes(q));
@@ -1218,8 +1229,9 @@ function prEmpTout(){
 }
 // Tous les emplacements connus
 function prEmpNoms(tout){
-  return [...new Set([].concat(Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos), (tout || prEmpTout()).map(x => x.lieu)).filter(Boolean))];
+  return [...new Set([].concat(Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos), PR.lieuxListe || [], (tout || prEmpTout()).map(x => x.lieu)).filter(Boolean))];
 }
+window.prEmpNoms = prEmpNoms;
 // Compteur : objets rangés directement dans chaque emplacement, et au total (avec tout ce qui est dans ses petits emplacements)
 function prEmpCompte(tout){
   const noms = prEmpNoms(tout), direct = {}, total = {};
@@ -1246,10 +1258,80 @@ window.prEmp = function(nom){
       <button type="button" class="ck-big" onclick="prLieuDans(${E(JSON.stringify(nom))})">${agIcon('bag', 16)} Déplacer cet emplacement ou changer sa photo</button>
     </div>`);
 };
+// ----- Mes photos : chaque photo prise est gardée dans la mémoire du téléphone (IndexedDB) pour la réutiliser, même si l'objet est supprimé -----
+const PR_IDB = 'hz_prep_photos';
+function prIdb(){
+  if(PR.idbP) return PR.idbP;
+  PR.idbP = new Promise((ok, ko) => { try { const r = indexedDB.open(PR_IDB, 1); r.onupgradeneeded = () => { r.result.createObjectStore('b', { keyPath: 'id' }); r.result.createObjectStore('m'); }; r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch(e){ ko(e); } }).catch(() => null);
+  return PR.idbP;
+}
+async function prIdbTx(store, mode, fn){
+  const db = await prIdb(); if(!db) return null;
+  return new Promise(ok => { try { const tx = db.transaction(store, mode), r = fn(tx.objectStore(store)); tx.oncomplete = () => ok(r && 'result' in r ? r.result : true); tx.onerror = tx.onabort = () => ok(null); } catch(e){ ok(null); } });
+}
+const prSig = d => d.length + ':' + d.slice(-48);
+window.prBibAjout = async function(d, nom){ if(!d || typeof d !== 'string' || d.indexOf('data:image') !== 0) return; await prIdbTx('b', 'readwrite', st => st.put({ id: prSig(d), d, nom: nom || '', t: Date.now() })); };
+window.prBibListe = async function(){ const r = await prIdbTx('b', 'readonly', st => st.getAll()); return (r || []).sort((a, b) => b.t - a.t); };
+function prBibMiroir(){ prIdbTx('m', 'readwrite', st => st.put(JSON.stringify(PR.lieuxPhotos || {}), 'lieuxPhotos')); }
+// Au démarrage : une photo d'emplacement qui manque (cache vidé, compte pas à jour) est remise depuis la mémoire du téléphone
+async function prBibRestaure(){
+  const r = await prIdbTx('m', 'readonly', st => st.get('lieuxPhotos')); if(!r || typeof r !== 'string') return;
+  try { const o = JSON.parse(r); let n = 0; Object.keys(o).forEach(k => { if(o[k] && !prLPh(k)){ PR.lieuxPhotos[k] = o[k]; n++; } }); if(n){ try { localStorage.setItem('pr_lieux_ph', JSON.stringify(PR.lieuxPhotos)); } catch(e){} } } catch(e){}
+}
+// Toutes les photos déjà présentes dans l'app (emplacements, kits, checklists) sont aussi proposées
+function prBibExistantes(){
+  const L = [], add = (d, nom) => { if(d && typeof d === 'string' && d.indexOf('data:image') === 0) L.push({ d, nom: nom || '' }); };
+  Object.keys(PR.lieuxPhotos || {}).forEach(k => add(PR.lieuxPhotos[k], k));
+  const un = (t, kit) => { if(!t) return; add(t.photo, t.nom); prArr(t.comp).forEach(c => add(c.photo, c.nom)); };
+  (PR.kits || []).forEach(k => prArr(k.items).forEach(i => { un(i); prArr(i.sous).forEach(x => un(x)); }));
+  (PR.preps || []).forEach(p => prArr(p.items).forEach(i => un(i)));
+  return L;
+}
+window.prBibOuvrir = async function(){
+  const o = PR.ph; if(!o) return;
+  for(const x of prBibExistantes()) await prBibAjout(x.d, x.nom);
+  const L = await prBibListe(); PR.bibL = L;
+  agSheet('prBib', `<h3>Mes photos</h3>
+    <div class="ag-hint" style="margin-top:0">Toutes tes photos d'objets et d'emplacements sont gardées ici, sur ce téléphone. Touche-en une pour la remettre.</div>
+    <div class="bib-g">${L.map((x, i) => `<div class="bib-c"><button type="button" class="bib-i" onclick="prBibChoisi(${i})" aria-label="Utiliser cette photo"><img src="${E(x.d)}" alt=""><span>${E(String(x.nom || '').replace(/^Photo : /, ''))}</span></button><button type="button" class="bib-x" onclick="prBibRetire(${i})" aria-label="Enlever de mes photos">${agIcon('trash', 14)}</button></div>`).join('') || '<div class="kd-vide">Aucune photo gardée pour l\'instant. Prends une première photo.</div>'}</div>`);
+};
+window.prBibChoisi = function(i){ const x = (PR.bibL || [])[i], o = PR.ph; if(!x || !o) return; agCloseSheet('prBib'); agCloseSheet('prPhC'); if(o.onPick) o.onPick(x.d); };
+window.prBibRetire = async function(i){
+  const x = (PR.bibL || [])[i]; if(!x) return;
+  if(!await agConfirm('Enlever cette photo de « Mes photos » ? Elle reste là où elle est déjà utilisée.')) return;
+  await prIdbTx('b', 'readwrite', st => st.delete(x.id)); PR.bibL.splice(i, 1);
+  const g = document.querySelector('#prBib .bib-g'); if(g){ const c = g.children[i]; if(c) c.remove(); }
+};
+
+// ----- Créer un emplacement à l'avance (nom + photo + où il est rangé), puis le réutiliser partout -----
+window.prLxNouv = function(){
+  const noms = prEmpNoms().sort((a, b) => a.localeCompare(b, 'fr'));
+  agSheet('prLxN', `<h3>Nouvel emplacement</h3>
+    <div class="ag-hint" style="margin-top:0">Un sac, un carton, une boîte, une valise. Crée-le une seule fois avec sa photo : tu le choisis ensuite pour n'importe quel objet, sans refaire de photo.</div>
+    <label for="prLnNom">Nom</label><input id="prLnNom" data-iac-off placeholder="Ex : Sac doux slim, Carton du placard" autocomplete="off">
+    <div class="ph-row" style="margin-top:8px"><div class="ph-mini" id="prLnPh" onclick="prLnPhoto()">${agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLnPhoto()">Photo de cet emplacement</button></div>
+    <label for="prLnDans">Rangé dans (facultatif)</label>
+    <select id="prLnDans"><option value="">Dans rien : c'est un grand emplacement</option>${noms.map(n => `<option value="${E(n)}">${E(prChemin(n))}</option>`).join('')}</select>
+    <button type="button" class="ck-big ok" style="margin-top:14px" onclick="prLxNouvGo()">Créer l'emplacement</button>`);
+};
+window.prLnPhoto = function(){
+  const n = nd(String((document.getElementById('prLnNom') || {}).value || '').trim());
+  prLieuPhoto(n, () => { const b = document.getElementById('prLnPh'); if(b) b.innerHTML = prLPh(n) ? `<img src="${E(prLPh(n))}" alt="">` : agIcon('camera', 22); });
+};
+window.prLxNouvGo = function(){
+  const n = nd(String((document.getElementById('prLnNom') || {}).value || '').trim()), par = nd(String((document.getElementById('prLnDans') || {}).value || '').trim());
+  if(!n){ agToast('Écris d\'abord le nom de l\'emplacement', 'info'); return; }
+  if(par && (par === n || prChaine(par).includes(n))){ agToast('Un emplacement ne peut pas être rangé dans lui-même', 'info'); return; }
+  if(!prEmpNoms().some(x => x.toLowerCase() === n.toLowerCase())) PR.lieuxListe.push(n);
+  if(par) PR.lieuxDans[n] = par;
+  prLieuxSauver(); agCloseSheet('prLxN'); agToast(`Emplacement « ${n} » créé`);
+  if(document.getElementById('prEmp')) prEmpListe();
+};
 // Mes emplacements : l'arbre complet avec le compteur de chacun
 window.prEmpListe = function(){
   const tout = prEmpTout(), C = prEmpCompte(tout), arbre = prArbre(C.noms);
   agSheet('prEmp', `<h3>Mes emplacements</h3>
+    <button type="button" class="ck-big ok" onclick="prLxNouv()">+ Nouvel emplacement</button>
     <div class="ag-hint" style="margin-top:0">Sacs, cartons, boîtes, valises : tout ce qui range des choses. Un emplacement dans un autre est décalé vers la droite. Touche-en un pour voir ce qu'il contient.</div>
     ${arbre.map(({ nom, niv }) => `<div style="margin-left:${Math.min(niv, 6) * 14}px">${prEmpLigne(nom, PR.lieuxDans[nom] ? 'dans « ' + E(PR.lieuxDans[nom]) + ' »' : 'grand emplacement', C.total[nom] || 0)}</div>`).join('') || '<div class="ag-empty">Aucun emplacement pour l\'instant : choisis où est rangé un objet dans un kit.</div>'}`);
 };
@@ -1794,14 +1876,15 @@ window.prPhotoSheet = function(o){
     <div class="ph-btns">
       <button type="button" class="ck-big ok" onclick="document.getElementById('prPhCam').click()">${agIcon('camera', 18)} Prendre une photo</button>
       <button type="button" class="ck-big" onclick="document.getElementById('prPhGal').click()">${agIcon('image', 18)} Choisir dans la galerie</button>
+      <button type="button" class="ck-big" onclick="prBibOuvrir()">${agIcon('copy', 18)} Mes photos déjà prises</button>
       ${o.courant ? `<button type="button" class="ck-big" onclick="prPhRecadrer()">${agIcon('edit', 18)} Recadrer cette photo</button>` : ''}
       ${o.courant && o.onRemove ? `<button type="button" class="ph-rm" onclick="prPhRetirer()">Retirer la photo</button>` : ''}
     </div>
     <input id="prPhCam" class="ph-file" type="file" accept="image/*" capture="environment">
     <input id="prPhGal" class="ph-file" type="file" accept="image/*">`);
-  ['prPhCam', 'prPhGal'].forEach(id => { const inp = document.getElementById(id); if(inp) inp.addEventListener('change', () => prPhotoCrop(inp.files && inp.files[0], o.taille || 640, d => { agCloseSheet('prPhC'); if(PR.ph && PR.ph.onPick) PR.ph.onPick(d); })); });
+  ['prPhCam', 'prPhGal'].forEach(id => { const inp = document.getElementById(id); if(inp) inp.addEventListener('change', () => prPhotoCrop(inp.files && inp.files[0], o.taille || 640, d => { agCloseSheet('prPhC'); prBibAjout(d, o.titre); if(PR.ph && PR.ph.onPick) PR.ph.onPick(d); })); });
 };
-window.prPhRecadrer = function(){ const o = PR.ph; if(!o || !o.courant) return; agCloseSheet('prPhC'); prCrop(o.courant, d => { if(o.onPick) o.onPick(d); }, { taille: o.taille || 640 }); };
+window.prPhRecadrer = function(){ const o = PR.ph; if(!o || !o.courant) return; agCloseSheet('prPhC'); prCrop(o.courant, d => { prBibAjout(d, o.titre); if(o.onPick) o.onPick(d); }, { taille: o.taille || 640 }); };
 window.prPhRetirer = function(){ const o = PR.ph; agCloseSheet('prPhC'); if(o && o.onRemove) o.onRemove(); };
 window.prImg = function(id, iid){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
@@ -2349,6 +2432,8 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
+.bib-g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.bib-c{position:relative}.bib-i{display:flex;flex-direction:column;gap:4px;width:100%!important;margin:0!important;padding:0!important;border:1px solid var(--border);border-radius:14px;background:var(--card2);color:var(--muted);font-size:11.5px;overflow:hidden;cursor:pointer;text-align:left}.bib-i img{width:100%;aspect-ratio:1;object-fit:cover;display:block}.bib-i span{padding:0 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bib-x{position:absolute;top:4px;right:4px;width:30px!important;height:30px;margin:0!important;padding:0!important;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
 /* Bloc : un objet + ses éléments dedans = UNE grande carte, bien séparée des autres */
 .ck-it.bl-t,.ck-it.bl-m{margin-top:0;margin-bottom:0;margin-left:0;border-radius:0;border-top-color:transparent;background:color-mix(in srgb,var(--accent) 6%,var(--card2));border-right:2px solid var(--accent);border-bottom-color:var(--border)}
 .ck-it.bl-t{margin-top:22px;border-radius:18px 18px 0 0;border-top:2px solid var(--accent)}
