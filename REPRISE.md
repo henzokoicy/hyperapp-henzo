@@ -297,3 +297,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 ## 36. CHOISIR L'EMPLACEMENT DU KIT PARMI CEUX QUI EXISTENT (décembre 2026, preparation.js v50)
 - Dans « Nouveau kit / Modifier le kit », le champ texte « Emplacement » est remplacé par un bouton (`prKLieuBtn`, affiche l'emplacement choisi avec sa photo) qui ouvre `prKitLieuKit` : arbre des emplacements existants (avec compteur) + « Pas d'emplacement » + « Un nouvel emplacement » (créé et gardé dans `PR.lieuxListe`). Le champ `#prKLieu` existe toujours mais en `type="hidden"` (tout le code qui le lit marche encore). Test : 112 contrôles.
 
+## 37. GÉRER LES EMPLACEMENTS : RENOMMER, SUPPRIMER, CHOISIR PLUSIEURS (décembre 2026, preparation.js v51)
+- Demande de Henzo (depuis la liste « Déplacer vers… » avec les boutons œil / appareil photo / crayon) : modifier le nom, supprimer, supprimer plusieurs, voir les objets dedans.
+- `prLxRenom` / `prLxRenomGo` : le nom change PARTOUT (`lieuxDans` clés et valeurs, photos, couleurs, `lieuxListe`, `bases`, et via `prLxParcours` tous les kits : kit, objets, éléments, compléments, et toutes les checklists : `lieu` et `base_lieu`) puis enregistré (`prLxEnregistre` : kits + préparations + préférences). Refuse un nom déjà pris.
+- `prLxSupprimer(noms[])` : question avec le nombre d'objets touchés ; les petits emplacements dedans passent dans celui du dessus ; les objets perdent seulement leur emplacement (jamais supprimés). Kit : `lieu` mis à null.
+- Boutons : fiche d'un emplacement (`prEmp`, avec les objets dedans), écran crayon (`prLieuDans`), et « Mes emplacements » → « Choisir plusieurs (pour supprimer) » (`PR.empSel`, `prEmpCoche`, barre `#prEmpBar`).
+- Test : 119 contrôles dans `test_emplacements.js`. Voir le contenu d'un emplacement (œil) existait déjà (section 29).
+

@@ -1131,6 +1131,7 @@ window.prLieuDans = function(l){
       <button type="button" class="ck-big ${cur ? '' : 'ok'}" onclick="prLieuDansGo('')">Dans rien : c'est un grand emplacement</button>
       ${connus.map(x => `<div class="lx-r"><button type="button" class="ck-big lx-main ${cur === x ? 'ok' : ''}" onclick="prLieuDansGo(${E(JSON.stringify(x))})">${prLieuImg(x, 30) || agIcon('bag', 16)} ${E(x)}</button><button type="button" class="lx-cam" onclick="prLieuPhoto(${E(JSON.stringify(x))},prLDRef)" aria-label="Photo de ${E(x)}">${agIcon('camera', 18)}</button></div>`).join('')}
     </div>
+    <div class="ph-btns" style="margin-top:12px"><button type="button" class="ck-big" onclick="prLxRenom(PR.ld)">${agIcon('edit', 16)} Changer le nom de « ${E(l)} »</button><button type="button" class="ck-big dng" onclick="prLxSupprimer([PR.ld])">${agIcon('trash', 16)} Supprimer « ${E(l)} »</button></div>
     <label for="prLDN">Un autre emplacement plus grand</label>
     <div class="kc-add"><input id="prLDN" data-iac-off placeholder="Ex : Valise noire, Carton du placard" onkeydown="if(event.key==='Enter')prLieuDansGo(this.value)"><button type="button" onclick="prLieuDansGo(document.getElementById('prLDN').value)">Choisir</button></div>`);
 };
@@ -1270,7 +1271,7 @@ function prEmpCompte(tout){
   return { noms, direct, total };
 }
 const prObjs = n => `${n} objet${n > 1 ? 's' : ''}`;
-const prEmpLigne = (n, sous, cnt) => `<button type="button" class="kl-row emp-r"${prLSt(n)} onclick="prEmp(${E(JSON.stringify(n))})">${prLieuImg(n, 40) || `<span class="kl-ph kl-pi">${agIcon('bag', 18)}</span>`}<span class="kl-t"><b>${E(n)}</b><span class="kl-w">${sous}</span></span><span class="kl-b">${prObjs(cnt)}</span><span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
+const prEmpLigne = (n, sous, cnt) => `<button type="button" class="kl-row emp-r ${PR.empSel && PR.empSel.has(n) ? 'sel' : ''}" data-n="${E(n)}"${prLSt(n)} onclick="${PR.empSel ? `prEmpCoche(${E(JSON.stringify(n))})` : `prEmp(${E(JSON.stringify(n))})`}">${PR.empSel ? `<span class="kd-ck ${PR.empSel.has(n) ? 'on' : ''}"></span>` : ''}${prLieuImg(n, 40) || `<span class="kl-ph kl-pi">${agIcon('bag', 18)}</span>`}<span class="kl-t"><b>${E(n)}</b><span class="kl-w">${sous}</span></span><span class="kl-b">${prObjs(cnt)}</span><span class="kl-chev">${agIcon('chev', 18)}</span></button>`;
 window.prEmp = function(nom){
   const tout = prEmpTout(), C = prEmpCompte(tout), ch = prChaine(nom).slice().reverse();
   const direct = tout.filter(x => x.lieu === nom);
@@ -1285,6 +1286,8 @@ window.prEmp = function(nom){
     <div class="kd-pan">${Object.keys(parKit).map(kn => `<div class="emp-kit">${agIcon('briefcase', 14)} Kit « ${E(kn)} »</div>${parKit[kn].map(ligne).join('')}`).join('') || '<div class="kd-vide">Vide pour l\'instant : il reste de la place.</div>'}</div>
     <div class="ph-btns" style="margin-top:12px">
       <button type="button" class="ck-big" onclick="prLieuDans(${E(JSON.stringify(nom))})">${agIcon('bag', 16)} Déplacer cet emplacement ou changer sa photo</button>
+      <button type="button" class="ck-big" onclick="prLxRenom(${E(JSON.stringify(nom))})">${agIcon('edit', 16)} Changer le nom</button>
+      <button type="button" class="ck-big dng" onclick="prLxSupprimer([${E(JSON.stringify(nom))}])">${agIcon('trash', 16)} Supprimer cet emplacement</button>
     </div>`);
 };
 // ----- Mes photos : chaque photo prise est gardée dans la mémoire du téléphone (IndexedDB) pour la réutiliser, même si l'objet est supprimé -----
@@ -1356,11 +1359,78 @@ window.prLxNouvGo = function(){
   prLieuxSauver(); agCloseSheet('prLxN'); agToast(`Emplacement « ${n} » créé`);
   if(document.getElementById('prEmp')) prEmpListe();
 };
+// ----- Gérer un emplacement : changer son nom, le supprimer (un ou plusieurs), voir ce qu'il y a dedans -----
+const prMemeNom = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+// Parcourt tout ce qui range des choses (kits et checklists) ; renvoie ce qui a changé pour l'enregistrer
+function prLxParcours(fn){
+  const kitsM = [], prepsM = [];
+  PR.kits.forEach(k => { let ch = false; const t = o => { if(o && o.lieu && fn(o, 'lieu')) ch = true; prArr(o && o.comp).forEach(t); prArr(o && o.sous).forEach(t); }; if(k.lieu && fn(k, 'lieu')) ch = true; prArr(k.items).forEach(t); if(ch) kitsM.push(k); });
+  PR.preps.forEach(p => { let ch = false; prArr(p.items).forEach(i => { if(i.lieu && fn(i, 'lieu')) ch = true; if(i.base_lieu && fn(i, 'base_lieu')) ch = true; }); if(ch) prepsM.push(p); });
+  return { kitsM, prepsM };
+}
+async function prLxEnregistre(r){
+  for(const k of r.kitsM){ try { await dbUpdate('kits', k.id, { lieu: k.lieu || null, items: k.items, updated_at: new Date().toISOString() }); } catch(e){ console.warn('lx kit', e); } }
+  for(const p of r.prepsM){ try { await dbUpdate('preparations', p.id, { items: p.items, updated_at: new Date().toISOString() }); } catch(e){ console.warn('lx prep', e); } }
+  prLieuxSauver();
+}
+window.prLxRenom = function(l){
+  agSheet('prLxR', `<h3>Changer le nom</h3>
+    <div class="ag-hint" style="margin-top:0">Le nouveau nom est changé partout : kits, checklists, photo et couleur restent.</div>
+    <input id="prLxRN" data-iac-off value="${E(l)}" autocomplete="off" onkeydown="if(event.key==='Enter')prLxRenomGo(${E(JSON.stringify(l))})">
+    <button type="button" class="ck-big ok" style="margin-top:12px" onclick="prLxRenomGo(${E(JSON.stringify(l))})">Enregistrer</button>`);
+  setTimeout(() => { const i = document.getElementById('prLxRN'); if(i){ i.focus(); i.select(); } }, 80);
+};
+window.prLxRenomGo = async function(ancien){
+  const n = nd(String((document.getElementById('prLxRN') || {}).value || '').trim());
+  if(!n){ agToast('Écris un nom', 'info'); return; }
+  if(n === ancien){ agCloseSheet('prLxR'); return; }
+  if(prEmpNoms().some(x => prMemeNom(x, n) && !prMemeNom(x, ancien))){ agToast('Un emplacement porte déjà ce nom', 'info'); return; }
+  const mv = o => { const r = {}; Object.keys(o).forEach(k => { r[prMemeNom(k, ancien) ? n : k] = o[k]; }); return r; };
+  PR.lieuxDans = mv(PR.lieuxDans); Object.keys(PR.lieuxDans).forEach(k => { if(prMemeNom(PR.lieuxDans[k], ancien)) PR.lieuxDans[k] = n; });
+  PR.lieuxPhotos = mv(PR.lieuxPhotos); PR.lieuxCouleur = mv(PR.lieuxCouleur);
+  PR.lieuxListe = PR.lieuxListe.map(x => prMemeNom(x, ancien) ? n : x);
+  Object.keys(PR.bases).forEach(k => { if(prMemeNom(PR.bases[k], ancien)) PR.bases[k] = n; }); try { prBasesSauver(); } catch(e){}
+  const r = prLxParcours((o, c) => { if(prMemeNom(o[c], ancien)){ o[c] = n; return true; } return false; });
+  agCloseSheet('prLxR'); agCloseSheet('prKLieuD'); await prLxEnregistre(r);
+  agToast(`« ${ancien} » s'appelle maintenant « ${n} »`);
+  if(document.getElementById('prEmp')) prEmpListe();
+  if(document.getElementById('prKItems')) prKitItems(); if(PR.kf && document.getElementById('prKLieuBtn')) prKLieuAff();
+};
+window.prLxSupprimer = async function(noms){
+  noms = (noms || []).filter(Boolean); if(!noms.length) return;
+  const tout = prEmpTout(), C = prEmpCompte(tout);
+  const dedans = noms.reduce((a, n) => a + (C.direct[n] || 0), 0);
+  const msg = (noms.length === 1 ? `Supprimer l'emplacement « ${noms[0]} » ?` : `Supprimer ${noms.length} emplacements (${noms.map(n => '« ' + n + ' »').join(', ')}) ?`) + (dedans ? `\n\n${prObjs(dedans)} rangé${dedans > 1 ? 's' : ''} dedans n'${dedans > 1 ? 'auront' : 'aura'} plus d'emplacement. Les objets ne sont pas supprimés.` : '') + `\nLes emplacements qui étaient dedans passent dans celui du dessus.`;
+  if(!await agConfirm(msg, { ok: 'Supprimer' })) return;
+  noms.forEach(n => {
+    const parent = Object.keys(PR.lieuxDans).filter(k => prMemeNom(k, n)).map(k => PR.lieuxDans[k])[0] || '';
+    Object.keys(PR.lieuxDans).forEach(k => { if(prMemeNom(PR.lieuxDans[k], n)){ if(parent) PR.lieuxDans[k] = parent; else delete PR.lieuxDans[k]; } });
+    Object.keys(PR.lieuxDans).forEach(k => { if(prMemeNom(k, n)) delete PR.lieuxDans[k]; });
+    [PR.lieuxPhotos, PR.lieuxCouleur].forEach(o => Object.keys(o).forEach(k => { if(prMemeNom(k, n)) delete o[k]; }));
+    PR.lieuxListe = PR.lieuxListe.filter(x => !prMemeNom(x, n));
+    Object.keys(PR.bases).forEach(k => { if(prMemeNom(PR.bases[k], n)) delete PR.bases[k]; });
+  });
+  try { prBasesSauver(); } catch(e){}
+  const r = prLxParcours((o, c) => { if(noms.some(n => prMemeNom(o[c], n))){ if(o.items !== undefined) o.lieu = null; else delete o[c]; return true; } return false; });
+  PR.empSel = null; agCloseSheet('prKLieuD'); await prLxEnregistre(r);
+  agToast(noms.length === 1 ? `Emplacement « ${noms[0]} » supprimé` : `${noms.length} emplacements supprimés`);
+  if(document.getElementById('prEmp')) prEmpListe();
+  if(document.getElementById('prKItems')) prKitItems(); if(PR.kf && document.getElementById('prKLieuBtn')) prKLieuAff();
+};
+window.prEmpMulti = function(on){ PR.empSel = on ? new Set() : null; prEmpListe(); };
+window.prEmpCoche = function(n){
+  if(!PR.empSel) return;
+  if(PR.empSel.has(n)) PR.empSel.delete(n); else PR.empSel.add(n);
+  document.querySelectorAll('#prEmp .emp-r').forEach(b => { if(b.dataset.n === n){ const on = PR.empSel.has(n); b.classList.toggle('sel', on); const c = b.querySelector('.kd-ck'); if(c) c.classList.toggle('on', on); } });
+  const k = PR.empSel.size, bn = document.getElementById('prEmpBarN'), bd = document.getElementById('prEmpBarDel');
+  if(bn) bn.textContent = k + ' choisi' + (k > 1 ? 's' : ''); if(bd) bd.disabled = !k;
+};
 // Mes emplacements : l'arbre complet avec le compteur de chacun
 window.prEmpListe = function(){
   const tout = prEmpTout(), C = prEmpCompte(tout), arbre = prArbre(C.noms);
   agSheet('prEmp', `<h3>Mes emplacements</h3>
-    <button type="button" class="ck-big ok" onclick="prLxNouv()">+ Nouvel emplacement</button>
+    ${PR.empSel ? `<div class="kd-bar" id="prEmpBar"><b id="prEmpBarN">${PR.empSel.size} choisi${PR.empSel.size > 1 ? 's' : ''}</b><div class="ph-btns"><button type="button" class="ck-big dng" id="prEmpBarDel" ${PR.empSel.size ? '' : 'disabled'} onclick="prLxSupprimer([...PR.empSel])">${agIcon('trash', 16)} Supprimer les emplacements choisis</button><button type="button" class="ck-big" onclick="prEmpMulti(false)">Terminer</button></div></div>` : `<button type="button" class="ck-big ok" onclick="prLxNouv()">+ Nouvel emplacement</button>
+    <button type="button" class="ck-big" onclick="prEmpMulti(true)">Choisir plusieurs (pour supprimer)</button>`}
     <div class="ag-hint" style="margin-top:0">Sacs, cartons, boîtes, valises : tout ce qui range des choses. Un emplacement dans un autre est décalé vers la droite. Touche-en un pour voir ce qu'il contient.</div>
     ${arbre.map(({ nom, niv }) => `<div style="margin-left:${Math.min(niv, 6) * 14}px">${prEmpLigne(nom, PR.lieuxDans[nom] ? 'dans « ' + E(PR.lieuxDans[nom]) + ' »' : 'grand emplacement', C.total[nom] || 0)}</div>`).join('') || '<div class="ag-empty">Aucun emplacement pour l\'instant : choisis où est rangé un objet dans un kit.</div>'}`);
 };
@@ -2487,6 +2557,7 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .emp-kit{margin:12px 0 6px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px}.emp-kit:first-child{margin-top:0}
 .emp-it{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;margin:0 0 8px;border-radius:12px;background:var(--card2);border:1px solid var(--border);color:var(--text);font-size:15px}.emp-it b{flex:1 1 auto;min-width:40%}.emp-de{flex:1 0 100%;font-size:12.5px;color:var(--muted);order:3}
 .kd-voir{margin-top:8px!important}
+.ck-big.dng{color:var(--red,#ff6b6b);border-color:color-mix(in srgb,var(--red,#ff6b6b) 50%,var(--border))}
 .ck-it.ck-comp{margin-left:24px;position:relative}.ck-it.ck-comp::before{content:'+';position:absolute;left:-16px;top:50%;transform:translateY(-50%);font-weight:800;color:var(--accent);font-size:16px}
 .ck-it.ck-comp .ck-t{font-size:14px}
 .ck-it.ck-attend .ck-box{opacity:.5;border-style:dashed}

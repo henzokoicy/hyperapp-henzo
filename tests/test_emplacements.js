@@ -423,6 +423,29 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   await pg.evaluate(() => prKitLieuKit()); await pg.evaluate(() => prKitLieuKitGo('Valise neuve'));
   t('On peut aussi en créer un nouveau : il est gardé dans la liste', await pg.evaluate(() => document.getElementById('prKLieu').value === 'Valise neuve' && PR.lieuxListe.includes('Valise neuve')));
   await pg.evaluate(() => { document.querySelectorAll('#prKitF, #prKLieuK').forEach(e => e.remove()); PR.kf = null; });
+  // ====== Gérer un emplacement : renommer, supprimer, choisir plusieurs ======
+  await pg.evaluate(() => {
+    document.querySelectorAll('#prEmp, #prLxR, #prKLieuD').forEach(e => e.remove()); window.__conf = 0;
+    PR.kf = null; PR.lieuxListe = ['Carton']; PR.lieuxDans = { 'Pochette': 'Valise', 'Valise': 'Carton' }; PR.lieuxPhotos = { 'Valise': 'data:image/png;base64,AAAA' }; PR.lieuxCouleur = { 'Valise': '#fff' }; PR.bases = {};
+    PR.kits = [{ id: 7, nom: 'Kit A', lieu: 'Valise', items: [{ nom: 'Flash', qte: 1, lieu: 'Pochette' }, { nom: 'Pile', qte: 1, sous: [{ nom: 'AA', qte: 1, lieu: 'Valise' }] }] }];
+    PR.preps = [{ id: 9, titre: 'Test', items: [{ id: 'q', nom: 'Flash', qte: 1, lieu: 'Valise', base_lieu: 'Pochette' }], rappels: [], suivi: {} }];
+    prEmpListe();
+  });
+  t('Mes emplacements : boutons « Choisir plusieurs » et « + Nouvel emplacement »', /Choisir plusieurs/.test(await pg.innerText('#prEmp')) && /Nouvel emplacement/.test(await pg.innerText('#prEmp')));
+  await pg.evaluate(() => prLxRenom('Valise')); await pg.evaluate(() => { document.getElementById('prLxRN').value = 'Grande valise'; return prLxRenomGo('Valise'); }); await pg.waitForTimeout(300);
+  const R1 = await pg.evaluate(() => ({ dans: PR.lieuxDans, ph: !!PR.lieuxPhotos['Grande valise'] && !PR.lieuxPhotos['Valise'], col: !!PR.lieuxCouleur['Grande valise'], kit: PR.kits[0].lieu, f: PR.kits[0].items[0].lieu, aa: PR.kits[0].items[1].sous[0].lieu, base: PR.preps[0].items[0].lieu }));
+  t('Renommer « Valise » : le nom change partout (sous-emplacements, photo, couleur, kit, éléments, checklist)', R1.dans['Pochette'] === 'Grande valise' && R1.dans['Grande valise'] === 'Carton' && R1.ph && R1.col && R1.kit === 'Grande valise' && R1.aa === 'Grande valise' && R1.base === 'Grande valise' && R1.f === 'Pochette');
+  await pg.evaluate(() => { prLxRenom('Pochette'); document.getElementById('prLxRN').value = 'Carton'; return prLxRenomGo('Pochette'); });
+  t('Renommer avec un nom déjà pris : refusé', await pg.evaluate(() => PR.lieuxDans['Pochette'] === 'Grande valise'));
+  await pg.evaluate(() => prLxSupprimer(['Grande valise'])); await pg.waitForTimeout(300);
+  const R2 = await pg.evaluate(() => ({ conf: window.__conf, dans: PR.lieuxDans, ph: Object.keys(PR.lieuxPhotos).length, kit: PR.kits[0].lieu, aa: PR.kits[0].items[1].sous[0].lieu, f: PR.kits[0].items[0].lieu, lieu: PR.preps[0].items[0].lieu, base: PR.preps[0].items[0].base_lieu }));
+  t('Supprimer « Grande valise » : une question, puis la pochette passe dans le carton', R2.conf === 1 && R2.dans['Pochette'] === 'Carton' && !('Grande valise' in R2.dans));
+  t('Supprimer : kit, élément et checklist perdent seulement cet emplacement (rien d\'autre n\'est touché)', R2.kit === null && !R2.aa && R2.f === 'Pochette' && !R2.lieu && R2.base === 'Pochette' && R2.ph === 0);
+  await pg.evaluate(() => { PR.lieuxDans = { 'A': '', 'B': '', 'C': 'B' }; PR.lieuxListe = ['A', 'B', 'C']; PR.kits = []; PR.preps = []; prEmpMulti(true); prEmpCoche('A'); prEmpCoche('B'); });
+  t('Choisir plusieurs : « 2 choisis » et le bouton Supprimer est actif', /2 choisis/.test(await pg.innerText('#prEmpBar')) && await pg.evaluate(() => !document.getElementById('prEmpBarDel').disabled));
+  await pg.evaluate(() => prLxSupprimer([...PR.empSel])); await pg.waitForTimeout(300);
+  t('Supprimer plusieurs d\'un coup : A et B disparaissent, C reste', await pg.evaluate(() => !PR.lieuxListe.includes('A') && !PR.lieuxListe.includes('B') && PR.lieuxListe.includes('C') && PR.empSel === null));
+  await pg.evaluate(() => { document.querySelectorAll('#prEmp, #prLxR, #prKLieuD').forEach(e => e.remove()); PR.kits = []; PR.preps = []; });
   // ====== Blocs visibles : un objet + ses éléments = une grande carte ======
   const bl = await pg.evaluate(() => {
     const el = document.getElementById('prVueIn'); const sv = el.innerHTML;
