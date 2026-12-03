@@ -6,8 +6,8 @@ Lis d'abord la section 0 (l'état exact), puis la section 1 (règles de Henzo), 
 
 ## 0. ÉTAT ACTUEL (mis à jour en décembre 2026)
 **Tout ce qui est décrit dans ce fichier est dans `main` (donc en ligne).** Les sections 8 à 16 racontent, dans l'ordre, ce qui a été construit.
-Versions de chargement (`?v=`) au moment de l'écriture : `argent.js` v135 (dans `index.html`) ; dans `argent.js` : `preparation.js` v39, `extras.js` v7, `coach2.js` v7, `factures.js` v4, `contrats.js` v4, `contrat-commun.js` v4 ; `modules.js` v28 et `pdf-charte.js` v5 (dans `index.html`) ; `crm.js` v42, `prix.js` v7, `seances-liste.js` v4, `genre-prenom.js` v2, `tel-whatsapp.js` v1, `personnaliser.js` v5, `chargement.js` v3.
-Dernières réalisations (les plus récentes en bas) : portail équipe (8) > menu « Gestion globale Henzo Studio » (9) > écran de chargement (10) > WhatsApp (11, 12) > prénom et genre (13) > Tarifs et Séances qui s'ouvrent (14) > PDF en vert profond (15) > checklist d'une séance = vraie checklist (16).
+Versions de chargement (`?v=`) au moment de l'écriture : `argent.js` v136 (dans `index.html`) ; dans `argent.js` : `preparation.js` v39, `extras.js` v7, `coach2.js` v7, `factures.js` v5, `contrats.js` v4, `contrat-commun.js` v4 ; `modules.js` v28 et `pdf-charte.js` v5 (dans `index.html`) ; `crm.js` v42, `prix.js` v8, `seances-liste.js` v4, `genre-prenom.js` v2, `tel-whatsapp.js` v1, `personnaliser.js` v5, `chargement.js` v3.
+Dernières réalisations (les plus récentes en bas ; la section 17 est la dernière) : portail équipe (8) > menu « Gestion globale Henzo Studio » (9) > écran de chargement (10) > WhatsApp (11, 12) > prénom et genre (13) > Tarifs et Séances qui s'ouvrent (14) > PDF en vert profond (15) > checklist d'une séance = vraie checklist (16).
 SQL à connaître (déjà appliqué sur Supabase, gardé dans `supabase/`) : `portail-equipe.sql`, `portail-equipe-2.sql`, `genre-prenom.sql`, plus les anciens (`checklist.sql`, `coffre*.sql`, `lien-paiement.sql`, `preuves-paiement.sql`, `proformas.sql`). La checklist d'une séance utilise la colonne `preparations.shoot_id` qui existait déjà.
 **Ce que je ne peux pas vérifier depuis le serveur de travail** (à tester par Henzo sur son téléphone) : le vrai comportement de WhatsApp sur Android, le rendu réel sur téléphone, l'impression des PDF/contrats depuis Android, `client.henzostudio.com`, un vrai membre du portail équipe.
 **À faire par Henzo dans Supabase** (portail équipe) : activer la protection mots de passe piratés (Authentication) ; autoriser l'adresse de `membre.html` dans les redirections e-mail (Authentication > URL Configuration).
@@ -144,3 +144,8 @@ Maintenant : `prDepuisSeance(shootId)` (preparation.js) crée une vraie checklis
 - Test : scratchpad `t9/test_ck.js` (11 contrôles OK). Versions : argent v135, preparation v39, extras v7, coach2 v7.
 - L'ancienne petite checklist (exCkOpen) reste dans le code comme secours si preparation.js n'est pas chargé.
 
+
+## 17. DEVIS (décembre 2026)
+Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau document > « Il me demande un devis »). PDF vert profond, numéro PF, validité 30 jours, acompte, envoi WhatsApp. Son titre sur le PDF est maintenant « DEVIS - PRO FORMA » (fichier `Devis-Pro-forma-PF-...pdf`).
+Nouveau : dans Tarifs et devis > Devis (calculateur), bouton **« Devis en PDF (document officiel) »** (`pxDevisPdf`, prix.js) : ouvre le formulaire pro forma déjà rempli (client, packs, options, remise en %, acompte de la collection). `pfForm(null, null, { type: 'proforma', pre })` accepte `pre` (client, lignes, remise_pct, acompte_pct, notes). Le texte WhatsApp du calculateur existe toujours.
+Test : scratchpad `t9/test_devis.js` (7 contrôles OK). Versions : argent v136, factures v5, prix v8.

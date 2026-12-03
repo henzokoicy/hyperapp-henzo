@@ -26,7 +26,7 @@ const dateFr = iso => { try { return iso ? new Date(iso + 'T12:00:00').toLocaleD
 const PF = { list: [], loaded: false, profil: null, f: null, filtre: 'tous' };
 // ---------- Les types de documents ----------
 const TYPES = {
-  proforma: { nom: 'Pro forma', court: 'Le prix écrit AVANT que le client valide', pre: 'PF', ic: 'note', titre: 'FACTURE PRO FORMA',
+  proforma: { nom: 'Pro forma', court: 'Le prix écrit AVANT que le client valide', pre: 'PF', ic: 'note', titre: 'DEVIS - PRO FORMA',
     quand: 'Le client te demande ton prix par écrit, ou une entreprise doit faire valider un budget. Il n\'a pas encore dit oui, ni payé.',
     exemple: 'Une entreprise veut te confier la couverture photo de sa conférence : tu lui envoies d\'abord une pro forma.',
     apres: ['Envoie le PDF au client.', 'Attends sa réponse.', 'S\'il dit oui : fais la facture d\'acompte (ou la facture finale si tu ne demandes pas d\'avance).'] },
@@ -262,7 +262,7 @@ function item(d){
 window.fcChoisir = function(){
   css();
   const ch = [
-    ['proforma', 'Il me demande un prix, ou un devis écrit', TYPES.proforma],
+    ['proforma', 'Il me demande un devis (ou un prix écrit)', TYPES.proforma],
     ['acompte', 'Il a dit oui : je veux une avance', TYPES.acompte],
     ['finale', 'J\'ai fini la prestation : il doit me payer le reste', TYPES.finale],
     ['simple', 'Il paie tout en une fois, sans avance', TYPES.simple],
@@ -374,6 +374,7 @@ window.pfForm = async function(id, copie, opts){
   } else {
     const type = opts.type || 'proforma'; f = nouveauF(type);
     if(opts.from) Object.assign(f, depuis(type, opts.from));
+    if(opts.pre){ const o = opts.pre; if(o.client) f.client = Object.assign(f.client, o.client); if(Array.isArray(o.lignes) && o.lignes.length) f.lignes = o.lignes.map(l => ({ ...l })); if(o.remise_pct) f.remise_pct = o.remise_pct; if(o.acompte_pct) f.acompte_pct = o.acompte_pct; if(o.notes) f.notes = o.notes; }
   }
   PF.f = f; PF.step = 0; PF.autoCond = !f.conditions;
   agSheet('pfForm', `<div class="pf"><div id="pfHead"></div><div id="pfStep"></div></div>`);
@@ -806,7 +807,7 @@ function pdfRecu(d){
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); tc(C.muted); T([em.nom, em.ncc && 'NCC ' + em.ncc, em.rccm && 'RCCM ' + em.rccm, em.pied].filter(Boolean).join('  ·  '), M, 291); T('Reçu ' + d.numero, R, 291, { align: 'right' });
   return doc;
 }
-const FICHIER = { proforma: 'Pro-forma', acompte: 'Facture-acompte', finale: 'Facture', simple: 'Facture', recu: 'Recu', avoir: 'Avoir' };
+const FICHIER = { proforma: 'Devis-Pro-forma', acompte: 'Facture-acompte', finale: 'Facture', simple: 'Facture', recu: 'Recu', avoir: 'Avoir' };
 window.pfPdf = function(id){
   const d = PF.list.find(x => x.id === id); if(!d) return;
   try { pdfDoc(d).save((FICHIER[d.type || 'proforma'] || 'Document') + '-' + d.numero + '.pdf'); } catch(e){ alert('PDF impossible : ' + (e.message || e)); }

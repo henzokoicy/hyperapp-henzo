@@ -826,6 +826,7 @@ function pxRenderDevis(el){
     </div>
     <div class="crm-btns">
       <button class="btn-primary" ${r.lines.length ? '' : 'disabled'} onclick="pxSendQuote()">${agIcon('chat', 16)} Envoyer sur WhatsApp</button>
+      <button class="btn-secondary" ${r.lines.length ? '' : 'disabled'} onclick="pxDevisPdf()">${agIcon('download', 16)} Devis en PDF (document officiel)</button>
       <div class="crm-2"><button class="btn-secondary" ${r.lines.length ? '' : 'disabled'} onclick="crmCopy(pxQuoteText(pxCompute()))">Copier</button><button class="btn-secondary" ${r.lines.length ? '' : 'disabled'} onclick="pxSaveQuote(false)">Enregistrer</button></div>
     </div>
     <div class="ag-sec"><h3>Mes devis</h3>${PX.devis.length ? `<span class="crm-count">${PX.devis.length}</span>` : ''}</div>
@@ -846,6 +847,18 @@ async function pxSaveQuote(silent){
     return data;
   } catch(e){ alert('Erreur : ' + (e.message || e)); return null; }
 }
+// Le devis du calculateur devient un vrai document (Facture pro forma = le devis écrit, avec PDF et numéro) : lignes, remise et client déjà remplis
+window.pxDevisPdf = function(){
+  const r = pxCompute(), q = PX.q;
+  if(!r.lines.length){ agToast('Choisis d\'abord au moins un pack ou une option', 'info'); return; }
+  if(typeof pfForm !== 'function'){ agAlert('Les documents ne sont pas encore chargés. Réessaie dans un instant.'); return; }
+  const c = q.clientId ? (clients || []).find(x => x.id === q.clientId) : null;
+  const cs = pxQuoteCols(), acc = cs.length === 1 && Number(cs[0].acompte) ? Number(cs[0].acompte) : 0;
+  const pre = { client: { nom: c ? c.name : (q.clientName || ''), tel: c ? (c.phone || '') : '', adresse: '', ncc: '', contact: '', email: '' },
+    lignes: r.lines.map(l => ({ nom: String(l.name).replace(/[–—]/g, '-'), qte: l.qty || 1, prix: l.price })),
+    remise_pct: r.subtotal > 0 && r.discount ? r.discount * 100 / r.subtotal : 0, acompte_pct: acc, notes: q.note || '' };
+  pfForm(null, null, { type: 'proforma', pre });
+};
 async function pxSendQuote(){
   const r = pxCompute(), q = PX.q, txt = pxQuoteText(r);
   const c = q.clientId ? (clients || []).find(x => x.id === q.clientId) : null;
