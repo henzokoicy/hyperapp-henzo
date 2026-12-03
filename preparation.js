@@ -869,7 +869,35 @@ window.prLieuRef = function(){ if(PR.kl && document.getElementById('prKLieuS')) 
 window.prKLieuPhMaj = function(){
   const b = document.getElementById('prKLieuPh'), l = nd(String((document.getElementById('prKLieu') || {}).value || '').trim());
   if(b) b.innerHTML = l && prLPh(l) ? `<img src="${E(prLPh(l))}" alt="">` : agIcon('camera', 22);
+  prKLieuAff();
   if(document.getElementById('prKItems')) prKitItems();
+};
+// Le bouton « emplacement du kit » : montre l'emplacement choisi (avec sa photo) ou invite à en choisir un
+function prKLieuAff(){
+  const b = document.getElementById('prKLieuBtn'); if(!b) return;
+  const l = nd(String((document.getElementById('prKLieu') || {}).value || '').trim());
+  b.innerHTML = l ? `${prLieuImg(l, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(l)}</b><small>${E(prChaine(l).length > 1 ? prChemin(l) : 'Touche pour changer')}</small></span>` : `${agIcon('bag', 18)}<span class="lx-n"><b>Choisir l'emplacement</b><small>Parmi ceux que tu as déjà, ou un nouveau</small></span>`;
+}
+// Choisir l'emplacement du kit parmi ceux qui existent (ou en créer un)
+window.prKitLieuKit = function(){
+  const cur = nd(String((document.getElementById('prKLieu') || {}).value || '').trim());
+  const connus = prEmpNoms();
+  const cpt = prCptEmp();
+  agSheet('prKLieuK', `<h3>Où est rangé ce kit ?</h3>
+    <div class="ag-hint" style="margin-top:0">Choisis un emplacement que tu as déjà, ou crées-en un nouveau. Les emplacements dans un autre sont décalés vers la droite.</div>
+    <div class="ph-btns">
+      <button type="button" class="ck-big ${cur ? '' : 'ok'}" onclick="prKitLieuKitGo('')">Pas d'emplacement pour l'instant</button>
+      ${prArbre(connus).map(({ nom: l, niv }) => `<div class="lx-r" style="margin-left:${Math.min(niv, 6) * 14}px;--lc:${prLCol(l)}"><button type="button" class="ck-big lx-main lx-two ${cur === l ? 'ok' : ''}" onclick="prKitLieuKitGo(${E(JSON.stringify(l))})">${prLieuImg(l, 34) || agIcon('bag', 18)}<span class="lx-n"><b>${E(l)}</b><small>${PR.lieuxDans[l] ? 'dans ' + E(PR.lieuxDans[l]) : 'grand emplacement'} · ${prObjs(cpt[l] || 0)}</small></span></button></div>`).join('') || '<div class="kd-vide">Aucun emplacement pour l\'instant : crée le premier ci-dessous.</div>'}
+    </div>
+    <label for="prKLieuKN">Un nouvel emplacement</label>
+    <div class="kc-add"><input id="prKLieuKN" data-iac-off placeholder="Ex : Sac noir, Carton du placard" onkeydown="if(event.key==='Enter')prKitLieuKitGo(this.value)"><button type="button" onclick="prKitLieuKitGo(document.getElementById('prKLieuKN').value)">Créer et choisir</button></div>`);
+};
+window.prKitLieuKitGo = function(v){
+  v = nd(String(v || '').trim());
+  const e = document.getElementById('prKLieu'); if(e){ e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }
+  if(v && !prEmpNoms().some(x => x.toLowerCase() === v.toLowerCase())) PR.lieuxListe.push(v);
+  if(v) prLieuxSauver();
+  agCloseSheet('prKLieuK'); prKLieuPhMaj();
 };
 window.prLieuPhoto = function(l, apres){
   l = nd(String(l || '').trim());
@@ -1021,9 +1049,9 @@ window.prKitForm = function(id, o){
   const kitBox = agSheet('prKitF', `<h3>${k ? 'Modifier le kit' : temp ? 'Nouveau kit temporaire' : 'Nouveau kit'}</h3>
     <div class="ck-zone ck-z1"><div class="ck-zt">${agIcon('briefcase', 14)} Le kit</div>
     <label for="prKNom">Nom du kit</label><input id="prKNom" class="ttl-in" value="${E(k ? k.nom : o.nom || '')}" placeholder="Ex : Appareil photo, Mini PC, Kit mariage">${prCasseBtns('prKNom')}
-    <label for="prKLieu">Emplacement (sac, carton, boîte, valise...)</label><input id="prKLieu" list="prKLieux" value="${E(k ? k.lieu || '' : '')}" placeholder="Ex : Sac noir, Carton du placard" autocomplete="off">
+    <label>Emplacement (sac, carton, boîte, valise...)</label><input id="prKLieu" type="hidden" value="${E(k ? k.lieu || '' : '')}">
+    <button type="button" class="ck-big lx-two" id="prKLieuBtn" onclick="prKitLieuKit()"></button>
     <div class="ph-row" style="margin-top:8px"><div id="prKLieuPh" class="ph-mini" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">${k && k.lieu && prLPh(k.lieu) ? `<img src="${E(prLPh(k.lieu))}" alt="">` : agIcon('camera', 22)}</div><button type="button" class="ck-big" onclick="prLieuPhoto(document.getElementById('prKLieu').value,prKLieuPhMaj)">Photo du sac ou de l'endroit</button></div>
-    <datalist id="prKLieux">${lieux.map(l => `<option value="${E(l)}">`).join('')}</datalist>
     <label for="prKDesc">Description (facultatif)</label><textarea id="prKDesc" rows="2">${E(k ? k.description || '' : '')}</textarea></div>
     <div class="ck-zone"><div class="ck-zt">${agIcon('calendar', 14)} Combien de temps ?</div>
     <label class="ck-tmp" style="margin:0"><input type="checkbox" id="prKTemp" ${temp ? 'checked' : ''} onchange="document.getElementById('prKExp').disabled=!this.checked"> <span>Kit temporaire <small>(pour un événement : il disparaît tout seul après)</small></span></label>
@@ -1040,6 +1068,7 @@ window.prKitForm = function(id, o){
   prKitProtUI();
   prKitItems();
   prKitDraftOuvrir(kitBox);
+  prKLieuAff();
 };
 const prMv = (up, down, canUp, canDown) => `<span class="kc-mv"><button type="button" onclick="${up}" aria-label="Monter" title="Monter" ${canUp ? '' : 'disabled'}>${agIcon('up', 18)}</button><button type="button" onclick="${down}" aria-label="Descendre" title="Descendre" ${canDown ? '' : 'disabled'}>${agIcon('down', 18)}</button></span>`;
 const prSwapTo = (arr, de, vers) => { if(de === vers || de < 0 || vers < 0 || de >= arr.length || vers >= arr.length) return false; const x = arr.splice(de, 1)[0]; arr.splice(vers, 0, x); return true; };
@@ -1558,7 +1587,7 @@ function prKitDraftOuvrir(box){
   if(d && d.kid === PR.kf.id && Date.now() - d.t < 24 * 3600000 && JSON.stringify({ ...d, kid: 0, t: undefined }) !== PR.kf0){
     PR.kf.items = Array.isArray(d.items) ? d.items : PR.kf.items;
     const set = (id, v) => { const e = document.getElementById(id); if(e && v != null) e.value = v; };
-    set('prKNom', d.nom); set('prKLieu', d.lieu); set('prKDesc', d.desc); set('prKExp', d.exp);
+    set('prKNom', d.nom); set('prKLieu', d.lieu); set('prKDesc', d.desc); set('prKExp', d.exp); prKLieuAff();
     const c = document.getElementById('prKTemp'); if(c){ c.checked = !!d.temp; const x = document.getElementById('prKExp'); if(x) x.disabled = !c.checked; }
     prKitItems();
     const host = box.querySelector('.modal-wrap') || box, b = document.createElement('div'); b.className = 'hz-draft';

@@ -412,6 +412,17 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   t('Emplacements créés à l\'avance (sans objet dedans) : ils existent et se retrouvent dans la liste', EM.liste.includes('Carton du placard') && EM.noms.includes('Pochette flash'));
   t('La pochette est bien rangée dans le carton', EM.dans === 'Carton du placard');
   await pg.evaluate(() => { document.querySelectorAll('#prBib, #prPhC, #prLxN, #prEmp').forEach(e => e.remove()); });
+  // ====== Formulaire de kit : choisir l'emplacement parmi ceux qui existent ======
+  await pg.evaluate(() => { document.querySelectorAll('#prKitF, #prKLieuK').forEach(e => e.remove()); PR.lieuxListe = ['Carton du placard', 'Sac noir']; PR.lieuxDans = { 'Pochette flash': 'Sac noir' }; PR.lieuxPhotos = {}; prKitForm(); });
+  t('Emplacement du kit : un bouton « Choisir l\'emplacement » (plus de case à écrire)', /Choisir l'emplacement/.test(await pg.innerText('#prKLieuBtn')) && await pg.evaluate(() => document.getElementById('prKLieu').type) === 'hidden');
+  await pg.evaluate(() => prKitLieuKit());
+  const lk = await pg.evaluate(() => [...document.querySelectorAll('#prKLieuK .lx-main b')].map(x => x.textContent));
+  t('Le choix propose les emplacements existants (Sac noir, Pochette flash dedans, Carton du placard)', lk.includes('Sac noir') && lk.includes('Pochette flash') && lk.includes('Carton du placard'));
+  await pg.evaluate(() => { [...document.querySelectorAll('#prKLieuK .lx-main')].find(b => b.textContent.includes('Pochette flash')).click(); });
+  t('Choisir un emplacement existant : il est mis sur le kit et affiché', await pg.evaluate(() => document.getElementById('prKLieu').value) === 'Pochette flash' && /Pochette flash/.test(await pg.innerText('#prKLieuBtn')) && !(await pg.evaluate(() => !!document.getElementById('prKLieuK'))));
+  await pg.evaluate(() => prKitLieuKit()); await pg.evaluate(() => prKitLieuKitGo('Valise neuve'));
+  t('On peut aussi en créer un nouveau : il est gardé dans la liste', await pg.evaluate(() => document.getElementById('prKLieu').value === 'Valise neuve' && PR.lieuxListe.includes('Valise neuve')));
+  await pg.evaluate(() => { document.querySelectorAll('#prKitF, #prKLieuK').forEach(e => e.remove()); PR.kf = null; });
   // ====== Blocs visibles : un objet + ses éléments = une grande carte ======
   const bl = await pg.evaluate(() => {
     const el = document.getElementById('prVueIn'); const sv = el.innerHTML;

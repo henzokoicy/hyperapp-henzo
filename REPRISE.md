@@ -294,3 +294,6 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - « Nouvel emplacement » (`prLxNouv`, bouton dans « Mes emplacements ») : nom + photo + « rangé dans… » ; stocké dans `PR.lieuxListe` (localStorage `pr_lieux_liste`, compte `checklist_lieux_liste`), proposé partout comme les autres emplacements (`prEmpNoms`, sélecteurs).
 - Non fait : renommer / supprimer un emplacement ; envoi des photos sur le compte via stockage de fichiers (aurait demandé un accord pour Supabase). Test : 108 contrôles dans `test_emplacements.js`.
 
+## 36. CHOISIR L'EMPLACEMENT DU KIT PARMI CEUX QUI EXISTENT (décembre 2026, preparation.js v50)
+- Dans « Nouveau kit / Modifier le kit », le champ texte « Emplacement » est remplacé par un bouton (`prKLieuBtn`, affiche l'emplacement choisi avec sa photo) qui ouvre `prKitLieuKit` : arbre des emplacements existants (avec compteur) + « Pas d'emplacement » + « Un nouvel emplacement » (créé et gardé dans `PR.lieuxListe`). Le champ `#prKLieu` existe toujours mais en `type="hidden"` (tout le code qui le lit marche encore). Test : 112 contrôles.
+
