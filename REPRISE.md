@@ -19,7 +19,7 @@ Lis d'abord la section 0 (l'état exact), puis la section 1 (règles de Henzo), 
 ## 1. Règles de travail avec Henzo (à respecter)
 - Parler en **français simple**, phrases courtes, pas de jargon.
 - **Toujours tester** (Playwright, navigateur simulé) avant de dire que c'est fini.
-- Travailler sur la branche de la session, puis fusionner dans **`main`** (fast-forward) UNIQUEMENT quand Henzo dit « fusionne » / « fusion ». Ensuite vérifier `HEAD = origin/main` et l'état du déploiement (`gh api repos/henzokoicy/hyperapp-henzo/commits/<sha>/status`).
+- **RÈGLE MISE À JOUR (3 décembre 2026) : Henzo veut qu'on fusionne dans `main` TOUJOURS, à chaque livraison, sans lui redemander** (son appli installée ne voit que `main`, et on corrige après si besoin). Condition : les tests passent (`bash tests/tout-lancer.sh`, 0 ECHEC) ; sinon ne pas fusionner et le dire. Travailler sur la branche de la session, puis fusionner dans **`main`** (fast-forward). Avant : toujours donner le lien d'essai Vercel de la branche. Ensuite vérifier `HEAD = origin/main` et l'état du déploiement (`gh api repos/henzokoicy/hyperapp-henzo/commits/<sha>/status`).
 - Le site en ligne est parfois inaccessible depuis le serveur de travail (réseau limité) : si on ne peut pas le vérifier, le dire honnêtement ; sinon comparer les fichiers en ligne avec ceux du dépôt. Dire à Henzo de recharger en forçant.
 - Henzo veut qu'on **lui demande** toute autorisation (SQL Supabase, migrations, réseau) : ne jamais supposer. Pas d'emojis, français simple.
 - **Aucun emoji à l'écran** : icônes à traits fins (`agIcon('nom', taille)`), couleur du thème. `sans-emoji.js` remplace ceux qui restent.
