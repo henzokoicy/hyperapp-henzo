@@ -343,6 +343,19 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   await pg.evaluate(() => prRemiseEntretien()); await pg.waitForTimeout(300);
   t('Tout est remis : plus aucun rappel créé, la liste de rappels est vidée', await pg.evaluate(() => window.__ins.filter(x => x[0] === 'reminders').length) === 0 && await pg.evaluate(() => (PR.preps[0].suivi.rap_remise || []).length) === 0);
 
+  // ====== Après l'événement : rappels « checklist à vérifier » qui continuent tant que ce n'est pas vérifié ======
+  await pg.evaluate(() => {
+    window.__ins.length = 0; const d = new Date(); d.setDate(d.getDate() - 2);
+    PR.preps = [{ id: 21, titre: 'Mariage Awa', date_evt: d.toISOString().slice(0, 10), items: [{ id: 'a', nom: 'Flash', qte: 1, pris: true }], rappels: [], suivi: { fin_at: new Date().toISOString() } }, { id: 22, titre: 'Shooting Koffi', date_evt: d.toISOString().slice(0, 10), items: [], rappels: [], suivi: { fin_at: new Date().toISOString(), retour_at: new Date().toISOString() } }];
+  });
+  await pg.evaluate(() => prVerifEntretien()); await pg.waitForTimeout(400);
+  const V = await pg.evaluate(() => ({ n: window.__ins.filter(x => x[0] === 'reminders').length, txt: (window.__ins.find(x => x[0] === 'reminders') || [0, {}])[1].text || '', suivi: (PR.preps[0].suivi.rap_verif || []).length, autre: (PR.preps[1].suivi.rap_verif || []).length }));
+  t('Checklist à vérifier après l\'événement : plusieurs rappels sont programmés (un par jour)', V.n >= 3 && V.suivi >= 3);
+  t('Le rappel dit clairement qu\'il y a une checklist à vérifier', /Mariage Awa : tu as une checklist à vérifier/.test(V.txt));
+  t('Une checklist déjà vérifiée : aucun rappel', V.autre === 0);
+  await pg.evaluate(() => { window.__ins.length = 0; PR.preps[0].suivi.retour_at = new Date().toISOString(); });
+  await pg.evaluate(() => prVerifEntretien()); await pg.waitForTimeout(300);
+  t('Quand le retour est vérifié : les rappels s\'arrêtent (liste vidée, rien de nouveau)', await pg.evaluate(() => (PR.preps[0].suivi.rap_verif || []).length === 0 && window.__ins.filter(x => x[0] === 'reminders').length === 0));
   // ====== GLISSER dans la checklist avec des compléments (pas de retour en arrière) ======
   await pg.evaluate(() => {
     document.querySelectorAll('#prKItems, #prKNom, #prKLieu, #prKMv, #prKLieuS, #prKObj, #prKSub').forEach(e => e.remove());

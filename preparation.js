@@ -2081,6 +2081,7 @@ window.prTermine = async function(id){
   const r = await prSuiviSave(cur, { fin_at: new Date().toISOString(), retour_at: null, rap_jour: [], rap_retour: rap });
   if(!r) return;
   if(prARemettre(cur).length) await prPlanRemise(prGet(id) || cur);
+  prVerifEntretien();
   PR.depart = false; PR.open = null; prVueMaj(id); prRender(); prMajAccueil(); agToast('Événement terminé : vérifie le retour');
 };
 window.prRouvrir = async function(id){
@@ -2143,16 +2144,45 @@ window.prRetourFin = async function(id){
     if(!await prAsk(`Il reste ${S.reste.length} chose${S.reste.length > 1 ? 's' : ''} non vérifiée${S.reste.length > 1 ? 's' : ''} (${S.reste.slice(0, 4).map(i => i.nom).join(', ')}${S.reste.length > 4 ? '...' : ''}).\n\nLes marquer comme manquantes et terminer ?`)) return;
     S.reste.forEach(i => { i.ret = 'manque'; });
   }
-  await prRapSupprimer(p, 'rap_retour');
+  await prRapSupprimer(p, 'rap_retour'); await prRapSupprimer(p, 'rap_verif');
   const cur = prGet(id) || p; cur.items = p.items;
-  const r = await prSuiviSave(cur, { retour_at: new Date().toISOString(), rap_retour: [] });
+  const r = await prSuiviSave(cur, { retour_at: new Date().toISOString(), rap_retour: [], rap_verif: [] });
   if(!r) return;
   prVueMaj(id); prRender(); prMajAccueil(); agToast(S.manque + S.reste.length ? 'Retour terminé : il y a des manquants' : 'Retour terminé : tout est rentré');
 };
+// ----- Après l'événement : tant qu'une checklist n'est pas vérifiée, l'app te rappelle (un rappel par jour à 9 h, qui se renouvelle tout seul) -----
+const prVerifTxt = p => `${p.titre} : tu as une checklist à vérifier. Ouvre-la et contrôle que tout est bien rentré.`;
+async function prVerifStop(p){
+  try { if((prSv(p).rap_verif || []).length){ await prRapSupprimer(p, 'rap_verif'); const cur = prGet(p.id) || p; await prSuiviSave(cur, { rap_verif: [] }); } } catch(e){}
+}
+async function prVerifEntretien(){
+  try {
+    const now = new Date().toISOString(), att = new Set(prRetoursAttente().map(p => p.id));
+    for(const p of PR.preps.slice()){
+      const liste = prSv(p).rap_verif || [];
+      if(!att.has(p.id)){ if(liste.length && (prSv(p).retour_at || p.statut === 'finie')) await prVerifStop(p); continue; }
+      const futurs = liste.filter(r => r.due > now);
+      if(futurs.length >= 3) continue;
+      let d = futurs.length ? new Date(futurs[futurs.length - 1].due) : new Date();
+      const T = [];
+      for(let i = futurs.length; i < 6; i++){ d = new Date(d); if(futurs.length || i || d.getHours() >= 9) d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); T.push([d, prVerifTxt(p)]); }
+      const out = await prRapCreer(T), cur = prGet(p.id) || p;
+      await prSuiviSave(cur, { rap_verif: futurs.concat(out) });
+    }
+  } catch(e){ console.warn('entretien rappels verification', e); }
+}
+window.prVerifEntretien = prVerifEntretien;
 // Carte sur l'accueil : « terminé ? » ou « retour à vérifier »
 function prRetoursAttente(){
   return PR.preps.filter(p => { const s = prSv(p); return (s.fin_at && !s.retour_at) || prAFini(p); });
 }
+// Plusieurs checklists à vérifier : on choisit laquelle ouvrir
+window.prRetoursListe = function(){
+  const L = prRetoursAttente();
+  agSheet('prRetL', `<h3>Checklists à vérifier</h3>
+    <div class="ag-hint" style="margin-top:0">L'événement est passé : ouvre chaque checklist et vérifie que tout est bien rentré. Je te rappelle chaque jour tant que ce n'est pas fait.</div>
+    <div class="ph-btns">${L.map(p => `<button type="button" class="ck-big kcl-r" onclick="agCloseSheet('prRetL');prVoir(${p.id})"><span class="lx-n"><b>${E(p.titre)}</b><small>${prSv(p).fin_at ? 'Retour à vérifier' : 'Événement passé : est-il terminé ?'}${p.date_evt ? ' · ' + E(dateFr(p.date_evt)) : ''}</small></span></button>`).join('') || '<div class="kd-vide">Rien à vérifier : tout est à jour.</div>'}</div>`);
+};
 (function(){
   if(typeof agRenderDashMini !== 'function') return;
   const ap = agRenderDashMini;
@@ -2163,8 +2193,10 @@ function prRetoursAttente(){
       const old = document.getElementById('prDashRet'); if(old) old.remove();
       const L = prRetoursAttente(); if(!L.length) return r;
       const p = L[0], s = prSv(p), rec = prARecup(p).length;
-      const d = document.createElement('div'); d.id = 'prDashRet'; d.className = 'crm-fete pr-dash debut'; d.onclick = () => prVoir(p.id);
-      d.innerHTML = `<div class="ic">${agIcon('pin')}</div><div class="d"><b>${s.fin_at ? 'Vérifie le retour : ' + E(p.titre) : E(p.titre) + ' : est-il terminé ?'}</b><span>${s.fin_at ? (rec ? `${rec} chose${rec > 1 ? 's' : ''} à récupérer sur place.` : 'Vérifie que tout est bien rentré.') : 'Dis-le-moi pour lancer la vérification du retour.'}</span></div>${agIcon('chev', 16)}`;
+      const d = document.createElement('div'); d.id = 'prDashRet'; d.className = 'crm-fete pr-dash debut'; d.onclick = () => (L.length > 1 ? prRetoursListe() : prVoir(p.id));
+      d.innerHTML = L.length > 1
+        ? `<div class="ic">${agIcon('pin')}</div><div class="d"><b>${L.length} checklists à vérifier</b><span>${E(L.slice(0, 3).map(x => x.titre).join(', '))}${L.length > 3 ? '...' : ''}. Touche pour les ouvrir.</span></div>${agIcon('chev', 16)}`
+        : `<div class="ic">${agIcon('pin')}</div><div class="d"><b>${s.fin_at ? 'Vérifie le retour : ' + E(p.titre) : E(p.titre) + ' : est-il terminé ?'}</b><span>${s.fin_at ? (rec ? `${rec} chose${rec > 1 ? 's' : ''} à récupérer sur place.` : 'Vérifie que tout est bien rentré.') : 'Dis-le-moi pour lancer la vérification du retour.'}</span></div>${agIcon('chev', 16)}`;
       const ref = el.querySelector('.ag-hello'); if(ref && ref.nextSibling) el.insertBefore(d, ref.nextSibling); else el.insertBefore(d, el.firstChild);
     } catch(e){ console.warn('prep retour dash', e); }
     return r;
@@ -2374,7 +2406,7 @@ window.prKitSync = async function(id, kid, auto){
   await prSuiviSave(p, { kits_vus: vus }); prVueMaj(id); prRender(); agToast('Checklist mise à jour avec le kit');
 };
 
-setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.auth.getSession()).data : null; if(s && s.session){ await prCharger(); prMajAccueil(); prRemiseEntretien(); if(document.getElementById('page-prep') && document.getElementById('page-prep').classList.contains('active')) prRender(); } } catch(e){} }, 1600);
+setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.auth.getSession()).data : null; if(s && s.session){ await prCharger(); prMajAccueil(); prRemiseEntretien(); prVerifEntretien(); if(document.getElementById('page-prep') && document.getElementById('page-prep').classList.contains('active')) prRender(); } } catch(e){} }, 1600);
 
 (function prCss(){
   if(document.getElementById('prCss')) return;
