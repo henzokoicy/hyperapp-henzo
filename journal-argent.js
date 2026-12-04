@@ -23,6 +23,8 @@
 
   // ---------- « Rien à noter » ----------
   let RIEN = [];
+  let RAPPEL = true; // rappel du soir (envoyé par le serveur à 20h)
+  try { RAPPEL = localStorage.getItem('hz_rappel_argent') !== '0'; } catch(e){}
   function lire(){ try { RIEN = JSON.parse(localStorage.getItem(CLE) || '[]') || []; } catch(e){ RIEN = []; } }
   let _t = null;
   function ecrire(){
@@ -35,7 +37,7 @@
       if(typeof sb === 'undefined') return;
       const { data: u } = await sb.auth.getUser(); const id = u && u.user && u.user.id; if(!id) return;
       const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', id).maybeSingle();
-      const prefs = Object.assign({}, (data && data.user_preferences) || {}, { argent_rien: RIEN });
+      const prefs = Object.assign({}, (data && data.user_preferences) || {}, { argent_rien: RIEN, rappel_argent: RAPPEL });
       if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
       else await sb.from('user_settings').upsert({ user_id: id, user_preferences: prefs }, { onConflict: 'user_id' });
     } catch(e){ console.warn('journal-argent', e); }
@@ -47,6 +49,8 @@
       const { data: u } = await sb.auth.getUser(); const id = u && u.user && u.user.id; if(!id){ _chg = false; return; }
       const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', id).maybeSingle();
       const l = data && data.user_preferences && data.user_preferences.argent_rien;
+      const rp = data && data.user_preferences && data.user_preferences.rappel_argent;
+      if(typeof rp === 'boolean' && rp !== RAPPEL){ RAPPEL = rp; try { localStorage.setItem('hz_rappel_argent', rp ? '1' : '0'); } catch(e){} majCarte(); }
       if(Array.isArray(l)){ RIEN = [...new Set(RIEN.concat(l))].sort().slice(-90); try { localStorage.setItem(CLE, JSON.stringify(RIEN)); } catch(e){} majCarte(); }
     } catch(e){ _chg = false; }
   }
@@ -222,13 +226,15 @@
       + (hab.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' + hab.map((h, i) => '<button class="ja-hab" data-i="' + i + '" style="min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--border);background:var(--card2,var(--card));color:inherit;font-size:13px;font-weight:600;width:auto">+ ' + esc(h.lib) + ' ' + F(h.amount) + '</button>').join('') + '</div>' : '')
       + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ja-dep" style="' + (fait ? BS : BP) + '">Dépense rapide</button><button class="ja-ent" style="' + BS + '">Une entrée</button><button class="ja-sms" style="' + BS + '">Coller un SMS</button>'
       + (!fait ? '<button class="ja-rien" style="' + BS + '">Rien à noter</button>' : '')
-      + (e.nManques >= 2 && typeof aqCaisse === 'function' ? '<button class="ja-caisse" style="' + BS + 'flex:1 1 100%">Faire ma caisse (rattraper)</button>' : '') + '</div>';
+      + (e.nManques >= 2 && typeof aqCaisse === 'function' ? '<button class="ja-caisse" style="' + BS + 'flex:1 1 100%">Faire ma caisse (rattraper)</button>' : '') + '</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"><span style="font-size:13px;color:var(--muted)">Rappel du soir à 20h</span><button class="ja-rappel" role="switch" aria-checked="' + RAPPEL + '" aria-label="Rappel du soir" style="flex:none;width:52px;height:30px;min-height:30px;padding:0;border-radius:15px;border:0;position:relative;background:' + (RAPPEL ? 'var(--accent)' : 'var(--border)') + '"><span style="position:absolute;top:3px;left:' + (RAPPEL ? '25px' : '3px') + ';width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s"></span></button></div>';
     c.onclick = ev => {
       const b = ev.target.closest('button'); if(!b) return; const k = b.classList;
       if(k.contains('ja-dep')) return typeof aqRapide === 'function' ? aqRapide() : null;
       if(k.contains('ja-ent')) return typeof agNewTx === 'function' ? agNewTx('revenu') : null;
       if(k.contains('ja-sms')) return ouvrirSms();
       if(k.contains('ja-rien')){ RIEN.push(jourStr(new Date())); ecrire(); toast('Noté : rien aujourd\'hui'); return majCarte(); }
+      if(k.contains('ja-rappel')){ RAPPEL = !RAPPEL; try { localStorage.setItem('hz_rappel_argent', RAPPEL ? '1' : '0'); } catch(e){} clearTimeout(_t); _t = setTimeout(distant, 300); toast(RAPPEL ? 'Rappel du soir activé' : 'Rappel du soir coupé'); return majCarte(); }
       if(k.contains('ja-caisse')) return aqCaisse();
       if(k.contains('ja-hab')) return noterHabituelle(Number(b.dataset.i));
       if(k.contains('ja-annule')) return annulerDernier();
@@ -251,7 +257,7 @@
   }
 
   function marquerRien(js){ (js && js.length ? js : [jourStr(new Date())]).forEach(j => RIEN.push(j)); ecrire(); majCarte(); }
-  window.agJournalArgent = { etat, message, habituelles, lireSms, majCarte, ouvrirSms, marquerRien };
+  window.agJournalArgent = { rappel: () => RAPPEL, etat, message, habituelles, lireSms, majCarte, ouvrirSms, marquerRien };
   lire();
   function brancher(){
     if(typeof agRenderDashMini === 'function' && !agRenderDashMini.__ja){

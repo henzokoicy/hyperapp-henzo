@@ -79,6 +79,12 @@ function aqRapide(){ window._rap=1; } function agNewTx(){ window._ent=1; } funct
   await p.locator('#agSms .sms-ok').click(); await p.waitForTimeout(300);
   const ins2 = await p.evaluate(() => window._ins);
   t('seule la ligne cochée est notée', ins2.length === 1 && ins2[0].type === 'revenu' && ins2[0].amount === 25000);
+  // Interrupteur du rappel du soir
+  t('rappel du soir activé par défaut', await p.evaluate(() => agJournalArgent.rappel()) === true && await p.locator('#hzJournal .ja-rappel[aria-checked="true"]').count() === 1);
+  await p.locator('#hzJournal .ja-rappel').click(); await p.waitForTimeout(100);
+  t('on peut couper le rappel', await p.evaluate(() => agJournalArgent.rappel()) === false && await p.evaluate(() => localStorage.getItem('hz_rappel_argent')) === '0' && await p.locator('#hzJournal .ja-rappel[aria-checked="false"]').count() === 1);
+  await p.locator('#hzJournal .ja-rappel').click(); await p.waitForTimeout(100);
+  t('on peut le remettre', await p.evaluate(() => agJournalArgent.rappel()) === true);
   t('aucune erreur JS', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

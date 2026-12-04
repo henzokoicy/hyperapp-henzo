@@ -417,3 +417,7 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Cause : `.ag-i{display:block}` mettait l'icône au-dessus du texte (titres, étiquettes, boutons, Acompte, Répartition).
 - Règle ajoutée en fin de styles.css : icône sur la même ligne que le texte dans `.modal-bg`.
 - Vérifié : 17 fenêtres ouvertes en 390px, captures regardées. Pas vérifié : téléphone réel.
+
+## 55. Interrupteur du rappel du soir (journal-argent.js v2)
+- Interrupteur en bas de la carte « Mon argent noté » (Accueil). Gardé sur l'appareil (`hz_rappel_argent`) et dans `user_preferences.rappel_argent` ; la fonction `rappel-argent` (20h) s'arrête si c'est `false` (déjà en place côté Supabase).
+- Testé : bascule, mémoire locale. Non vérifié : écriture réelle dans Supabase, arrêt réel de la notification.
