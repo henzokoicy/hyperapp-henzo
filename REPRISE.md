@@ -421,3 +421,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 ## 55. Interrupteur du rappel du soir (journal-argent.js v2)
 - Interrupteur en bas de la carte « Mon argent noté » (Accueil). Gardé sur l'appareil (`hz_rappel_argent`) et dans `user_preferences.rappel_argent` ; la fonction `rappel-argent` (20h) s'arrête si c'est `false` (déjà en place côté Supabase).
 - Testé : bascule, mémoire locale. Non vérifié : écriture réelle dans Supabase, arrêt réel de la notification.
+
+## 56. Couverture d'une séance (couverture.js v1, extras.js v9)
+- Bouton « Couverture » sur chaque séance à venir (à côté de « Checklist »). Feuille privée : onglets Moments / Personnes / Poses (+ notes), bouton Modifier, mode « Jour J » (une photo à la fois : Passer / Fait, suivante, personnes à cocher, retour à toute la journée).
+- Modèles par type : Mariage, Dot, Shooting Studio, Shoot Extérieur, Autre (feuille vide).
+- Stockage sans nouvelle table : localStorage `hz_couv` + `user_preferences.couvertures` (le plus récent gagne).
+- Pas encore fait : partie « Pour le client » (infos + demande des noms), lien avec les images du moodboard, modèles personnalisés, types de séance ajoutés par Henzo (retombent sur « Autre »).
+- Test : tests/test_couverture.js (26).

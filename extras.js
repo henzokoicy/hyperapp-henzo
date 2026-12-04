@@ -476,6 +476,10 @@ function exCkUpcoming(s){
   return new Date(s.date) >= t;
 }
 function exChecklistBtn(s){
+  const cv = window.agCouverture && exCkUpcoming(s) ? window.agCouverture.bouton(s) : '';
+  return exChecklistBtn0(s) + cv;
+}
+function exChecklistBtn0(s){
   if(!exCkUpcoming(s)) return '';
   // La checklist d'une séance est la vraie checklist (celle de l'onglet Checklists), liée à la séance
   if(window.PR && typeof prDeLaSeance === 'function' && typeof prDepuisSeance === 'function'){
