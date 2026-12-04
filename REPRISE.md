@@ -440,3 +440,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Onglet Client de l'app : créer / copier / couper / réactiver le lien ; réponse affichée avec pastille « nouvelle » ; boutons : ajouter les personnes à ma liste, mettre groupes et idées dans les notes, marquer comme vue. Le message WhatsApp contient le lien quand il est actif.
 - Testé : tests/test_couverture.js (50), tests/test_couverture_page.js (14), fonctions SQL essayées avec une ligne temporaire (supprimée).
 - Pas fait : notification sur le téléphone quand le client répond (demande de modifier la fonction `notifier`, à valider avec Henzo).
+
+## 59. Couverture : « Qui est-ce ? » et photos à reproduire (couverture.js v4, couverture.html)
+- Le champ « Lien » (confusion avec un lien internet) devient « Qui est-ce ? » (page client, app, message WhatsApp). La donnée garde le nom `lien` en base.
+- Le client envoie jusqu'à 12 photos de poses / style avec un commentaire chacune : réduites à 1600 px en JPEG, envoyées dans `moodboard/couv/<jeton>/` (politique `couverture_client_insert`, seulement avec un lien actif), chemins gardés dans `reponse.images`.
+- App (onglet Client) : miniatures + commentaire, bouton « Mettre les photos dans le moodboard » (crée « Idées de X » lié à la séance si besoin, images marquées `from_client`, sans doublon).
+- SQL : supabase/couverture-partage.sql (partie photos) appliquée. `couv_repondre` a maintenant 6 paramètres (p_images).
+- Pas fait : suppression des fichiers que le client retire de sa liste (ils restent dans le stockage), notification téléphone.

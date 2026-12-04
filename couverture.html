@@ -32,6 +32,7 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .err{color:var(--red);font-size:14px;margin-top:8px;min-height:18px}
 .ok{text-align:center;padding:40px 10px}
 .ok .ic{width:70px;height:70px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
+.im{display:flex;gap:10px;margin-bottom:10px;align-items:flex-start}.im img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none;border:1px solid var(--line)}.im>div{flex:1;min-width:0}.im button{margin-top:6px;border:0;background:none;color:var(--muted);font-size:13px;text-decoration:underline;min-height:36px;cursor:pointer}
 .empty{text-align:center;color:var(--muted);padding:60px 10px;line-height:1.6}
 </style>
 <link href="charte-pages.css?v=5" rel="stylesheet">
@@ -42,7 +43,9 @@ input:focus,textarea:focus{border-color:var(--accent)}
 <script>
 var SUPABASE_URL = 'https://lzxvktkryxizclkdetaa.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
-var S = { tok: '', infos: {}, nom: '', pers: [], groupes: '', idees: '', sent: false, busy: false, err: '' }, sb;
+var S = { tok: '', infos: {}, nom: '', pers: [], groupes: '', idees: '', imgs: [], up: 0, sent: false, busy: false, err: '' }, sb;
+var MAXI = 12;
+function urlImg(p){ return SUPABASE_URL + '/storage/v1/object/public/moodboard/' + p.split('/').map(encodeURIComponent).join('/'); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 var BRAND = '<div class="brand"><img class="hz-on-dark" src="logos/logo-horizontal-clair-fondsombre.png" alt="Henzo Studio"><img class="hz-on-light" src="logos/logo-horizontal-sombre-fondclair.png" alt="Henzo Studio"></div>';
 async function init(){
@@ -53,7 +56,7 @@ async function init(){
     if(r.error || !r.data){ document.getElementById('app').innerHTML = BRAND + '<div class="empty">Ce lien n\'est plus actif. Demandez un nouveau lien à Henzo Studio.</div>'; return; }
     S.infos = r.data.infos || {};
     var rep = r.data.reponse;
-    if(rep){ S.nom = rep.nom || ''; S.pers = (rep.personnes || []).map(function(p){ return { n: p.n || '', lien: p.lien || '' }; }); S.groupes = rep.groupes || ''; S.idees = rep.idees || ''; }
+    if(rep){ S.nom = rep.nom || ''; S.pers = (rep.personnes || []).map(function(p){ return { n: p.n || '', lien: p.lien || '' }; }); S.groupes = rep.groupes || ''; S.idees = rep.idees || ''; S.imgs = (rep.images || []).map(function(x){ return { path: x.path, note: x.note || '', url: urlImg(x.path) }; }); }
     try { if(!S.nom) S.nom = localStorage.getItem('cv_nom') || ''; } catch(e){}
   } catch(e){ document.getElementById('app').innerHTML = BRAND + '<div class="empty">Impossible de charger. Vérifiez votre connexion.</div>'; return; }
   while(S.pers.length < 3) S.pers.push({ n: '', lien: '' });
@@ -69,12 +72,19 @@ function render(){
   if(lg) h += '<div class="infos">' + lg + '</div>';
   h += '<label for="nom">Votre nom</label><input id="nom" autocomplete="name" value="' + esc(S.nom) + '" oninput="S.nom=this.value">';
   if(i.demNoms !== false){
-    h += '<h2>Les personnes importantes</h2><p class="sub">Les personnes à photographier absolument, avec leur lien avec vous (maman, témoin, grand-père...).</p><div id="pers">'
-      + S.pers.map(function(p, k){ return '<div class="pr"><input placeholder="Nom" value="' + esc(p.n) + '" oninput="S.pers[' + k + '].n=this.value"><input placeholder="Lien" value="' + esc(p.lien) + '" oninput="S.pers[' + k + '].lien=this.value"><button type="button" aria-label="Retirer" onclick="retire(' + k + ')">×</button></div>'; }).join('')
+    h += '<h2>Les personnes importantes</h2><p class="sub">Les personnes à photographier absolument. Écrivez leur nom, puis qui elles sont pour vous (maman, témoin, grand-père, ami...).</p><div id="pers">'
+      + S.pers.map(function(p, k){ return '<div class="pr"><input placeholder="Nom" aria-label="Nom" value="' + esc(p.n) + '" oninput="S.pers[' + k + '].n=this.value"><input placeholder="Qui est-ce ?" aria-label="Qui est-ce pour vous ?" value="' + esc(p.lien) + '" oninput="S.pers[' + k + '].lien=this.value"><button type="button" aria-label="Retirer" onclick="retire(' + k + ')">×</button></div>'; }).join('')
       + '</div><button class="btn s" type="button" onclick="ajoute()">+ Ajouter une personne</button>';
   }
   if(i.demGroupes !== false) h += '<h2>Les photos de groupe</h2><p class="sub">Famille, amis, collègues... Dites-moi les groupes que vous voulez.</p><textarea rows="4" placeholder="Ex : toute la famille de la mariée, les amis d\'enfance, les collègues" oninput="S.groupes=this.value">' + esc(S.groupes) + '</textarea>';
   if(i.demIdees) h += '<h2>Vos idées</h2><p class="sub">Une pose, un lieu, une photo vue ailleurs, une demande particulière.</p><textarea rows="4" oninput="S.idees=this.value">' + esc(S.idees) + '</textarea>';
+  if(i.demImages !== false){
+    h += '<h2>Photos à reproduire</h2><p class="sub">Des images de poses, de lumière, de décor ou de style que vous aimeriez. Envoyez-en jusqu\'à ' + MAXI + '.</p><div id="imgs">'
+      + S.imgs.map(function(m, k){ return '<div class="im"><img src="' + esc(m.url) + '" alt=""><div><input placeholder="Ce que vous aimez (pose, lumière, décor...)" aria-label="Ce que vous aimez" value="' + esc(m.note) + '" oninput="S.imgs[' + k + '].note=this.value"><button type="button" onclick="retireImg(' + k + ')">Retirer</button></div></div>'; }).join('')
+      + '</div><div class="err" id="upm">' + (S.up ? 'Envoi des photos... ' + S.up + ' restante' + (S.up > 1 ? 's' : '') : '') + '</div>'
+      + (S.imgs.length < MAXI ? '<button class="btn s" type="button" onclick="document.getElementById(\'fich\').click()">+ Ajouter des photos</button>' : '')
+      + '<input type="file" id="fich" accept="image/*" multiple style="display:none" onchange="ajouterImgs(this.files);this.value=\'\'">';
+  }
   h += '<div class="err" id="err">' + esc(S.err) + '</div><button class="btn" id="go" type="button" onclick="envoyer()">Envoyer</button>';
   document.getElementById('app').innerHTML = h;
 }
@@ -84,16 +94,40 @@ async function envoyer(){
   if(S.busy) return;
   var l = S.pers.filter(function(p){ return (p.n || '').trim(); });
   if(!S.nom.trim()){ S.err = 'Indiquez votre nom.'; render(); return; }
-  if(!l.length && !S.groupes.trim() && !S.idees.trim()){ S.err = 'Ajoutez au moins une personne, un groupe ou une idée.'; render(); return; }
+  if(S.up){ S.err = 'Attendez la fin de l\'envoi des photos.'; render(); return; }
+  if(!l.length && !S.groupes.trim() && !S.idees.trim() && !S.imgs.length){ S.err = 'Ajoutez au moins une personne, un groupe, une idée ou une photo.'; render(); return; }
   S.busy = true; S.err = ''; var b = document.getElementById('go'); if(b){ b.disabled = true; b.textContent = 'Envoi...'; }
   try {
-    var r = await sb.rpc('couv_repondre', { p_token: S.tok, p_nom: S.nom.trim(), p_personnes: l, p_groupes: S.groupes.trim(), p_idees: S.idees.trim() });
+    var r = await sb.rpc('couv_repondre', { p_token: S.tok, p_nom: S.nom.trim(), p_personnes: l, p_groupes: S.groupes.trim(), p_idees: S.idees.trim(), p_images: S.imgs.map(function(m){ return { path: m.path, note: (m.note || '').trim() }; }) });
     if(r.error || r.data !== true) throw new Error('echec');
     try { localStorage.setItem('cv_nom', S.nom.trim()); } catch(e){}
     S.sent = true;
   } catch(e){ S.err = 'Envoi impossible. Vérifiez votre connexion et réessayez.'; }
   S.busy = false; render();
 }
+function reduire(file){
+  return new Promise(function(res, rej){
+    var u = URL.createObjectURL(file), im = new Image();
+    im.onload = function(){ var m = 1600, w = im.width, h = im.height, k = Math.min(1, m / Math.max(w, h)); var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(function(b){ b ? res(b) : rej(new Error('image')); }, 'image/jpeg', 0.82); };
+    im.onerror = function(){ URL.revokeObjectURL(u); rej(new Error('image')); }; im.src = u;
+  });
+}
+async function ajouterImgs(files){
+  var l = Array.prototype.slice.call(files || []).slice(0, MAXI - S.imgs.length);
+  if(!l.length) return;
+  S.up = l.length; S.err = ''; render();
+  for(var i = 0; i < l.length; i++){
+    try {
+      var b = await reduire(l[i]);
+      var path = 'couv/' + S.tok + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+      var r = await sb.storage.from('moodboard').upload(path, b, { contentType: 'image/jpeg', upsert: false });
+      if(r.error) throw r.error;
+      S.imgs.push({ path: path, note: '', url: urlImg(path) });
+    } catch(e){ S.err = 'Une photo n\'a pas pu être envoyée. Réessayez avec une autre.'; }
+    S.up--; render();
+  }
+}
+function retireImg(k){ S.imgs.splice(k, 1); render(); }
 function renderOk(){
   document.getElementById('app').innerHTML = BRAND + '<div class="ok"><div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></div><h1>Merci !</h1><p class="intro">Votre réponse est bien envoyée à Henzo Studio. Vous pouvez la modifier tant que la séance n\'a pas eu lieu.</p><button class="btn s" type="button" style="margin-top:24px" onclick="S.sent=false;render()">Modifier ma réponse</button></div>';
 }

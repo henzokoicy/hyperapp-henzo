@@ -171,7 +171,7 @@ function vuePersonnes(f){
   return (ps.length ? ps.map(p => '<div class="cv-pers" data-p="' + p.id + '"><div style="flex:1;min-width:0"><b>' + E(p.n) + '</b><small>' + E(p.lien) + '</small></div>'
       + (EDIT ? '<button class="cv-del" data-act="delp" aria-label="Retirer">×</button>' : '<div class="cv-ck ' + (p.done ? 'on' : '') + '"></div>') + '</div>').join('')
     : '<div style="color:var(--muted);font-size:13px;margin-bottom:10px">Personne pour l\'instant. Ajoute ceux que tu ne dois pas oublier.</div>')
-    + '<div class="cv-add" style="flex-wrap:wrap"><input class="cv-pn" placeholder="Nom (ex : Maman d\'Awa)"><input class="cv-pl" placeholder="Lien ou moment (ex : famille, cérémonie)" style="flex:1 1 100%"><button class="cv-pn-ok" style="flex:1 1 100%">Ajouter la personne</button></div>';
+    + '<div class="cv-add" style="flex-wrap:wrap"><input class="cv-pn" placeholder="Nom (ex : Maman d\'Awa)"><input class="cv-pl" placeholder="Qui est-ce ? (ex : maman, témoin)" style="flex:1 1 100%"><button class="cv-pn-ok" style="flex:1 1 100%">Ajouter la personne</button></div>';
 }
 function vuePoses(f){
   const ps = f.poses || [];
@@ -188,7 +188,7 @@ function infosPubliques(f, s){
   const d = s && s.date ? new Date(s.date) : null;
   const h = d && !isNaN(d) && (d.getHours() || d.getMinutes()) ? ' à ' + d.getHours() + 'h' + (d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : '') : '';
   return { titre: nom, date: o.date && d && !isNaN(d) ? d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + h : '', lieu: o.lieu && s && s.location ? s.location : '',
-    arrivee: o.arrivee || '', tenue: o.tenue || '', autres: o.autres || '', demNoms: !!o.demNoms, demGroupes: !!o.demGroupes, demIdees: !!o.demIdees };
+    arrivee: o.arrivee || '', tenue: o.tenue || '', autres: o.autres || '', demNoms: !!o.demNoms, demGroupes: !!o.demGroupes, demIdees: !!o.demIdees, demImages: o.demImages !== false };
 }
 async function userId(){ try { const { data } = await sb.auth.getUser(); return data && data.user && data.user.id; } catch(e){ return null; } }
 async function chargerLien(id){
@@ -228,6 +228,32 @@ function ajouterPersonnes(f, l){
   let n = 0; l.forEach(x => { if(x.n && !f.personnes.some(p => p.n.toLowerCase() === x.n.toLowerCase())){ f.personnes.push(pe(x.n, x.lien || '')); n++; } });
   if(n) touche(f); return n;
 }
+function urlImage(path){
+  try { if(typeof sb !== 'undefined') return sb.storage.from('moodboard').getPublicUrl(path).data.publicUrl; } catch(e){}
+  return '';
+}
+async function versMood(f, s){
+  const r = LIEN && LIEN.reponse, imgs = (r && r.images) || []; if(!imgs.length) return;
+  try {
+    const u = await userId(); if(!u) return;
+    const boards = (typeof MB !== 'undefined' && MB.boards) || [];
+    let b = boards.find(x => s && String(x.shoot_id) === String(s.id)) || boards.find(x => s && x.client_id && String(x.client_id) === String(s.client_id));
+    if(!b && s){ const q = await sb.from('mood_boards').select('*').eq('shoot_id', s.id); b = ((q && q.data) || [])[0] || null; }
+    if(!b){
+      const c = clientDe(s), types = (typeof MB_TYPES !== 'undefined' ? MB_TYPES : []);
+      const ins = { user_id: u, title: 'Idées de ' + (c ? c.name : 'mon client'), shoot_type: types.indexOf(s && s.type) >= 0 ? s.type : null, shoot_id: s && s.id, client_id: s && s.client_id };
+      const { data, error } = await sb.from('mood_boards').insert(ins).select().maybeSingle();
+      if(error || !data) throw (error || new Error('tableau'));
+      b = data; if(typeof MB !== 'undefined' && MB.boards) MB.boards.unshift(b);
+    }
+    const dej = await sb.from('mood_images').select('path').eq('board_id', b.id);
+    const deja = ((dej && dej.data) || []).map(x => x.path);
+    const rows = imgs.filter(x => deja.indexOf(x.path) < 0).map((x, i) => ({ user_id: u, board_id: b.id, url: urlImage(x.path), path: x.path, from_client: true, client_note: x.note || null, client_name: r.nom || null, position: deja.length + i }));
+    if(rows.length){ const { error } = await sb.from('mood_images').insert(rows); if(error) throw error; }
+    if(typeof MB !== 'undefined' && MB.loaded && typeof mbLoad === 'function') mbLoad();
+    if(typeof agToast === 'function') agToast(rows.length ? rows.length + ' photo' + (rows.length > 1 ? 's' : '') + ' dans le moodboard' : 'Déjà dans le moodboard');
+  } catch(e){ console.warn('couverture mood', e); if(typeof agToast === 'function') agToast('Impossible pour le moment. Réessaie.'); }
+}
 function blocLien(f){
   const r = LIEN && LIEN.reponse;
   if(!LIEN) return '<div class="cv-mom"><div class="cv-mh"><div>Formulaire en ligne</div></div><div style="font-size:13px;color:var(--muted);margin:4px 0 10px">Un lien que ton client ouvre sur son téléphone : il y voit les infos ci-dessous et remplit ses noms, ses groupes et ses idées lui-même. Sa réponse arrive ici.</div><button class="cv-lien-new" style="width:100%;min-height:48px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#000);font-weight:700">Créer le lien du formulaire</button></div>';
@@ -239,8 +265,10 @@ function blocLien(f){
     h += '<div class="cv-mom' + (LIEN.lu === false ? '" style="border-color:var(--accent)' : '') + '"><div class="cv-mh"><div>Réponse de ' + E(r.nom || 'ton client') + '</div><span>' + (LIEN.lu === false ? 'Nouvelle' : 'Vue') + '</span></div>'
       + (ps.length ? ps.map(x => '<div class="cv-it" style="cursor:default"><span class="cv-t">' + E(x.n) + '</span><span class="cv-tag">' + E(x.lien) + '</span></div>').join('') : '<div style="font-size:13px;color:var(--muted)">Aucun nom donné.</div>')
       + (r.groupes ? '<div style="margin-top:8px;font-size:13px"><b>Groupes voulus</b><div style="white-space:pre-wrap;color:var(--muted)">' + E(r.groupes) + '</div></div>' : '')
+      + ((r.images || []).length ? '<div style="margin-top:10px;font-size:13px"><b>Photos à reproduire</b></div>' + r.images.map(x => '<div style="display:flex;gap:10px;margin-top:8px;align-items:flex-start"><a href="' + E(urlImage(x.path)) + '" target="_blank" rel="noopener"><img src="' + E(urlImage(x.path)) + '" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:10px;display:block"></a><div style="font-size:13px;color:var(--muted);white-space:pre-wrap">' + E(x.note || 'Sans commentaire') + '</div></div>').join('') : '')
       + (r.idees ? '<div style="margin-top:8px;font-size:13px"><b>Ses idées</b><div style="white-space:pre-wrap;color:var(--muted)">' + E(r.idees) + '</div></div>' : '')
       + '<div class="cv-nav" style="flex-wrap:wrap">' + (ps.length ? '<button class="p cv-rf-pers" style="flex:1 1 100%">Ajouter les personnes à ma liste</button>' : '')
+      + ((r.images || []).length ? '<button class="cv-rf-mood" style="flex:1 1 100%">Mettre les photos dans le moodboard</button>' : '')
       + ((r.groupes || r.idees) ? '<button class="cv-rf-notes" style="flex:1 1 100%">Mettre groupes et idées dans mes notes</button>' : '')
       + (LIEN.lu === false ? '<button class="cv-rf-vu" style="flex:1 1 100%">Marquer comme vue</button>' : '') + '</div></div>';
   }
@@ -248,8 +276,8 @@ function blocLien(f){
 }
 
 // ---------- Partie pour le client (message à envoyer, jamais de prix ni de notes) ----------
-const CL0 = { date: true, lieu: true, arrivee: '', tenue: '', autres: '', demNoms: true, demGroupes: true, demIdees: false };
-function clf(f){ if(!f.cl) f.cl = Object.assign({}, CL0); return f.cl; }
+const CL0 = { date: true, lieu: true, arrivee: '', tenue: '', autres: '', demNoms: true, demGroupes: true, demIdees: false, demImages: true };
+function clf(f){ f.cl = Object.assign({}, CL0, f.cl || {}); return f.cl; }
 function clientDe(s){ return s && typeof clients !== 'undefined' ? clients.find(x => String(x.id) === String(s.client_id)) : null; }
 function prenom(c){ try { if(typeof window.hzPrenom === 'function' && c && c.name) return window.hzPrenom(c); } catch(e){} return c && c.name ? String(c.name).split(' ')[0] : ''; }
 function message(f, s){
@@ -264,9 +292,10 @@ function message(f, s){
   if(o.autres) l.push(o.autres);
   const q = [];
   if(LIEN && LIEN.actif){ l.push('', 'Pour bien préparer la couverture, merci de remplir ce petit formulaire (2 minutes) : ' + urlLien(LIEN)); l.push('', 'Merci !'); return l.join('\n'); }
-  if(o.demNoms) q.push('Les noms des personnes importantes à photographier, avec leur lien (par exemple : maman, témoin, grand-père).');
+  if(o.demNoms) q.push('Les noms des personnes importantes à photographier, et qui ils sont pour vous (par exemple : maman, témoin, grand-père).');
   if(o.demGroupes) q.push('Les photos de groupe que vous voulez (famille, amis, collègues...).');
-  if(o.demIdees) q.push('Vos idées ou photos d\'inspiration.');
+  if(o.demIdees) q.push('Vos idées.');
+  if(o.demImages !== false) q.push('Des photos de poses ou de style que vous aimeriez reproduire.');
   if(q.length){ l.push('', 'Pour bien préparer la couverture, pouvez-vous m\'envoyer :'); q.forEach((x, i) => l.push((i + 1) + '. ' + x)); }
   l.push('', 'Merci !');
   return l.join('\n');
@@ -279,7 +308,7 @@ function vueClient(f, s){
     + ck('date', 'Date et heure') + ck('lieu', 'Lieu')
     + tx('arrivee', 'Heure d\'arrivée (facultatif)', 'Ex : 8h30') + tx('tenue', 'Tenue et consignes (facultatif)', 'Ex : tenue claire, être prêts à 9h') + tx('autres', 'Autre ligne (facultatif)', 'Ex : prévoir 15 minutes de photos de couple')
     + '<div style="font-size:13px;color:var(--muted);margin:12px 0 2px">Ce que je lui demande</div>'
-    + ck('demNoms', 'Les noms des personnes importantes') + ck('demGroupes', 'Les photos de groupe voulues') + ck('demIdees', 'Ses idées ou photos d\'inspiration')
+    + ck('demNoms', 'Les noms des personnes importantes') + ck('demGroupes', 'Les photos de groupe voulues') + ck('demIdees', 'Ses idées écrites') + ck('demImages', 'Des photos de poses ou de style à reproduire')
     + '<label style="display:block;font-size:13px;color:var(--muted);margin:12px 0 4px">Message (tu peux le modifier avant d\'envoyer)</label><textarea class="cv-msg" rows="9">' + E(message(f, s)) + '</textarea>'
     + '<div class="cv-nav"><button class="cv-copy">Copier</button><button class="p cv-wa">Envoyer sur WhatsApp</button></div>'
     + '<label style="display:block;font-size:13px;color:var(--muted);margin:18px 0 4px">Sa réponse : colle ici sa liste de noms (une personne par ligne)</label><textarea class="cv-rep" rows="4" placeholder="Ex :\nMaman d\'Awa - famille\nYao - témoin"></textarea>'
@@ -342,6 +371,7 @@ function actions(ev){
   if(cl && cl.contains('cv-lien-on')){ majLien({ actif: true }); return; }
   if(cl && cl.contains('cv-rf-vu')){ majLien({ lu: true }); return; }
   if(cl && cl.contains('cv-rf-pers')){ const n = ajouterPersonnes(f, (LIEN.reponse.personnes || []).map(x => ({ n: x.n, lien: x.lien }))); if(typeof agToast === 'function') agToast(n ? n + ' personne' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') : 'Déjà dans ta liste'); if(n){ ONG = 'personnes'; rendre(); } return; }
+  if(cl && cl.contains('cv-rf-mood')){ versMood(f, seance(ID)); return; }
   if(cl && cl.contains('cv-rf-notes')){ const r = LIEN.reponse || {}; f.notes = (f.notes ? f.notes + '\n\n' : '') + 'Réponse de ' + (r.nom || 'mon client') + (r.groupes ? '\nGroupes : ' + r.groupes : '') + (r.idees ? '\nIdées : ' + r.idees : ''); touche(f); if(typeof agToast === 'function') agToast('Ajouté à tes notes'); return; }
   if(cl && cl.contains('cv-copy')){ const v = document.querySelector('#agCouv .cv-msg').value; try { navigator.clipboard.writeText(v); } catch(e){} if(typeof agToast === 'function') agToast('Message copié'); return; }
   if(cl && cl.contains('cv-wa')){ const v = document.querySelector('#agCouv .cv-msg').value, c = clientDe(seance(ID)), n = numWa(c && c.phone); window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(v), '_blank'); if(!n && typeof agToast === 'function') agToast('Pas de numéro : choisis le contact dans WhatsApp'); return; }

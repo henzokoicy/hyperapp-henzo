@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const http
 const ROOT = '/home/user/hyperapp-henzo'; let ok = 0, ko = 0;
 const t = (n, c) => { if(c) ok++; else { ko++; console.log('  ECHEC : ' + n); } };
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
-const STUB = `window.supabase={createClient:()=>({rpc:async(n,a)=>{ window._calls=(window._calls||[]).concat([[n,a]]); if(n==='couv_public'){ return a.p_token==='bon-lien-0123456789abcd' ? {data:{infos:{titre:'Votre mariage',date:'samedi 12 décembre à 10h',lieu:'Bouaké',tenue:'tenue claire',demNoms:true,demGroupes:true,demIdees:false},reponse:null},error:null} : {data:null,error:null}; } if(n==='couv_repondre'){ return {data:window._fail?false:true,error:null}; } return {data:null,error:null}; }})};`;
+const STUB = `window.supabase={createClient:()=>({storage:{from:()=>({upload:async(p,b,o)=>{ window._ups=(window._ups||[]).concat([[p,b.size,o.contentType]]); return {error:null}; }})},rpc:async(n,a)=>{ window._calls=(window._calls||[]).concat([[n,a]]); if(n==='couv_public'){ return a.p_token==='bon-lien-0123456789abcd' ? {data:{infos:{titre:'Votre mariage',date:'samedi 12 décembre à 10h',lieu:'Bouaké',tenue:'tenue claire',demNoms:true,demGroupes:true,demIdees:false,demImages:true},reponse:null},error:null} : {data:null,error:null}; } if(n==='couv_repondre'){ return {data:window._fail?false:true,error:null}; } return {data:null,error:null}; }})};`;
 (async () => {
   const srv = http.createServer((q, r) => { let u = q.url.split('?')[0]; fs.readFile(path.join(ROOT, u), (e, d) => { if(e){ r.writeHead(404); r.end(); } else { r.writeHead(200, { 'Content-Type': mime[path.extname(u)] || 'application/octet-stream' }); r.end(d); } }); }).listen(0);
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
@@ -26,13 +26,21 @@ const STUB = `window.supabase={createClient:()=>({rpc:async(n,a)=>{ window._call
     t('réponse vide refusée', /au moins une personne/.test(await p.locator('#err').innerText()));
     await p.locator('#pers .pr').nth(0).locator('input').nth(0).fill('Maman');
     await p.locator('#pers .pr').nth(0).locator('input').nth(1).fill('famille');
-    await p.locator('.btn.s').click();
+    await p.locator('#pers + .btn.s').click();
     t('ajout d\'une ligne', await p.locator('#pers .pr').count() === 4);
-    await p.locator('textarea').fill('toute la famille');
+    t('section photos à reproduire', /Photos à reproduire/.test(await p.locator('#app').innerText()));
+    t('champ « Lien » renommé', !/\bLien\b/.test(await p.locator('#app').innerText()) && await p.locator('#pers .pr').nth(0).locator('input').nth(1).getAttribute('placeholder') === 'Qui est-ce ?');
+    const png = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, 2400, 1800); return c.toDataURL('image/png').split(',')[1]; });
+    await p.setInputFiles('#fich', { name: 'pose.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }); await p.waitForTimeout(800);
+    const up = await p.evaluate(() => window._ups || []);
+    t('photo envoyée dans couv/<jeton>/ en jpeg', up.length === 1 && /^couv\/bon-lien-0123456789abcd\/.+\.jpg$/.test(up[0][0]) && up[0][2] === 'image/jpeg');
+    t('photo affichée avec son champ de commentaire', await p.locator('#imgs .im').count() === 1);
+    await p.locator('#imgs .im input').fill('cette pose de dos');
+    await p.locator('textarea').first().fill('toute la famille');
     await p.locator('#go').click(); await p.waitForTimeout(300);
     t('merci affiché', /Merci/.test(await p.locator('#app').innerText()));
     const c = await p.evaluate(() => window._calls.filter(x => x[0] === 'couv_repondre')[0][1]);
-    t('envoi : jeton, nom, une personne (lignes vides ignorées), groupes', c.p_token === 'bon-lien-0123456789abcd' && c.p_nom === 'Awa' && c.p_personnes.length === 1 && c.p_personnes[0].n === 'Maman' && c.p_groupes === 'toute la famille');
+    t('envoi : jeton, nom, une personne (lignes vides ignorées), groupes', c.p_token === 'bon-lien-0123456789abcd' && c.p_nom === 'Awa' && c.p_personnes.length === 1 && c.p_personnes[0].n === 'Maman' && c.p_groupes === 'toute la famille' && c.p_images.length === 1 && c.p_images[0].note === 'cette pose de dos' && /^couv\/bon-lien-0123456789abcd\//.test(c.p_images[0].path));
     await p.locator('.btn.s').click();
     t('on peut modifier sa réponse (champs gardés)', await p.inputValue('#nom') === 'Awa');
     await p.evaluate(() => { window._fail = true; });
