@@ -364,3 +364,11 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - `HenzoDelegationService.dessinerCarte` dessine toute la carte (fond noir, lueurs de couleur, capsule au bord degrade, icone, titre, texte) dans un bitmap 720x192, affiche par un simple ImageView (`notif_compact.xml`, `notif_grande.xml`).
 - Dans un RemoteViews, seules les classes autorisees marchent (LinearLayout, FrameLayout, ImageView, TextView...). `View` est INTERDIT : la notification disparait sans erreur (cause de la panne 1.3 et 1.4).
 - La couleur du type est lue dans le pixel (4,4) de la grande icone (`icon-<theme>-<type>.png`).
+
+## 48. CONSEILLER : bouton « Conseils » dans chaque partie (décembre 2026, conseiller.js v1)
+- Demande de Henzo : ne plus se perdre dans sa super app. Choix : un bouton dans chaque partie, règles simples (pas d'IA), on propose et il confirme (rien supprimé sans son accord).
+- `conseiller.js` (chargé par `index.html` après `argent.js`) : pose un bouton « Conseils » avec pastille en haut des pages Accueil, Historique, Objectifs, Photo (séances + clients), Notes, Inspiration, Business. Il lit les variables déjà chargées (`notes`, `clients`, `shoots`, `txs`, `reminders`, `coffres`, `inspirations`).
+- Règles : notes vides / test / doublons / rappel passé / anciennes (30 jours, ni épinglées ni avec rappel) ; rappels jamais envoyés ; clients test, sans contact, même numéro ou même nom (rôle client seulement) ; séances test, sans client, sans prix, impayées depuis 3 jours ; argent : test, montant 0, doublons, sans catégorie ; idées de fonctions pas utilisées (coffres, inspirations, rappel sur une note, paiements de séances).
+- Boutons : « Corriger » (archiver / retirer le rappel / ouvrir la fiche / supprimer avec la confirmation habituelle `delClient`, `delShoot`, `delTx`), « Voir », « Ignorer » (gardé dans `localStorage.ag_conseils_ignores`, lien « Revoir les conseils ignorés »).
+- Test : `tests/test_conseiller.js` (31 contrôles), ajouté à `tout-lancer.sh` (14 suites).
+- Pas encore fait : demander à Henzo ce qu'il entend par « autres choses » ; conseils pour Kits/Checklist, Factures, Objectifs d'épargne ; synchroniser les conseils ignorés entre appareils.
