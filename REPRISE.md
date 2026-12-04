@@ -407,3 +407,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Tests : `tests/test_journal_argent.js` (25), `tout-lancer.sh` = 17 suites.
 - Pas fait : rappel du soir en notification (serveur : fonction + cron, à demander à Henzo) ; lecture automatique des SMS impossible dans une application web (le téléphone ne la permet pas).
 - **Rappel du soir** (ajouté, accord de Henzo) : fonction Supabase `rappel-argent` (v1, sans JWT), cron `rappel-argent-cron` `0 20 * * *` (UTC = Côte d'Ivoire). Envoie « As-tu noté ton argent aujourd'hui ? » seulement si rien n'est noté aujourd'hui (ni entrée ni dépense non annulée), s'il n'a pas dit « rien à noter » (`user_preferences.argent_rien`), s'il a déjà commencé à noter, et si `user_preferences.rappel_argent` n'est pas `false`. Le texte change selon les jours vides des 7 derniers jours. Une fois par jour (`notif_etat`, clé `rappel_argent@date`). Icône et bannière du thème « argent ». Test sans envoi : POST `{"dry":true}` (essai du 4 décembre : « 6 jours sans rien noter »). Pas de réglage dans l'app pour le couper (à ajouter si demandé).
+
+## 53. Croix et boutons des fenêtres (styles.css v11, argent-clair.js v3)
+- Titre jamais sous la croix (padding-right 44px), croix alignée sur le titre, zone de toucher 32px + 44px invisible.
+- Fenêtre Note : titre + Enregistrer sur la 1re ligne, "Remplir avec l'IA" pleine largeur dessous.
+- Vérifié au navigateur (430px) : Note et Objectif. Pas vérifié : rendu réel sur le téléphone.

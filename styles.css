@@ -2139,3 +2139,11 @@ body:not(.logged-out) #loginScreen{display:none;}
 .note-actions button{display:flex !important;align-items:center;justify-content:center;gap:8px;min-height:44px;font-size:14px;line-height:1.2;white-space:nowrap}
 .note-actions button svg{flex:none;display:inline-block;margin:0}
 .note-actions .note-btn-del{flex:1 1 100% !important;min-width:100% !important}
+
+/* Fenêtres : le titre ne passe jamais sous la croix, la croix se touche facilement (zone de 44 px), rien ne la chevauche */
+.modal-wrap h3{padding-right:44px}
+.close{line-height:1}
+.close::after{content:'';position:absolute;inset:-12px}
+.modal-wrap + .iac-fill{margin-top:14px !important}
+.modal-wrap > .close{top:1px;right:0;width:32px;height:32px;display:flex;align-items:center;justify-content:center}
+#noteModalBg .modal-wrap > .close{top:6px}
