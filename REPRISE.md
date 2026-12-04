@@ -343,8 +343,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Build : `HENZO_KEYSTORE=... HENZO_KS_PASS=... gradle assembleRelease` (ANDROID_HOME avec platform 34 + build-tools 34). Maven peut repondre 429 : reessayer.
 - Mise a jour : meme cle, meme package, `versionCode` plus grand dans `android/app/build.gradle`.
 
-## 44. Bannieres de notification par theme
-- 8 images `notif-<theme>.jpg` (seance, preparation, note, coach, argent, journee, marketing, clients), style neon sombre, a la racine du site.
-- Les 4 fonctions Supabase (check-reminders v12, journee-notifs v6, notifier v12, send-notifications v8) choisissent l'image avec le texte du bouton (`themeDe`). Image par defaut : note.
+## 44. Bannieres de notification au look de l'app
+- 16 images `notif-<theme>-<type>.jpg` : theme = `graphite` ou `henzo` (les autres themes prennent `henzo`), type = seance, preparation, note, coach, argent, journee, marketing, clients. Style : carte sombre aux couleurs de l'app, police Libre Franklin / Outfit, logo.
+- Le theme est lu dans `user_settings.user_preferences.theme`. Le type est deduit du texte du bouton (`themeDe`, defaut : note).
+- Fonctions Supabase : check-reminders v13, journee-notifs v7, notifier v13, send-notifications v9.
 - Retour en arriere : remettre `notif-banniere.png` dans `chrome_web_image`.
-- Regenerer les images : script dans la conversation (Playwright, 1024x512, puis JPEG).
