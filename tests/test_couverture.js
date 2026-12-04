@@ -9,7 +9,7 @@ function agIcon(){return ''}
 function agSheet(id,h){ agCloseSheet(id); const d=document.createElement('div'); d.id=id; d.innerHTML='<div class="modal"><div class="modal-wrap">'+h+'</div></div>'; document.body.appendChild(d); return d; }
 function agCloseSheet(id){ const e=document.getElementById(id); if(e) e.remove(); }
 const sb = { auth: { getUser: async () => ({ data: { user: null } }) } };
-let clients=[{id:1,name:'Awa Koné'}];
+let clients=[{id:1,name:'Awa Koné',phone:'07 07 07 07 07'}];
 let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',location:'Bouaké'},{id:11,type:'Shooting Studio',client_id:1,date:'2099-12-13T10:00:00'},{id:12,type:'Autre',client_id:1,date:'2099-12-14T10:00:00'}];
 </script><script src="/couverture.js"></script>`;
 (async () => {
@@ -79,6 +79,30 @@ let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',locatio
   // Séance « Autre » : feuille vide
   await p.evaluate(() => agCouverture.ouvrir(12));
   t('séance Autre : feuille vide utilisable', await p.locator('#agCouv .cv-mom').count() === 1);
+  // Partie pour le client
+  await p.evaluate(() => agCouverture.ouvrir(10));
+  await p.locator('.cv-tabs button[data-o="client"]').click();
+  let msg = await p.inputValue('.cv-msg');
+  t('message : bonjour, date et lieu', /Bonjour Awa/.test(msg) && /Date : samedi 12 décembre|Date : /.test(msg) && /Lieu : Bouaké/.test(msg));
+  t('message : demande des noms et des groupes', /noms des personnes/.test(msg) && /photos de groupe/.test(msg) && !/inspiration/.test(msg));
+  t('message : jamais de prix ni de notes', !/FCFA|prix|Penser aux piles/i.test(msg));
+  await p.fill('.cv-cf[data-k="tenue"]', 'tenue claire');
+  t('message suit les choix (tenue)', /Tenue et consignes : tenue claire/.test(await p.inputValue('.cv-msg')));
+  await p.locator('.cv-cf[data-k="lieu"]').uncheck();
+  t('message sans lieu si décoché', !/Lieu :/.test(await p.inputValue('.cv-msg')));
+  await p.locator('.cv-cf[data-k="demIdees"]').check();
+  t('message avec idées si coché', /inspiration/.test(await p.inputValue('.cv-msg')));
+  t('choix gardés', await p.evaluate(() => agCouverture.feuille(10).cl.tenue) === 'tenue claire');
+  let url = ''; await p.evaluate(() => { window.open = u => { window._wa = u; }; });
+  await p.locator('.cv-wa').click();
+  url = await p.evaluate(() => window._wa);
+  t('WhatsApp : numéro du client avec indicatif', /^https:\/\/wa\.me\/2250707070707\?text=/.test(url));
+  const avantP = await p.evaluate(() => agCouverture.feuille(10).personnes.length);
+  await p.fill('.cv-rep', '1. Maman d\'Awa - famille\n- Yao, témoin\nGrand-père Koffi\nmaman d\'awa');
+  await p.locator('.cv-rep-ok').click();
+  const ap = await p.evaluate(() => agCouverture.feuille(10).personnes);
+  t('réponse : 2 nouvelles personnes, doublon ignoré', ap.length === avantP + 2);
+  t('réponse : nom et lien séparés', ap.some(x => x.n === 'Maman d\'Awa' && x.lien === 'famille') && ap.some(x => x.n === 'Yao' && x.lien === 'témoin') && ap.some(x => x.n === 'Grand-père Koffi' && x.lien === ''));
   t('aucune erreur JS', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

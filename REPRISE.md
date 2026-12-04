@@ -428,3 +428,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Stockage sans nouvelle table : localStorage `hz_couv` + `user_preferences.couvertures` (le plus récent gagne).
 - Pas encore fait : partie « Pour le client » (infos + demande des noms), lien avec les images du moodboard, modèles personnalisés, types de séance ajoutés par Henzo (retombent sur « Autre »).
 - Test : tests/test_couverture.js (26).
+
+## 57. Couverture : partie « Pour le client » (couverture.js v2)
+- 4e onglet « Client » : cases (date/heure, lieu, ce qu'on demande), lignes facultatives (arrivée, tenue, autre), message WhatsApp prêt (modifiable), boutons Copier / Envoyer sur WhatsApp (numéro du client + 225), et « Coller sa réponse » : une personne par ligne (« Nom - lien ») ajoutée à Personnes sans doublon.
+- Pas de page web ni de table : le message ne contient jamais prix ni notes (construit seulement avec les champs de l'onglet).
+- Pas fait : formulaire en ligne où le client répond lui-même (demande une table Supabase + page publique, à valider avec Henzo).

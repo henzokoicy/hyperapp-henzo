@@ -138,6 +138,7 @@ const CSS = '<style id="cvCss">'
   + '.cv-pp{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}.cv-pp button{width:auto;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--border);background:var(--card2,var(--card));color:inherit;font-size:13px;font-weight:600}'
   + '.cv-pers{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px;min-height:56px;cursor:pointer}'
   + '.cv-pers b{font-size:14px;display:block}.cv-pers small{font-size:12px;color:var(--muted)}'
+  + '#agCouv .iac-fill{display:none !important}#agCouv input[type=checkbox]{accent-color:var(--accent)}'
   + '</style>';
 
 function entete(f, s){
@@ -178,14 +179,58 @@ function vuePoses(f){
     + ajoutLigne('cv-no', 'Ajouter une pose ou une idée de shoot')
     + '<label style="display:block;margin:16px 0 6px;font-size:13px;color:var(--muted)">Notes pour moi (jamais envoyées)</label><textarea class="cv-notes" rows="4" placeholder="Ce que je dois me rappeler, mes inquiétudes, mes idées">' + E(f.notes || '') + '</textarea>';
 }
+// ---------- Partie pour le client (message à envoyer, jamais de prix ni de notes) ----------
+const CL0 = { date: true, lieu: true, arrivee: '', tenue: '', autres: '', demNoms: true, demGroupes: true, demIdees: false };
+function clf(f){ if(!f.cl) f.cl = Object.assign({}, CL0); return f.cl; }
+function clientDe(s){ return s && typeof clients !== 'undefined' ? clients.find(x => String(x.id) === String(s.client_id)) : null; }
+function prenom(c){ try { if(typeof window.hzPrenom === 'function' && c && c.name) return window.hzPrenom(c); } catch(e){} return c && c.name ? String(c.name).split(' ')[0] : ''; }
+function message(f, s){
+  const o = clf(f), c = clientDe(s), type = String(f.type || (s && s.type) || '').toLowerCase();
+  const nom = type.indexOf('mariage') >= 0 ? 'votre mariage' : type.indexOf('dot') >= 0 ? 'votre dot' : 'votre séance';
+  const l = ['Bonjour' + (c ? ' ' + prenom(c) : '') + ", c'est Henzo Studio.", 'Voici l\'essentiel pour ' + nom + ' :'];
+  const d = s && s.date ? new Date(s.date) : null;
+  if(o.date && d && !isNaN(d)){ const h = d.getHours() || d.getMinutes() ? ' à ' + d.getHours() + 'h' + (d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : '') : ''; l.push('- Date : ' + d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + h); }
+  if(o.lieu && s && s.location) l.push('- Lieu : ' + s.location);
+  if(o.arrivee) l.push('- Heure d\'arrivée : ' + o.arrivee);
+  if(o.tenue) l.push('- Tenue et consignes : ' + o.tenue);
+  if(o.autres) l.push(o.autres);
+  const q = [];
+  if(o.demNoms) q.push('Les noms des personnes importantes à photographier, avec leur lien (par exemple : maman, témoin, grand-père).');
+  if(o.demGroupes) q.push('Les photos de groupe que vous voulez (famille, amis, collègues...).');
+  if(o.demIdees) q.push('Vos idées ou photos d\'inspiration.');
+  if(q.length){ l.push('', 'Pour bien préparer la couverture, pouvez-vous m\'envoyer :'); q.forEach((x, i) => l.push((i + 1) + '. ' + x)); }
+  l.push('', 'Merci !');
+  return l.join('\n');
+}
+function vueClient(f, s){
+  const o = clf(f), c = clientDe(s);
+  const ck = (k, t) => '<label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"><input type="checkbox" class="cv-cf" data-k="' + k + '"' + (o[k] ? ' checked' : '') + ' style="width:22px;height:22px;flex:none;margin:0">' + t + '</label>';
+  const tx = (k, t, ph) => '<label style="display:block;font-size:13px;color:var(--muted);margin:10px 0 4px">' + t + '</label><input class="cv-cf" data-k="' + k + '" value="' + E(o[k]) + '" placeholder="' + E(ph) + '">';
+  return '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Ce que tu envoies' + (c ? ' à ' + E(c.name) : '') + '. Rien de ta partie privée n\'est dedans : ni prix, ni notes.</div>'
+    + ck('date', 'Date et heure') + ck('lieu', 'Lieu')
+    + tx('arrivee', 'Heure d\'arrivée (facultatif)', 'Ex : 8h30') + tx('tenue', 'Tenue et consignes (facultatif)', 'Ex : tenue claire, être prêts à 9h') + tx('autres', 'Autre ligne (facultatif)', 'Ex : prévoir 15 minutes de photos de couple')
+    + '<div style="font-size:13px;color:var(--muted);margin:12px 0 2px">Ce que je lui demande</div>'
+    + ck('demNoms', 'Les noms des personnes importantes') + ck('demGroupes', 'Les photos de groupe voulues') + ck('demIdees', 'Ses idées ou photos d\'inspiration')
+    + '<label style="display:block;font-size:13px;color:var(--muted);margin:12px 0 4px">Message (tu peux le modifier avant d\'envoyer)</label><textarea class="cv-msg" rows="9">' + E(message(f, s)) + '</textarea>'
+    + '<div class="cv-nav"><button class="cv-copy">Copier</button><button class="p cv-wa">Envoyer sur WhatsApp</button></div>'
+    + '<label style="display:block;font-size:13px;color:var(--muted);margin:18px 0 4px">Sa réponse : colle ici sa liste de noms (une personne par ligne)</label><textarea class="cv-rep" rows="4" placeholder="Ex :\nMaman d\'Awa - famille\nYao - témoin"></textarea>'
+    + '<button class="cv-rep-ok" style="width:100%;min-height:48px;margin-top:8px;border-radius:12px;border:1px solid var(--border);background:transparent;color:inherit;font-weight:700">Ajouter ces personnes à ma liste</button>';
+}
+function lirePersonnes(txt){
+  return String(txt || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(.+?)\s*(?:\s-\s|\s–\s|,|:|\()\s*(.*?)\)?$/); return m ? { n: m[1].trim(), lien: m[2].trim() } : { n: l, lien: '' };
+  }).filter(x => x.n);
+}
+function numWa(t){ const c = String(t || '').replace(/\D/g, ''); if(!c) return ''; return (c.startsWith('225') || c.length >= 11) ? c : '225' + c; }
+
 function rendre(){
   const f = feuille(ID); if(!f) return;
   const s = seance(ID), el = document.getElementById('cvCorps'); if(!el) return;
-  const corps = ONG === 'personnes' ? vuePersonnes(f) : ONG === 'poses' ? vuePoses(f) : vueMoments(f);
+  const corps = ONG === 'personnes' ? vuePersonnes(f) : ONG === 'poses' ? vuePoses(f) : ONG === 'client' ? vueClient(f, s) : vueMoments(f);
   el.innerHTML = entete(f, s)
-    + '<div class="cv-tabs">' + [['moments', 'Moments'], ['personnes', 'Personnes'], ['poses', 'Poses']].map(a => '<button data-o="' + a[0] + '" class="' + (ONG === a[0] ? 'on' : '') + '">' + a[1] + '</button>').join('') + '</div>'
+    + '<div class="cv-tabs">' + [['moments', 'Moments'], ['personnes', 'Personnes'], ['poses', 'Poses'], ['client', 'Client']].map(a => '<button data-o="' + a[0] + '" class="' + (ONG === a[0] ? 'on' : '') + '">' + a[1] + '</button>').join('') + '</div>'
     + corps
-    + '<div class="cv-nav"><button class="cv-edit">' + (EDIT ? 'Terminé' : 'Modifier') + '</button><button class="p cv-jour">Mode Jour J</button></div>';
+    + (ONG === 'client' ? '' : '<div class="cv-nav"><button class="cv-edit">' + (EDIT ? 'Terminé' : 'Modifier') + '</button><button class="p cv-jour">Mode Jour J</button></div>');
 }
 
 // ---------- Mode Jour J ----------
@@ -222,6 +267,15 @@ function actions(ev){
   const t = ev.target;
   const bt = t.closest('button'); const cl = bt ? bt.classList : null;
   if(bt && bt.dataset.o && bt.parentNode.classList.contains('cv-tabs')){ ONG = bt.dataset.o; return rendre(); }
+  if(cl && cl.contains('cv-copy')){ const v = document.querySelector('#agCouv .cv-msg').value; try { navigator.clipboard.writeText(v); } catch(e){} if(typeof agToast === 'function') agToast('Message copié'); return; }
+  if(cl && cl.contains('cv-wa')){ const v = document.querySelector('#agCouv .cv-msg').value, c = clientDe(seance(ID)), n = numWa(c && c.phone); window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(v), '_blank'); if(!n && typeof agToast === 'function') agToast('Pas de numéro : choisis le contact dans WhatsApp'); return; }
+  if(cl && cl.contains('cv-rep-ok')){
+    const l = lirePersonnes(document.querySelector('#agCouv .cv-rep').value); let n = 0;
+    l.forEach(x => { if(!f.personnes.some(p => p.n.toLowerCase() === x.n.toLowerCase())){ f.personnes.push(pe(x.n, x.lien)); n++; } });
+    if(n){ touche(f); ONG = 'personnes'; rendre(); }
+    if(typeof agToast === 'function') agToast(n ? n + ' personne' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') : 'Rien de nouveau à ajouter');
+    return;
+  }
   if(cl && cl.contains('cv-edit')){ EDIT = !EDIT; return rendre(); }
   if(cl && cl.contains('cv-jour')){ SKIP = []; return rendreJour(); }
   if(cl && cl.contains('cv-tout')){ return rendre(); }
@@ -255,6 +309,10 @@ function actions(ev){
 }
 function saisies(ev){
   const f = feuille(ID); if(!f) return; const t = ev.target;
+  if(t.classList.contains('cv-cf')){
+    const o = clf(f), k = t.dataset.k; o[k] = t.type === 'checkbox' ? t.checked : t.value; touche(f);
+    const m = document.querySelector('#agCouv .cv-msg'); if(m) m.value = message(f, seance(ID)); return;
+  }
   if(t.classList.contains('cv-notes')){ f.notes = t.value; touche(f); }
   if(t.classList.contains('cv-mn') || t.classList.contains('cv-mt')){
     const m = f.moments.find(x => x.id === t.closest('.cv-mom').dataset.m); if(!m) return;
