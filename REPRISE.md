@@ -342,3 +342,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Cle de signature : creee une seule fois, HORS du depot (`henzo.jks`, mot de passe a part). Empreinte SHA-256 dans `.well-known/assetlinks.json`.
 - Build : `HENZO_KEYSTORE=... HENZO_KS_PASS=... gradle assembleRelease` (ANDROID_HOME avec platform 34 + build-tools 34). Maven peut repondre 429 : reessayer.
 - Mise a jour : meme cle, meme package, `versionCode` plus grand dans `android/app/build.gradle`.
+
+## 44. Bannieres de notification par theme
+- 8 images `notif-<theme>.jpg` (seance, preparation, note, coach, argent, journee, marketing, clients), style neon sombre, a la racine du site.
+- Les 4 fonctions Supabase (check-reminders v12, journee-notifs v6, notifier v12, send-notifications v8) choisissent l'image avec le texte du bouton (`themeDe`). Image par defaut : note.
+- Retour en arriere : remettre `notif-banniere.png` dans `chrome_web_image`.
+- Regenerer les images : script dans la conversation (Playwright, 1024x512, puis JPEG).
