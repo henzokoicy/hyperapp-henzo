@@ -9,7 +9,7 @@ const STUB = `window.supabase={createClient:()=>({storage:{from:()=>({upload:asy
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   const run = async (tok, fn) => {
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.route(/^https?:\/\/(?!localhost)/, r => r.request().url().includes('supabase-js') ? r.fulfill({ contentType: 'text/javascript', body: STUB }) : r.fulfill({ contentType: 'text/css', body: '' }));
+    await p.route(/^https?:\/\/(?!localhost)/, r => r.request().url().includes('supabase-js') ? r.fulfill({ contentType: 'text/javascript', body: STUB }) : r.request().url().includes('/functions/v1/notifier') ? (global._notif = (global._notif || []).concat([JSON.parse(r.request().postData() || '{}')]), r.fulfill({ contentType: 'application/json', body: '{}' })) : r.fulfill({ contentType: 'text/css', body: '' }));
     await p.goto('http://localhost:' + srv.address().port + '/couverture.html?t=' + tok); await p.waitForTimeout(500);
     await fn(p); t('aucune erreur JS', errs.length === 0); if(errs.length) console.log(errs); await p.close();
   };
@@ -26,6 +26,7 @@ const STUB = `window.supabase={createClient:()=>({storage:{from:()=>({upload:asy
     t('réponse vide refusée', /au moins une personne/.test(await p.locator('#err').innerText()));
     await p.locator('#pers .pr').nth(0).locator('input').nth(0).fill('Maman');
     await p.locator('#pers .pr').nth(0).locator('input').nth(1).fill('famille');
+    t('pas de notification avant l\'envoi', !global._notif);
     await p.locator('#pers + .btn.s').click();
     t('ajout d\'une ligne', await p.locator('#pers .pr').count() === 4);
     t('section photos à reproduire', /Photos à reproduire/.test(await p.locator('#app').innerText()));
@@ -38,6 +39,7 @@ const STUB = `window.supabase={createClient:()=>({storage:{from:()=>({upload:asy
     await p.locator('#imgs .im input').fill('cette pose de dos');
     await p.locator('textarea').first().fill('toute la famille');
     await p.locator('#go').click(); await p.waitForTimeout(300);
+    t('notification envoyée à Henzo avec le jeton', global._notif && global._notif.length === 1 && global._notif[0].type === 'couv_reponse' && global._notif[0].token === 'bon-lien-0123456789abcd');
     t('merci affiché', /Merci/.test(await p.locator('#app').innerText()));
     const c = await p.evaluate(() => window._calls.filter(x => x[0] === 'couv_repondre')[0][1]);
     t('envoi : jeton, nom, une personne (lignes vides ignorées), groupes', c.p_token === 'bon-lien-0123456789abcd' && c.p_nom === 'Awa' && c.p_personnes.length === 1 && c.p_personnes[0].n === 'Maman' && c.p_groupes === 'toute la famille' && c.p_images.length === 1 && c.p_images[0].note === 'cette pose de dos' && /^couv\/bon-lien-0123456789abcd\//.test(c.p_images[0].path));

@@ -101,6 +101,7 @@ async function envoyer(){
     var r = await sb.rpc('couv_repondre', { p_token: S.tok, p_nom: S.nom.trim(), p_personnes: l, p_groupes: S.groupes.trim(), p_idees: S.idees.trim(), p_images: S.imgs.map(function(m){ return { path: m.path, note: (m.note || '').trim() }; }) });
     if(r.error || r.data !== true) throw new Error('echec');
     try { localStorage.setItem('cv_nom', S.nom.trim()); } catch(e){}
+    try { fetch(SUPABASE_URL + '/functions/v1/notifier', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ type: 'couv_reponse', token: S.tok }), keepalive: true }).catch(function(){}); } catch(e){}
     S.sent = true;
   } catch(e){ S.err = 'Envoi impossible. Vérifiez votre connexion et réessayez.'; }
   S.busy = false; render();
