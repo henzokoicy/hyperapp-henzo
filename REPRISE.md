@@ -336,3 +336,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Demande de Henzo : l'APK doit toujours être signé avec LA MÊME CLÉ, pour que chaque nouvelle version s'installe par-dessus l'ancienne sans problème (Android refuse une mise à jour signée avec une autre clé : il faudrait désinstaller, donc perdre les données de l'app).
 - Une seule clé (keystore), créée une fois, sauvegardée en 2 endroits sûrs, JAMAIS dans le dépôt GitHub ni dans une conversation. Même nom de paquet à chaque version, et un numéro de version qui monte.
 - Rien n'est fabriqué pour l'instant : à faire seulement après accord de Henzo.
+
+## 43. APK Android (TWA)
+- Projet dans `android/` (package `com.henzostudio.superapp`, enveloppe l'app web). Aucun fichier de l'app web n'est touche.
+- Cle de signature : creee une seule fois, HORS du depot (`henzo.jks`, mot de passe a part). Empreinte SHA-256 dans `.well-known/assetlinks.json`.
+- Build : `HENZO_KEYSTORE=... HENZO_KS_PASS=... gradle assembleRelease` (ANDROID_HOME avec platform 34 + build-tools 34). Maven peut repondre 429 : reessayer.
+- Mise a jour : meme cle, meme package, `versionCode` plus grand dans `android/app/build.gradle`.
