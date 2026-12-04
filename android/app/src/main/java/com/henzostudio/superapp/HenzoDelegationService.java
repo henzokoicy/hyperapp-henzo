@@ -74,6 +74,7 @@ public class HenzoDelegationService extends DelegationService {
 
         int accent = 0xFF8A9A5B;
         if (icone != null) accent = icone.getPixel(4, 4) | 0xFF000000;
+        int fondTeinte = melanger(accent, 0xFF0D0F0C, 0.22f);
         Bitmap arrondie = icone == null ? null : arrondir(icone, 0.22f);
 
         RemoteViews petite = new RemoteViews(getPackageName(), R.layout.notif_compact);
@@ -82,6 +83,9 @@ public class HenzoDelegationService extends DelegationService {
             rv.setTextViewText(R.id.titre, titre == null ? "" : titre);
             rv.setTextViewText(R.id.texte, texte == null ? "" : texte);
             rv.setInt(R.id.barre, "setBackgroundColor", accent);
+            rv.setInt(R.id.cadre, "setBackgroundColor", accent);
+            rv.setInt(R.id.carte, "setBackgroundColor", fondTeinte);
+            rv.setTextColor(R.id.marque, accent);
             if (arrondie != null) rv.setImageViewBitmap(R.id.icone, arrondie);
         }
         if (banniere != null) grande.setImageViewBitmap(R.id.banniere, banniere);
@@ -93,6 +97,13 @@ public class HenzoDelegationService extends DelegationService {
                 .setCustomHeadsUpContentView(petite)
                 .setCustomBigContentView(grande)
                 .build();
+    }
+
+    private static int melanger(int a, int b, float part) {
+        int r = (int) (((a >> 16) & 255) * part + ((b >> 16) & 255) * (1 - part));
+        int g = (int) (((a >> 8) & 255) * part + ((b >> 8) & 255) * (1 - part));
+        int bl = (int) ((a & 255) * part + (b & 255) * (1 - part));
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
     }
 
     private static Bitmap versBitmap(Drawable d) {
