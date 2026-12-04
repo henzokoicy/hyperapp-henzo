@@ -354,3 +354,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - APK 1.2 (versionCode 3) : `HenzoDelegationService` range les notifications dans un canal "Henzo Studio alertes" d'importance haute (popup, son, vibration). Nouveau nom de canal, donc pas besoin de desinstaller l'ancien.
 - La grande banniere ne s'affiche que depliee : limite d'Android, on ne peut pas la forcer.
 - Le popup depend aussi des reglages du telephone (ne pas deranger, economie de batterie).
+
+## 46. APK 1.3 : bandeau habille aux couleurs de l'app
+- `HenzoDelegationService` refait chaque notification avec un modele maison (`res/layout/notif_compact.xml` et `notif_grande.xml`) : carte sombre, icone coloree arrondie, titre, texte, barre de couleur. La banniere s'affiche en grand une fois deplie.
+- Les donnees viennent de la notification d'origine (titre, texte, grande icone, image). Tout est dans un try/catch : en cas d'erreur, la notification d'origine part telle quelle.
+- Non teste sur un telephone au moment de l'ecriture (pas d'emulateur dans le conteneur).
