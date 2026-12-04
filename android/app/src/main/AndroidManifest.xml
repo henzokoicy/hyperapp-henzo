@@ -23,7 +23,7 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.henzostudio.superapp.fileprovider" android:grantUriPermissions="true" android:exported="false">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filepaths"/>
         </provider>
-        <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" android:enabled="true" android:exported="true">
+        <service android:name="com.henzostudio.superapp.HenzoDelegationService" android:enabled="true" android:exported="true">
             <intent-filter><action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
         </service>
     </application>
