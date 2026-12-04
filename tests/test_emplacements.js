@@ -356,6 +356,14 @@ const srv = http.createServer((q, r) => { const u = q.url.split('?')[0];
   await pg.evaluate(() => { window.__ins.length = 0; PR.preps[0].suivi.retour_at = new Date().toISOString(); });
   await pg.evaluate(() => prVerifEntretien()); await pg.waitForTimeout(300);
   t('Quand le retour est vérifié : les rappels s\'arrêtent (liste vidée, rien de nouveau)', await pg.evaluate(() => (PR.preps[0].suivi.rap_verif || []).length === 0 && window.__ins.filter(x => x[0] === 'reminders').length === 0));
+  // ====== Le jour même : un rappel par heure à partir de 15 h jusqu'au début ======
+  await pg.evaluate(() => {
+    window.__ins.length = 0; const d = new Date(); d.setDate(d.getDate() + 2);
+    PR.preps = [{ id: 31, titre: 'Soirée Awa', date_evt: d.toISOString().slice(0, 10), heure: '20:00', items: [], rappels: [], suivi: {} }];
+  });
+  await pg.evaluate(() => prPlanJour(PR.preps[0])); await pg.waitForTimeout(400);
+  const J = await pg.evaluate(() => window.__ins.filter(x => x[0] === 'reminders').map(x => x[1]).filter(r => /pour ce soir/.test(r.text)).map(r => r.time));
+  t('Le jour même : rappels à 15h, 16h, 17h, 18h, 19h (toutes les heures avant 20h)', J.join(',') === '15:00,16:00,17:00,18:00,19:00');
   // ====== GLISSER dans la checklist avec des compléments (pas de retour en arrière) ======
   await pg.evaluate(() => {
     document.querySelectorAll('#prKItems, #prKNom, #prKLieu, #prKMv, #prKLieuS, #prKObj, #prKSub').forEach(e => e.remove());

@@ -1854,6 +1854,9 @@ async function prPlanJour(p){
     await prRapSupprimer(p, 'rap_jour');
     const d0 = p.date_evt, debut = hmMin(p.heure) != null ? hmMin(p.heure) : 9 * 60, fin = hmMin(prSv(p).heure_fin) != null ? hmMin(prSv(p).heure_fin) : debut + 240;
     const T = [];
+    // Le jour même, avant le début : un rappel toutes les heures à partir de 15 h (le plus important)
+    const av = `${p.titre} : c'est pour ce soir. Ouvre ta checklist et vérifie que tu as tout pris.`;
+    for(let t = 15 * 60; t < debut; t += 60) T.push([prAt(d0, t), av]);
     for(let t = debut + 120; t < fin; t += 120) T.push([prAt(d0, t), `${p.titre} : pense à noter où tu poses ton matériel (Checklist, puis « Je l'ai posé à »).`]);
     const q = `${p.titre} : ton événement est-il terminé ? Ouvre la checklist et fais la vérification du retour pour ne rien oublier.`;
     T.push([prAt(d0, fin), q], [prAt(d0, fin + 120), q]);
@@ -1861,7 +1864,7 @@ async function prPlanJour(p){
     const lend = new Date(d0 + 'T08:00:00'); lend.setDate(lend.getDate() + 1);
     T.push([lend, `${p.titre} : tu n'as pas encore vérifié le retour. Ouvre la checklist : tout est-il bien rentré ?`]);
     const cur = prGet(p.id) || p;
-    const out = await prRapCreer(T.sort((a, b) => a[0] - b[0]).slice(0, 8));
+    const out = await prRapCreer(T.sort((a, b) => a[0] - b[0]).slice(0, 14));
     await prSuiviSave(cur, { rap_jour: out });
   } catch(e){ console.warn('rappels jour J', e); }
 }
