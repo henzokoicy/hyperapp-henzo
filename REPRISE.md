@@ -396,3 +396,13 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Données : `localStorage.hz_cap` + `user_preferences.cap` (aucune table). Règles de la Vision : jamais de baisse de prix, une seule relance polie. Tout est calculé sur l'appareil, sans IA.
 - Test : `tests/test_cap.js` (29), dans `tout-lancer.sh` (16 suites).
 - Pas fait : version avec IA (idées sur mesure), missions liées aux vraies séances à venir, rappel de la mission du jour en notification.
+
+## 52. SUIVI DE LA SAISIE D'ARGENT (décembre 2026, journal-argent.js v1, conseiller.js v5)
+- Demande de Henzo : l'app doit voir quand il ne note pas ses entrées et dépenses du jour, l'encourager (il n'arrive pas à garder le cap), rendre la saisie plus facile, et un peu automatique + manuel.
+- `journal-argent.js` : carte « Mon argent noté » sur l'Accueil (après « Ma route 2027 ») : 7 pastilles (plein = noté, pointillé = jour vide, gris = « rien à noter »), série de jours, message d'encouragement selon les jours manqués (jamais de morale), boutons Dépense rapide (`aqRapide`), Une entrée (`agNewTx('revenu')`), **Coller un SMS**, **Rien à noter**, Faire ma caisse (si 2 jours vides ou plus, `aqCaisse`). Toucher une pastille : « Rien à noter ce jour-là ».
+- Un jour est « noté » s'il a au moins une entrée ou une dépense non annulée, ou si Henzo a dit « rien à noter » (`localStorage.hz_rien` et `user_preferences.argent_rien`, pour un rappel serveur futur). Le suivi commence à sa première saisie.
+- **Dépenses habituelles en 1 touche** : 3 fois ou plus dans 90 jours (même libellé et même montant) : bouton « + Taxi 1 000 F » ; compte le plus utilisé ; lien « Annuler » 9 secondes.
+- **Coller un SMS** (`lireSms`, sans IA) : sépare les messages par ligne vide ; montant avant « frais » et « nouveau solde » ; sens (reçu = entrée, envoyé/paiement/retrait = dépense, sinon « pas sûr ») ; opérateur Wave / Orange / MTN / Moov = compte du même nom ; nom, date ; détection de doublon (décoché). Henzo corrige puis valide. Pour une entrée : bouton « Cet argent paie une séance » (`choisirSeancePourEntree` + `openPaiementSeance`). **Les formats réels de SMS n'ont pas été vérifiés** : à ajuster avec un vrai SMS (sans données personnelles).
+- Conseiller : règle « N jours sans rien noter » (`argent-oubli-`), avec Dépense rapide, « Rien à noter ces jours-là », Faire ma caisse ; classée 3e dans le conseil du jour.
+- Tests : `tests/test_journal_argent.js` (25), `tout-lancer.sh` = 17 suites.
+- Pas fait : rappel du soir en notification (serveur : fonction + cron, à demander à Henzo) ; lecture automatique des SMS impossible dans une application web (le téléphone ne la permet pas).

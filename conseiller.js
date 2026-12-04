@@ -114,6 +114,12 @@
 
   function reglesArgent(){
     const out = [];
+    try {
+      const ja = window.agJournalArgent, e = ja && ja.etat();
+      if(e && e.nManques >= 1){
+        out.push({ cle: 'argent-oubli-' + e.manques[e.manques.length - 1], partie: 'argent', titre: e.nManques + ' jour' + (e.nManques > 1 ? 's' : '') + ' sans rien noter cette semaine', detail: ja.message(e).t, action: { texte: 'Dépense rapide', fait: () => { if(typeof aqRapide === 'function') aqRapide(); } }, autres: [{ texte: 'Rien à noter ces jours-là', rouvre: true, fait: () => ja.marquerRien(e.manques) }].concat(e.nManques >= 2 && typeof aqCaisse === 'function' ? [{ texte: 'Faire ma caisse', fait: () => aqCaisse() }] : []), voir: null });
+      }
+    } catch(err){}
     const vus = {};
     get('txs').forEach(t => {
       const montant = Number(t.amount || 0);
@@ -406,7 +412,7 @@
   }
   // ---------- Conseil du jour : un seul conseil, le plus important, en haut de l'Accueil ----------
   const CLE_JOUR = 'ag_conseil_jour_ferme';
-  const PRIORITE = [/^seance-impaye-/, /^fact-impayee-/, /^note-rappel-|^rappel-/, /^fact-acceptee-/, /^fact-seance-/, /^seance-prix-/, /^seance-checklist-/, /^prep-bilan-/, /^seance-client-/, /^fact-sansrep-/, /^client-contact-/, /^note-vieille-/];
+  const PRIORITE = [/^seance-impaye-/, /^fact-impayee-/, /^argent-oubli-/, /^note-rappel-|^rappel-/, /^fact-acceptee-/, /^fact-seance-/, /^seance-prix-/, /^seance-checklist-/, /^prep-bilan-/, /^seance-client-/, /^fact-sansrep-/, /^client-contact-/, /^note-vieille-/];
   const rang = c => { const i = PRIORITE.findIndex(r => r.test(c.cle)); return i < 0 ? 99 : i; };
   const aujourdhui = () => new Date().toISOString().slice(0, 10);
   function fermesDuJour(){ try { const o = JSON.parse(localStorage.getItem(CLE_JOUR) || '{}'); return o.date === aujourdhui() ? o.cles || [] : []; } catch(e){ return []; } }
