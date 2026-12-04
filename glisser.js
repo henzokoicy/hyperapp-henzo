@@ -114,7 +114,7 @@ function passeTransfert(){
 function cibleSous(){
   const d = drag, R = d.regle.transfert;
   const el = document.elementFromPoint(d.ptrX, d.ptr); if(!el) return null;
-  if(R.mode === 'panneau'){ const x = el.closest('.hz-dest'); return x ? { el: x, cle: Number(x.dataset.cle) } : null; }
+  if(R.mode === 'panneau'){ const x = el.closest('.hz-dest'); return x ? { el: x, cle: (x.dataset.cle !== '' && !isNaN(Number(x.dataset.cle))) ? Number(x.dataset.cle) : x.dataset.cle } : null; }
   const x = el.closest && d.pairs.find(p => p !== d.row && p.contains(el)); return x ? { el: x, cle: d.pairs.indexOf(x) } : null;
 }
 function naturel(i){ const n = drag.nat[i], sc = (drag.defil ? drag.defil.scrollTop : window.scrollY) - drag.sy; return { top: n.top - sc, h: n.h }; } // positions de départ (indépendantes des animations en cours)

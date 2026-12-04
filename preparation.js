@@ -298,9 +298,13 @@ window.prDepuisSeance = async function(sid){
   } finally { PR.creation = false; }
 };
 // Chaque chose d'un kit a un repère invisible : c'est ce qui permet de retrouver, dans une checklist, la même chose après une modification du kit
+// Tous les éléments d'un kit, à tous les niveaux : un élément peut en contenir d'autres, sans limite (Mini PC > Sacoche > Disque dur > Câble)
+const prTousNoeuds = items => { const out = []; const f = L => prArr(L).forEach(x => { if(x){ out.push(x); f(x.sous); } }); f(items); return out; };
+window.prTousNoeuds = prTousNoeuds;
+setTimeout(() => { Object.assign(window, { prNiv, prDesc, prNoeud, prLieuEff, prEmpTout, prItemsDuKit, prKArbre }); }, 0);
 function prKitEnsureIds(k){
   let neuf = false;
-  k.items.forEach(i => { [i].concat(prArr(i.sous)).forEach(t => { if(!t._k){ t._k = uid(); neuf = true; } prArr(t.comp).forEach(c => { if(!c._k){ c._k = uid(); neuf = true; } }); }); });
+  prTousNoeuds(k.items).forEach(t => { if(!t._k){ t._k = uid(); neuf = true; } prArr(t.comp).forEach(c => { if(!c._k){ c._k = uid(); neuf = true; } }); });
   if(neuf && k.id && !k._idSauve){ k._idSauve = true; try { dbUpdate('kits', k.id, { items: k.items }); } catch(e){} }
   return k;
 }
@@ -309,25 +313,30 @@ function prItemsDuKit(k){
   const base = { pris: false, cat: k.nom, kit_id: k.id, ...(k.lieu ? { lieu: k.lieu } : {}) }, out = [];
   // Les compléments d'un élément (ex. le câble du disque dur) : une ligne collée juste dessous, à prendre avec lui
   const cmp = (src, tid, qt, lieuT) => prArr(src.comp).filter(c => c && c.nom).map(c => ({ id: uid(), nom: c.nom, qte: (Number(c.qte) || 1) * qt, ...(c.detail ? { detail: String(c.detail) } : {}), ...(c.photo ? { photo: c.photo } : {}), kref: c._k, comp_de: tid, ...base, ...((c.lieu || lieuT) ? { lieu: c.lieu || lieuT } : {}) }));
-  k.items.forEach(i => {
-    const q = Number(i.qte) || 1, det = i.detail ? String(i.detail) : '', sous = prArr(i.sous).filter(x => x && x.nom);
-    const lieuI = i.lieu || k.lieu || '', rid = uid();
-    if(!sous.length){ out.push({ id: rid, nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, ...base, ...(lieuI ? { lieu: lieuI } : {}) }); out.push(...cmp(i, rid, q, lieuI)); return; }
-    const sid = uid();
-    out.push({ id: rid, nom: i.nom, qte: q, ...(det ? { detail: det } : {}), ...(i.photo ? { photo: i.photo } : {}), kref: i._k, chef: sid, sur_id: sid, ...base, ...(lieuI ? { lieu: lieuI } : {}) });
-    out.push(...cmp(i, rid, q, lieuI));
-    sous.forEach(x => {
-      const xid = uid(), qx = (Number(x.qte) || 1) * q, lx = x.lieu || lieuI;
-      out.push({ id: xid, nom: x.nom, qte: qx, ...(x.detail ? { detail: String(x.detail) } : {}), ...(x.photo ? { photo: x.photo } : {}), kref: x._k, sur_id: sid, ...base, ...(lx ? { lieu: lx } : {}) });
-      out.push(...cmp(x, xid, qx, lx));
-    });
-  });
+  // Un élément et, dessous, tout ce qu'il contient (sans limite de niveaux). La quantité se multiplie en descendant.
+  const noeud = (x, qPar, lieuP, parentSid) => {
+    const q = (Number(x.qte) || 1) * qPar, det = x.detail ? String(x.detail) : '', lx = x.lieu || lieuP, rid = uid();
+    const sous = prArr(x.sous).filter(y => y && y.nom), sid = sous.length ? uid() : null;
+    out.push({ id: rid, nom: x.nom, qte: q, ...(det ? { detail: det } : {}), ...(x.photo ? { photo: x.photo } : {}), kref: x._k, ...(sid ? { chef: sid } : {}), ...((parentSid || sid) ? { sur_id: parentSid || sid } : {}), ...base, ...(lx ? { lieu: lx } : {}) });
+    out.push(...cmp(x, rid, q, lx));
+    sous.forEach(y => noeud(y, q, lx, sid));
+  };
+  k.items.forEach(i => noeud(i, 1, k.lieu || '', null));
   return out;
 }
-// Un objet avec des éléments dedans (ex. un flash et sa batterie) : il est « pris » seulement quand tout est pris
-const prSousDe = (p, it) => p.items.filter(x => x.sur_id && x.sur_id === it.chef && !x.chef && !x.inutile);
+// Un objet avec des éléments dedans (ex. un flash et sa batterie) : il est « pris » seulement quand tout est pris.
+// Les éléments peuvent eux-mêmes en contenir d'autres, sans limite : sur_id = le groupe du dessus, chef = son propre groupe.
+const prSousDe = (p, it) => p.items.filter(x => x.sur_id && x.sur_id === it.chef && x !== it && !x.inutile);
+// Tout ce qu'il y a dedans, à tous les niveaux
+const prDesc = (p, it) => { const out = []; const f = (c, n) => { if(n > 12) return; prSousDe(p, c).forEach(x => { out.push(x); if(x.chef) f(x, n + 1); }); }; if(it.chef) f(it, 0); return out; };
+// L'objet juste au-dessus (null pour un objet de premier niveau)
+const prHaut = (p, it) => (it.sur_id && it.sur_id !== it.chef) ? (p.items.find(x => x.chef === it.sur_id) || null) : null;
+// Profondeur : 0 = premier niveau, 1 = dedans, 2 = dedans de dedans...
+const prNiv = (p, it) => { let n = 0, c = it; while(n < 12){ const h = prHaut(p, c); if(!h) break; n++; c = h; } return n; };
+// Après un changement : l'objet du dessus se met à jour, puis celui du dessus, etc. Renvoie les lignes changées (pour les redessiner).
+function prSyncHaut(p, it){ const out = []; let c = it; for(let n = 0; n < 12; n++){ const h = prHaut(p, c); if(!h) break; prSyncChef(p, h.chef); out.push(h); c = h; } return out; }
 // Après un « pas besoin » ou une remise : l'objet du dessus se met à jour (seuls les éléments encore utiles comptent)
-function prSyncDe(p, it){ if(it.sur_id && !it.chef){ const ch = prSyncChef(p, it.sur_id); if(ch) prRowMaj(p, ch); } }
+function prSyncDe(p, it){ prSyncHaut(p, it).forEach(ch => prRowMaj(p, ch)); }
 function prSyncChef(p, sid){
   const ch = p.items.find(x => x.chef === sid); if(!ch) return null;
   const L = prSousDe(p, ch); ch.pris = (L.length ? L.every(x => x.pris) : ch.pris) && !prCompsRest(p, ch).length; return ch;
@@ -335,7 +344,7 @@ function prSyncChef(p, sid){
 // Compléments : ce qui part TOUJOURS avec un élément (ex. le câble du disque dur). L'élément ne se coche « pris » que quand son complément l'est.
 const prCompsDe = (p, it) => p.items.filter(x => x.comp_de === it.id);
 const prCompsRest = (p, it) => prCompsDe(p, it).filter(x => !x.inutile && !x.pris);
-function prBloque(p, it){ let L = prCompsRest(p, it); if(it.chef) prSousDe(p, it).forEach(x => { L = L.concat(prCompsRest(p, x)); }); return L; }
+function prBloque(p, it){ let L = prCompsRest(p, it); if(it.chef) prDesc(p, it).forEach(x => { L = L.concat(prCompsRest(p, x)); }); return L; }
 // Un complément reste toujours juste sous son élément (même après un déplacement) ; sans élément, il devient une ligne normale
 function prRegroupe(p){
   const ids = new Set(p.items.map(x => x.id)), par = {};
@@ -370,8 +379,8 @@ const prCompte = L => { const u = L.filter(i => !i.inutile); return { pris: u.fi
 function prRowHtml(p, it){
   const tgt = it.comp_de ? p.items.find(x => x.id === it.comp_de) : null, nbc = prCompsDe(p, it).length;
   const id = p.id, sub = [tgt ? 'Complément de ' + E(tgt.nom) : '', it.detail ? E(it.detail) : '', it.pose ? agIcon('pin', 13) + ' Posé : ' + E(it.pose.lieu) : '', prTempMis(it) ? agIcon('refresh', 13) + ' Vient de ' + E(prChemin(it.base_lieu)) : '', it.lieu && PR.vue !== 'lieu' ? agIcon('bag', 13) + ' ' + E(PR.vue === 'grand' ? it.lieu : prChemin(it.lieu)) : '', it.temp ? 'Temporaire' : '', it.inutile ? 'Pas besoin cette fois' : ''].filter(Boolean).join(' · ');
-  const sl = it.chef ? prSousDe(p, it) : [], badge = (it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '') + (prTempMis(it) ? `<span class="ck-q ck-tmp" title="Emplacement temporaire pour cet événement">Temporaire</span>` : '') + (nbc ? `<span class="ck-q ck-in" title="Part toujours avec lui">+ ${nbc} complément${nbc > 1 ? 's' : ''}</span>` : '');
-  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${it.sur_id && !it.chef ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''} ${it.comp_de ? 'ck-comp' : ''} ${prTempMis(it) ? 'ck-tempo' : ''} ${!it.pris && !it.inutile && prBloque(p, it).length ? 'ck-attend' : ''}" data-iid="${it.id}" data-sur="${it.sur_id || ''}"${prLSt(it.lieu)}>
+  const sl = it.chef ? prDesc(p, it).filter(x => !x.chef) : [], badge = (it.chef && sl.length ? `<span class="ck-q ck-in" title="Éléments dedans">${sl.filter(x => x.pris).length}/${sl.length} dedans</span>` : '') + (prTempMis(it) ? `<span class="ck-q ck-tmp" title="Emplacement temporaire pour cet événement">Temporaire</span>` : '') + (nbc ? `<span class="ck-q ck-in" title="Part toujours avec lui">+ ${nbc} complément${nbc > 1 ? 's' : ''}</span>` : '');
+  return `<div class="ck-it ${it.pris ? 'pris' : ''} ${it.inutile ? 'inut' : ''} ${PR.open === it.id ? 'open' : ''} ${prHaut(p, it) ? 'ck-sous' : ''} ${it.chef ? 'ck-chef' : ''} ${it.comp_de ? 'ck-comp' : ''} ${prTempMis(it) ? 'ck-tempo' : ''} ${!it.pris && !it.inutile && prBloque(p, it).length ? 'ck-attend' : ''}" data-iid="${it.id}" data-sur="${it.sur_id || ''}" data-niv="${prNiv(p, it)}"${prLSt(it.lieu)}>
     <button type="button" class="ck-main" aria-pressed="${it.pris ? 'true' : 'false'}" ${it.inutile ? 'disabled' : ''} onclick="prCoche(${id},'${it.id}')">
       <span class="ck-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       ${it.photo ? `<img class="ck-pic" src="${E(it.photo)}" alt="" onclick="prImgVoir(${id},'${it.id}',event)">` : ''}<span class="ck-nm"><span class="ck-t">${E(it.nom)}</span>${sub ? `<span class="ck-s">${sub}</span>` : ''}</span>
@@ -467,7 +476,7 @@ function prBlocMarque(){
   Array.from(el.children).forEach(r => {
     if(!r.classList.contains('ck-it')){ clos(); return; }
     r.classList.remove('bl-t', 'bl-m', 'bl-f');
-    if(r.classList.contains('ck-chef')){ clos(); deb = r; dernier = r; r.classList.add('bl-t'); }
+    if(r.classList.contains('ck-chef') && !r.classList.contains('ck-sous')){ clos(); deb = r; dernier = r; r.classList.add('bl-t'); }
     else if(deb && (r.classList.contains('ck-sous') || r.classList.contains('ck-comp'))){ r.classList.add('bl-m'); dernier = r; }
     else clos();
   });
@@ -503,12 +512,12 @@ window.prCoche = function(id, iid, on){
   }
   it.pris = veut;
   const autres = [];
-  if(it.chef){ prSousDe(p, it).forEach(x => { x.pris = it.pris; autres.push(x); }); }
-  else if(it.sur_id){ const ch = prSyncChef(p, it.sur_id); if(ch) autres.push(ch); }
+  if(it.chef){ prDesc(p, it).forEach(x => { x.pris = it.pris; autres.push(x); }); }
+  prSyncHaut(p, it).forEach(ch => autres.push(ch));
   if(it.comp_de){
     const t = p.items.find(x => x.id === it.comp_de);
     if(t){
-      if(!it.pris && t.pris){ t.pris = false; if(t.sur_id && !t.chef){ const ch = prSyncChef(p, t.sur_id); if(ch) autres.push(ch); } }
+      if(!it.pris && t.pris){ t.pris = false; prSyncHaut(p, t).forEach(ch => autres.push(ch)); }
       autres.push(t);
     }
   }
@@ -541,9 +550,8 @@ window.prToutCocher = function(id, btn){
     if(row) setTimeout(() => { row.classList.add('pris', 'pop'); const m = row.querySelector('.ck-main'); if(m) m.setAttribute('aria-pressed', 'true'); setTimeout(() => row.classList.remove('pop'), 700); }, n * 70);
   });
   prVibre([20, 30, 40]);
-  const sids = [...new Set(g.items.map(i => i.sur_id).filter(Boolean))];
   const cibles = [...new Set(faits.map(i => i.comp_de).filter(Boolean))];
-  setTimeout(() => { sids.forEach(sid => { const c2 = prSyncChef(p, sid); if(c2) prRowMaj(p, c2); }); cibles.forEach(tid => { const t = p.items.find(x => x.id === tid); if(t) prRowMaj(p, t); }); prMajHero(p, true); prMajGroupes(p); }, n * 70 + 80);
+  setTimeout(() => { const hauts = new Set(); faits.forEach(it => prSyncHaut(p, it).forEach(r => hauts.add(r))); hauts.forEach(c2 => prRowMaj(p, c2)); cibles.forEach(tid => { const t = p.items.find(x => x.id === tid); if(t) prRowMaj(p, t); }); prMajHero(p, true); prMajGroupes(p); }, n * 70 + 80);
   if(bloques) agToast(`${bloques} élément${bloques > 1 ? 's attendent' : ' attend'} leur complément`, 'info');
   prSauverItems(p);
 };
@@ -554,7 +562,9 @@ window.prPlus = function(id, iid){
 // Changer l'ordre dans la checklist : un objet avec ses éléments dedans se déplace d'un bloc ; un élément dedans bouge parmi ses voisins
 function prBlocs(p){
   const blocs = [], idx = new Map(), byId = new Map(p.items.map(x => [x.id, x]));
-  const cle0 = (x, n) => { if(x.comp_de && n < 3){ const t = byId.get(x.comp_de); if(t) return cle0(t, n + 1); } return x.sur_id || ('i' + x.id); };
+  const byChef = new Map(p.items.filter(x => x.chef).map(x => [x.chef, x]));
+  const racine = x => { let c = x; for(let n = 0; n < 12; n++){ const h = (c.sur_id && c.sur_id !== c.chef) ? byChef.get(c.sur_id) : null; if(!h) break; c = h; } return c.sur_id || ('i' + c.id); };
+  const cle0 = (x, n) => { if(x.comp_de && n < 3){ const t = byId.get(x.comp_de); if(t) return cle0(t, n + 1); } return racine(x); };
   p.items.forEach(it => {
     const key = cle0(it, 0);
     let b = idx.get(key); if(!b){ b = []; idx.set(key, b); blocs.push(b); }
@@ -565,9 +575,12 @@ function prBlocs(p){
 window.prMonter = function(id, iid, d){
   const p = prGet(id), it = p && p.items.find(x => x.id === iid); if(!it) return;
   if(it.comp_de){ agToast('Un complément reste collé à son élément', 'info'); return; }
-  if(it.sur_id && !it.chef){
-    const sib = p.items.filter(x => x.sur_id === it.sur_id && !x.chef), i = sib.indexOf(it), o = sib[i + d]; if(!o) return;
-    const a = p.items.indexOf(it), b = p.items.indexOf(o); p.items[a] = o; p.items[b] = it;
+  if(prHaut(p, it)){
+    const sib = p.items.filter(x => x.sur_id === it.sur_id && x.chef !== it.sur_id && !x.comp_de), i = sib.indexOf(it), o = sib[i + d]; if(!o) return;
+    const bloc = r => { const set = new Set([r]); prCompsDe(p, r).forEach(c => set.add(c)); prDesc(p, r).forEach(x => { set.add(x); prCompsDe(p, x).forEach(c => set.add(c)); }); return p.items.filter(x => set.has(x)); };
+    const A = bloc(it), B = bloc(o), ia = p.items.indexOf(A[0]), ib = p.items.indexOf(B[0]), debut = Math.min(ia, ib);
+    const premier = ia < ib ? A : B, second = ia < ib ? B : A;
+    p.items = p.items.filter(x => !A.includes(x) && !B.includes(x)); p.items.splice(debut, 0, ...second, ...premier);
   } else {
     const blocs = prBlocs(p), cle = b => (PR.vue === 'lieu' ? (b[0].lieu || '') : PR.vue === 'grand' ? prGrand(b[0].lieu || '') : (b[0].cat || 'Essentiel'));
     const i = blocs.findIndex(b => b.includes(it)); let j = i + d;
@@ -585,8 +598,9 @@ window.prDupliquer = function(id, iid){
   const cp = x => { const c = { ...x, id: uid(), pris: false }; delete c.ret; delete c.ret_note; delete c.pose; delete c.inutile; return c; };
   let clones, apres; const idmap = new Map();
   if(it.chef){
-    const blk = p.items.filter(x => x.sur_id === it.chef), sid = uid();
-    clones = blk.map(x => { const c = cp(x); c.sur_id = sid; if(x.chef) c.chef = sid; idmap.set(x.id, c.id); return c; });
+    const set = new Set([it].concat(prDesc(p, it))), blk = p.items.filter(x => set.has(x)), nouv = new Map();
+    blk.forEach(x => { if(x.chef) nouv.set(x.chef, uid()); });
+    clones = blk.map(x => { const c = cp(x); if(x.chef) c.chef = nouv.get(x.chef); if(x.sur_id) c.sur_id = nouv.get(x.sur_id) || x.sur_id; idmap.set(x.id, c.id); return c; });
     apres = Math.max(...blk.map(x => p.items.indexOf(x)));
   } else { const c0 = cp(it); idmap.set(it.id, c0.id); clones = [c0]; apres = p.items.indexOf(it); }
   // les compléments sont copiés avec leur élément
@@ -631,7 +645,7 @@ window.prRetirer = async function(id, iid){
     const ok = await prAsk(`Attention : « ${it.nom} » fait partie du kit « ${nomKit} ».\n\nLe retirer ici l'enlève seulement de cette checklist : le kit reste intact dans tes kits.\n\nSi tu n'en as juste pas besoin cette fois, utilise plutôt « Pas besoin cette fois » (il reste dans la liste, grisé).\n\nLe retirer quand même ?`);
     if(!ok) return;
   }
-  p.items = p.items.filter(x => x.id !== iid && x.comp_de !== iid); PR.open = null; if(it.sur_id && !it.chef) prSyncChef(p, it.sur_id); if(it.comp_de){ const t = p.items.find(x => x.id === it.comp_de); if(t && t.sur_id && !t.chef) prSyncChef(p, t.sur_id); } prApres(p);
+  p.items = p.items.filter(x => x.id !== iid && x.comp_de !== iid); PR.open = null; prSyncHaut(p, it); if(it.comp_de){ const t = p.items.find(x => x.id === it.comp_de); if(t) prSyncHaut(p, t); } prApres(p);
 };
 // Retirer tout un kit de la checklist (le kit reste dans « Mes kits »).
 window.prRetirerKit = async function(id, kid){
@@ -1046,7 +1060,7 @@ window.prKitForm = function(id, o){
   o = o || {};
   const k = id ? PR.kits.find(x => x.id === id) : null;
   PR.kfOpen = new WeakSet(); PR.kq = ''; PR.kv = null; PR.kvs = null;
-  PR.kf = { back: o.back || null, prot: k ? k.protege !== false : !(o && o.temp), id: k ? k.id : null, items: k ? k.items.map(i => ({ ...i, ...(prArr(i.comp).length ? { comp: prArr(i.comp).map(c => ({ ...c })) } : {}), ...(prArr(i.sous).length ? { sous: prArr(i.sous).map(x => ({ ...x, ...(prArr(x.comp).length ? { comp: prArr(x.comp).map(c => ({ ...c })) } : {}) })) } : {}) })) : [], addTo: o.addTo || null };
+  PR.kf = { back: o.back || null, prot: k ? k.protege !== false : !(o && o.temp), id: k ? k.id : null, items: k ? JSON.parse(JSON.stringify(prArr(k.items))) : [], addTo: o.addTo || null };
   const temp = k ? !!k.temporaire : !!o.temp, exp = k ? k.expire_le || '' : o.expire || '';
   const lieux = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean))];
   const mat = (typeof EX !== 'undefined' && Array.isArray(EX.mat) ? EX.mat : []).filter(m => m.actif !== false);
@@ -1103,7 +1117,7 @@ function prArbre(noms, exclure){
 window.prKitLieu = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
   PR.kl = { k, m };
-  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], PR.kf.items.concat(...PR.kf.items.map(i => prArr(i.sous))).map(i => i.lieu), Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos), PR.lieuxListe || []).filter(Boolean))];
+  const connus = [...new Set(PR.kits.map(x => x.lieu).filter(Boolean).concat([(document.getElementById('prKLieu') || {}).value || ''], prTousNoeuds(PR.kf.items).map(i => i.lieu), Object.keys(PR.lieuxDans), Object.values(PR.lieuxDans), Object.keys(PR.lieuxPhotos), PR.lieuxListe || []).filter(Boolean))];
   agSheet('prKLieuS', `<h3>Déplacer « ${E(t.nom || 'cette chose')} » vers…</h3>
     <div class="ag-hint" style="margin-top:0">Par défaut, une chose est rangée au même emplacement que son kit. Si elle est ailleurs (un sac, un carton, une boîte, une poche), choisis l'emplacement ici. Les emplacements dans un autre sont décalés vers la droite.</div>
     <div class="ph-btns">
@@ -1151,7 +1165,12 @@ window.prLieuDansGo = function(v){
   agCloseSheet('prKLieuD'); prKitItems(); agToast(v ? `« ${l} » est dans « ${v} »` : `« ${l} » : grand emplacement`);
 };
 // Le sac de cette chose, et le grand sac qui le contient : une photo pour chacun
-function prLieuEff(k, m, t){ return t.lieu || (m >= 0 ? PR.kf.items[k].lieu : '') || nd(String((document.getElementById('prKLieu') || {}).value || '').trim()); }
+function prLieuEff(k, m, t){
+  if(t.lieu) return t.lieu;
+  const ch = prCh(m);
+  if(ch.length){ let par = PR.kf.items[k]; const anc = [par]; for(const j of ch.slice(0, -1)){ par = par && prArr(par.sous)[j]; anc.push(par); } for(let a = anc.length - 1; a >= 0; a--) if(anc[a] && anc[a].lieu) return anc[a].lieu; }
+  return nd(String((document.getElementById('prKLieu') || {}).value || '').trim());
+}
 function prLieuxPhotosHtml(l, petit){
   const ch = prChaine(l); if(!ch.length) return '';
   return `<div class="kc-lph ${petit ? 'sm' : ''}">${ch.map(n => `<button type="button" class="kc-lp ${prLPh(n) ? 'has' : ''}" onclick="prLieuPhoto(${E(JSON.stringify(n))},prKLieuPhMaj)" title="Photo : ${E(n)}">${prLieuImg(n, 34) || `<span class="kc-lpc">${agIcon('camera', 16)}</span>`}<span>${E(n)}</span></button>`).join('')}</div>`;
@@ -1160,7 +1179,17 @@ function prLieuxPhotosHtml(l, petit){
 PR.kfOpen = PR.kfOpen || new WeakSet();
 PR.kq = '';
 const prInit = s => String(s || '?').trim().charAt(0).toUpperCase() || '?';
-const prCible2 = (k, m) => (m == null || m < 0) ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
+// Adressage dans l'éditeur de kit : k = l'objet, m = -1 (l'objet lui-même), un nombre (élément dedans) ou un chemin « 0.2.1 » (dedans de dedans, sans limite)
+const prCh = m => typeof m === 'string' ? (m === '-1' || m === '' ? [] : m.split('.').map(Number)) : (m == null || m < 0 ? [] : [m]);
+const prEstSous = m => prCh(m).length > 0;
+const prCle = ch => ch.length === 1 ? ch[0] : ch.join('.');
+const prQm = m => typeof m === 'string' ? `'${m}'` : m;
+function prNoeud(k, m){ let t = PR.kf && PR.kf.items[k]; for(const j of prCh(m)){ if(!t) return null; t = prArr(t.sous)[j]; } return t || null; }
+// Où est cette chose : son parent (null = elle est un objet du kit), la liste où elle se trouve, et sa place
+function prPere(k, m){ const ch = prCh(m); if(!ch.length) return { par: null, arr: PR.kf.items, i: k }; let par = PR.kf.items[k]; for(const j of ch.slice(0, -1)) par = prArr(par.sous)[j]; return { par, arr: par ? prArr(par.sous) : [], i: ch[ch.length - 1] }; }
+const prCible2 = (k, m) => prNoeud(k, m);
+// Tous les éléments du kit en arbre (pour choisir où mettre quelque chose)
+function prKArbre(){ const out = []; (PR.kf ? PR.kf.items : []).forEach((o, k) => { out.push({ t: o, k, m: -1, niv: 0 }); const f = (par, ch, niv) => { if(niv > 12) return; prArr(par.sous).forEach((x, j) => { const c = ch.concat(j); out.push({ t: x, k, m: prCle(c), niv }); f(x, c, niv + 1); }); }; f(o, [], 1); }); return out; }
 function prLieuTxt(k, m, t){ const l = prLieuEff(k, m, t); return l ? prChemin(l) : ''; }
 // Où ? : le chemin avec une photo (ou un appareil photo) pour chaque sac
 const prCheminHtml = l => { const ch = prChaine(l); if(!ch.length) return '<span class="kd-vide">Pas encore d\'emplacement choisi</span>'; return ch.map((n, i) => `${i ? '<span class="kd-ar">›</span>' : ''}<button type="button" class="kd-c ${prLPh(n) ? 'has' : ''}"${prLSt(n)} onclick="prLieuPhoto(${E(JSON.stringify(n))},prKitItems)" title="Photo : ${E(n)}">${prLieuImg(n, 30) || `<span class="kd-cc">${agIcon('camera', 15)}</span>`}<span>${E(n)}</span></button>`).join(''); };
@@ -1200,9 +1229,9 @@ function prKCompSec(k, m, t){
   const L = prArr(t.comp);
   return `<div class="kd-sec">Complément · ${L.length}</div><div class="kd-pan">
     <div class="kd-note" style="margin:0 0 8px">Ce qui part toujours avec « ${E(t.nom || 'cet élément')} » (ex. le câble d'un disque dur). Dans la checklist, on ne peut pas le cocher « pris » sans son complément.</div>
-    ${L.map((c, j) => `<div class="kd-cp"><span class="kd-cpn"><i class="kd-plus">+</i><b>${E(c.nom)}</b>${c.detail ? ` <small>${E(c.detail)}</small>` : ''}</span><span class="kc-qty kd-cq"><button type="button" onclick="prCompQte(${k},${m},${j},-1)" aria-label="Moins">−</button><b>${Number(c.qte) || 1}</b><button type="button" onclick="prCompQte(${k},${m},${j},1)" aria-label="Plus">+</button></span><button type="button" class="kd-cpx" onclick="prCompSuppr(${k},${m},${j})" aria-label="Retirer ce complément">${agIcon('trash', 16)}</button></div>`).join('') || '<div class="kd-vide">Pas de complément.</div>'}
-    <div class="kc-add"><input id="${prCiId(k, m)}" data-iac-off placeholder="+ Ex : Câble USB-C" onkeydown="if(event.key==='Enter')prCompAjout(${k},${m})"><button type="button" onclick="prCompAjout(${k},${m})">Ajouter</button></div>
-    <button type="button" class="kd-act kd-act2" onclick="prCompChoix(${k},${m})">${agIcon('copy', 16)} Choisir un élément existant (en copie)</button></div>`;
+    ${L.map((c, j) => `<div class="kd-cp"><span class="kd-cpn"><i class="kd-plus">+</i><b>${E(c.nom)}</b>${c.detail ? ` <small>${E(c.detail)}</small>` : ''}</span><span class="kc-qty kd-cq"><button type="button" onclick="prCompQte(${k},${prQm(m)},${j},-1)" aria-label="Moins">−</button><b>${Number(c.qte) || 1}</b><button type="button" onclick="prCompQte(${k},${prQm(m)},${j},1)" aria-label="Plus">+</button></span><button type="button" class="kd-cpx" onclick="prCompSuppr(${k},${prQm(m)},${j})" aria-label="Retirer ce complément">${agIcon('trash', 16)}</button></div>`).join('') || '<div class="kd-vide">Pas de complément.</div>'}
+    <div class="kc-add"><input id="${prCiId(k, m)}" data-iac-off placeholder="+ Ex : Câble USB-C" onkeydown="if(event.key==='Enter')prCompAjout(${k},${prQm(m)})"><button type="button" onclick="prCompAjout(${k},${prQm(m)})">Ajouter</button></div>
+    <button type="button" class="kd-act kd-act2" onclick="prCompChoix(${k},${prQm(m)})">${agIcon('copy', 16)} Choisir un élément existant (en copie)</button></div>`;
 }
 window.prCompAjout = function(k, m, nom){
   const t = prCible2(k, m); if(!t) return;
@@ -1220,8 +1249,8 @@ window.prCompChoix = function(k, m){
   const vus = new Set(), L = [];
   const add = (x, kit) => { if(!x || !x.nom || x === t) return; const cle = x.nom.toLowerCase() + '|' + (x.detail || '').toLowerCase(); if(vus.has(cle)) return; vus.add(cle); L.push({ nom: x.nom, detail: x.detail || '', photo: x.photo || '', kit }); };
   const kitNom = (document.getElementById('prKNom') || {}).value || 'ce kit';
-  PR.kf.items.forEach(i => { add(i, kitNom); prArr(i.sous).forEach(x => add(x, kitNom)); });
-  PR.kits.filter(x => !PR.kf || x.id !== PR.kf.id).forEach(kt => prArr(kt.items).forEach(i => { add(i, kt.nom); prArr(i.sous).forEach(x => add(x, kt.nom)); }));
+  prTousNoeuds(PR.kf.items).forEach(i => add(i, kitNom));
+  PR.kits.filter(x => !PR.kf || x.id !== PR.kf.id).forEach(kt => prTousNoeuds(kt.items).forEach(i => add(i, kt.nom)));
   PR.cpCand = L;
   agSheet('prKComp', `<h3>Complément de « ${E(t.nom)} »</h3>
     <div class="ag-hint" style="margin-top:0">Touche un élément : il est copié comme complément. L'original reste où il est.</div>
@@ -1253,11 +1282,13 @@ function prEmpTout(){
       const li = i.lieu || kl;
       out.push({ nom: i.nom, detail: i.detail || '', qte: Number(i.qte) || 1, kit: kn, lieu: li, type: '' });
       prArr(i.comp).forEach(c => out.push({ nom: c.nom, detail: c.detail || '', qte: Number(c.qte) || 1, kit: kn, lieu: c.lieu || li, type: 'comp', de: i.nom }));
-      prArr(i.sous).forEach(x => {
-        const lx = x.lieu || li;
-        out.push({ nom: x.nom, detail: x.detail || '', qte: Number(x.qte) || 1, kit: kn, lieu: lx, type: 'dedans', de: i.nom });
+      const dedans = (par, lp, n) => { if(n > 12) return; prArr(par.sous).forEach(x => {
+        const lx = x.lieu || lp;
+        out.push({ nom: x.nom, detail: x.detail || '', qte: Number(x.qte) || 1, kit: kn, lieu: lx, type: 'dedans', de: par.nom });
         prArr(x.comp).forEach(c => out.push({ nom: c.nom, detail: c.detail || '', qte: Number(c.qte) || 1, kit: kn, lieu: c.lieu || lx, type: 'comp', de: x.nom }));
-      });
+        dedans(x, lx, n + 1);
+      }); };
+      dedans(i, li, 0);
     });
   });
   return out;
@@ -1320,7 +1351,7 @@ function prBibExistantes(){
   const L = [], add = (d, nom) => { if(d && typeof d === 'string' && d.indexOf('data:image') === 0) L.push({ d, nom: nom || '' }); };
   Object.keys(PR.lieuxPhotos || {}).forEach(k => add(PR.lieuxPhotos[k], k));
   const un = (t, kit) => { if(!t) return; add(t.photo, t.nom); prArr(t.comp).forEach(c => add(c.photo, c.nom)); };
-  (PR.kits || []).forEach(k => prArr(k.items).forEach(i => { un(i); prArr(i.sous).forEach(x => un(x)); }));
+  (PR.kits || []).forEach(k => prTousNoeuds(k.items).forEach(i => un(i)));
   (PR.preps || []).forEach(p => prArr(p.items).forEach(i => un(i)));
   return L;
 }
@@ -1461,56 +1492,68 @@ window.prKLot = function(quoi){
 window.prKMoveOpen = function(refs){
   if(!PR.kf || !refs.length) return;
   PR.kmv = refs;
-  const sousNiv = refs.every(r => r.m >= 0), objs = PR.kf.items.map((o, j) => ({ o, j }));
-  const exclus = new Set(refs.map(r => r.k));
+  const sousNiv = refs.some(r => prEstSous(r.m));
+  // on ne peut pas mettre une chose dans elle-même ni dans ce qu'elle contient ; ni dans l'objet où elle est déjà
+  const exclus = new Set(), parents = new Set();
+  refs.forEach(r => { const t = prNoeud(r.k, r.m); if(t) prTousNoeuds([t]).forEach(x => exclus.add(x)); const o = prPere(r.k, r.m); if(o.par) parents.add(o.par); });
   const nom = refs.length === 1 ? ((prKitCible(refs[0].k, refs[0].m) || {}).nom || 'cette chose') : `${refs.length} choses`;
+  const L = prKArbre().filter(({ t }) => !exclus.has(t) && !parents.has(t));
   agSheet('prKMv', `<h3>Déplacer « ${E(nom)} » dans…</h3>
-    <div class="ag-hint" style="margin-top:0">L'emplacement de chaque chose ne change pas : elle reste rangée au même endroit. Seul son objet change.</div>
+    <div class="ag-hint" style="margin-top:0">L'emplacement de chaque chose ne change pas : elle reste rangée au même endroit. Seul son objet change. Ce qu'elle contient la suit.</div>
     <div class="ph-btns">
       ${sousNiv ? `<button type="button" class="ck-big ok" onclick="prKMoveGo(-1)">Sortir : en faire des objets du kit</button>` : ''}
-      ${objs.filter(({ j }) => !exclus.has(j)).map(({ o, j }) => `<button type="button" class="ck-big kcl-r" onclick="prKMoveGo(${j})"><span class="lx-n"><b>${E(o.nom || 'Sans nom')}${o.detail ? ` <small>${E(o.detail)}</small>` : ''}</b><small>${prArr(o.sous).length} dedans</small></span></button>`).join('') || (sousNiv ? '' : '<div class="kd-vide">Pas d\'autre objet dans ce kit.</div>')}
+      ${L.map(({ t, k, m, niv }) => `<button type="button" class="ck-big kcl-r" style="margin-left:${Math.min(niv, 6) * 14}px" onclick="prKMoveGo('${k}:${m}')"><span class="lx-n"><b>${E(t.nom || 'Sans nom')}${t.detail ? ` <small>${E(t.detail)}</small>` : ''}</b><small>${prArr(t.sous).length} dedans</small></span></button>`).join('') || (sousNiv ? '' : '<div class="kd-vide">Pas d\'autre objet dans ce kit.</div>')}
     </div>`);
 };
+// Destination : -1 = sortir (objet du kit) ; un nombre = un objet du kit ; « k:chemin » = n'importe quel élément
+function prKDest(dest){
+  if(dest == null || dest === -1 || dest === '-1') return { cible: null };
+  if(typeof dest === 'string' && dest.includes(':')){ const [a, b] = dest.split(':'); const k = Number(a), m = b === '-1' ? -1 : b; const c = prNoeud(k, m); return c ? { cible: c, k, m } : null; }
+  const k = Number(dest), c = PR.kf && PR.kf.items[k]; return c ? { cible: c, k, m: -1 } : null;
+}
 window.prKMoveGo = function(dest){
   const refs = (PR.kmv || []).slice(); if(!PR.kf || !refs.length) return;
-  const items = PR.kf.items, cible = dest >= 0 ? items[dest] : null;
+  const items = PR.kf.items, D = prKDest(dest); if(!D) return;
+  const cible = D.cible;
   const kitLieu = nd(String((document.getElementById('prKLieu') || {}).value || '').trim());
-  const heritage = cible ? (cible.lieu || kitLieu) : kitLieu;
+  const heritage = cible ? prLieuEff(D.k, D.m, cible) : kitLieu;
   // on garde les objets eux-mêmes (les numéros changent quand on retire des lignes)
-  const lignes = refs.map(r => ({ r, t: prKitCible(r.k, r.m), par: items[r.k], eff: prLieuEff(r.k, r.m, prKitCible(r.k, r.m) || {}) })).filter(x => x.t);
+  const lignes = refs.map(r => { const t = prKitCible(r.k, r.m); return t ? { r, t, o: prPere(r.k, r.m), top: items[r.k], eff: prLieuEff(r.k, r.m, t) } : null; }).filter(Boolean);
   let n = 0, saute = [];
-  lignes.forEach(({ r, t, par, eff }) => {
-    if(r.m < 0 && (prArr(t.sous).length || t === cible)){ saute.push(t.nom); return; } // un objet qui contient déjà des éléments ne devient pas un élément
-    if(r.m >= 0 && par === cible) return;
-    if(r.m < 0){ const i = items.indexOf(t); if(i >= 0) items.splice(i, 1); } else { const i = par.sous.indexOf(t); if(i >= 0) par.sous.splice(i, 1); if(!par.sous.length) delete par.sous; }
+  lignes.forEach(({ r, t, o, top, eff }) => {
+    if(cible && (t === cible || prTousNoeuds([t]).includes(cible))){ saute.push(t.nom); return; } // pas dans lui-même ni dans ce qu'il contient
+    if(!cible && !o.par) return; // déjà un objet du kit
+    if(cible && o.par === cible) return; // déjà dedans
+    const i = o.arr.indexOf(t); if(i < 0) return;
+    o.arr.splice(i, 1); if(o.par && !prArr(o.par.sous).length) delete o.par.sous;
     if(eff && eff !== heritage) t.lieu = eff; else delete t.lieu;
     if(cible){ cible.sous = prArr(cible.sous); cible.sous.push(t); PR.kfOpen.add(cible); }
-    else { const ip = items.indexOf(par); items.splice(ip + 1 + (n), 0, t); }
+    else { const ip = items.indexOf(top); if(ip >= 0) items.splice(ip + 1 + n, 0, t); else items.push(t); }
     n++;
   });
   agCloseSheet('prKMv'); PR.kmv = null; PR.ksm = null;
   agCloseSheet('prKSub'); PR.kvs = null;
-  if(PR.kv && !items[PR.kv.k]) prKObjFermer(); else if(PR.kv && refs.some(r => r.m < 0)) prKObjFermer();
+  if(PR.kv && !items[PR.kv.k]) prKObjFermer(); else if(PR.kv && refs.some(r => !prEstSous(r.m))) prKObjFermer();
   prKitItems();
   if(n) agToast(cible ? `${n} chose${n > 1 ? 's' : ''} déplacée${n > 1 ? 's' : ''} dans « ${cible.nom} »` : `${n} chose${n > 1 ? 's' : ''} sortie${n > 1 ? 's' : ''} : maintenant dans le kit`);
-  if(saute.length) agToast(`« ${saute.join(', ')} » contient déjà des éléments : ouvre-le et déplace ses éléments d'abord`, 'info');
+  if(saute.length) agToast(`« ${saute.join(', ')} » ne peut pas aller dans ce qu'il contient`, 'info');
 };
 
 // ----- Glisser-déposer protégé : mettre une chose dans un autre objet (le geste est géré par glisser.js, après un long maintien) -----
 // Destinations possibles pour la chose k / m : « sortir » (-1) + les autres objets
 window.prKDestListe = function(k, m){
   if(!PR.kf) return [];
-  const L = [];
-  if(m >= 0) L.push({ cle: -1, nom: 'Sortir du kit', sortir: true });
-  PR.kf.items.forEach((o, j) => { if(j !== k) L.push({ cle: j, nom: o.nom || 'Sans nom' }); });
+  const L = [], t = prNoeud(k, m), exclus = new Set(t ? prTousNoeuds([t]) : []), o = prPere(k, m);
+  if(prEstSous(m)) L.push({ cle: -1, nom: 'Sortir du kit', sortir: true });
+  prKArbre().forEach(x => { if(exclus.has(x.t) || x.t === o.par) return; L.push({ cle: x.niv === 0 ? x.k : `${x.k}:${x.m}`, nom: (x.niv ? '› '.repeat(x.niv) : '') + (x.t.nom || 'Sans nom') }); });
   return L;
 };
 window.prKNomChose = (k, m) => ((PR.kf && prKitCible(k, m)) || {}).nom || 'cette chose';
 window.prKDepose = async function(k, m, dest){
   if(!PR.kf) return;
-  const t = prKitCible(k, m), cible = dest >= 0 ? PR.kf.items[dest] : null;
-  if(!t || (dest >= 0 && !cible)) return;
-  if(m < 0 && prArr(t.sous).length){ agToast(`« ${t.nom} » contient déjà des éléments : ouvre-le et déplace ses éléments d'abord`, 'info'); return; }
+  const t = prKitCible(k, m), D = prKDest(dest), cible = D && D.cible;
+  if(!t || !D) return;
+  if(cible && (t === cible || prTousNoeuds([t]).includes(cible))){ agToast(`« ${t.nom} » ne peut pas aller dans ce qu'il contient`, 'info'); return; }
   const msg = cible ? `Mettre « ${t.nom} » dans « ${cible.nom || 'Sans nom'} » ?` : `Sortir « ${t.nom} » de son objet ?`;
   if(!await agConfirm(msg, { ok: 'Déplacer' })) return;
   PR.kmv = [{ k, m }]; prKMoveGo(dest);
@@ -1536,16 +1579,16 @@ window.prKObjOpen = function(k){
 window.prKObjFermer = function(){ agCloseSheet('prKSub'); agCloseSheet('prKObj'); PR.kv = null; PR.kvs = null; if(PR.ksm && PR.ksm.k >= 0) PR.ksm = null; prKitItems(); };
 const prNav = (retour, titre) => `<div class="kd-nav"><button type="button" class="kd-back" onclick="${retour}">‹ Retour</button><div class="kd-ttl">${E(titre)}</div></div>`;
 function prKFiche(k, m, t){
-  const sous = m < 0;
-  return `<div class="kd-pan kd-id"><button type="button" class="kd-ph" onclick="prKitImg(${k},${m})" aria-label="Photo" title="Photo">${t.photo ? `<img src="${E(t.photo)}" alt="">` : agIcon('camera', 24)}</button>
-    <div class="kc-nd"><input class="kc-nom" id="prKdNom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${sous ? `prKitNom(${k},this.value)` : `prSousNom(${k},${m},this.value)`}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${m},this.value)"></div></div>${prCasseBtns('prKdNom')}`;
+  const sous = !prEstSous(m);
+  return `<div class="kd-pan kd-id"><button type="button" class="kd-ph" onclick="prKitImg(${k},${prQm(m)})" aria-label="Photo" title="Photo">${t.photo ? `<img src="${E(t.photo)}" alt="">` : agIcon('camera', 24)}</button>
+    <div class="kc-nd"><input class="kc-nom" id="prKdNom" data-iac-off value="${E(t.nom)}" aria-label="Nom" onchange="${sous ? `prKitNom(${k},this.value)` : `prSousNom(${k},${prQm(m)},this.value)`}"><input class="kc-det" data-iac-off value="${E(t.detail || '')}" placeholder="Détail : ex. Pro II, 32 Go, 50 mm 1.8" aria-label="Détail" onchange="prKitDetail(${k},${prQm(m)},this.value)"></div></div>${prCasseBtns('prKdNom')}`;
 }
 function prKLieuSec(k, m, t){
   const l = prLieuEff(k, m, t), herite = !t.lieu;
   return `<div class="kd-sec">Emplacement</div><div class="kd-pan"${l ? prLSt(prChaine(l)[0]) : ''}><div class="kd-path">${prCheminHtml(l)}</div>
-    <button type="button" class="kd-chg" onclick="prKitLieu(${k},${m})">${agIcon('bag', 16)} ${l ? 'Déplacer vers un autre emplacement' : 'Choisir l\'emplacement'}</button>
+    <button type="button" class="kd-chg" onclick="prKitLieu(${k},${prQm(m)})">${agIcon('bag', 16)} ${l ? 'Déplacer vers un autre emplacement' : 'Choisir l\'emplacement'}</button>
     ${l ? `<button type="button" class="kd-chg kd-voir" onclick="prEmp(${E(JSON.stringify(prChaine(l)[0]))})">${agIcon('eye', 16)} Voir tout ce qu\'il y a dans « ${E(prChaine(l)[0])} »</button>` : ''}
-    ${herite && l ? `<div class="kd-note">${m >= 0 && PR.kf.items[k].lieu ? 'Comme l\'objet du dessus.' : 'Comme le kit.'}</div>` : ''}</div>`;
+    ${herite && l ? `<div class="kd-note">${prEstSous(m) && l !== nd(String((document.getElementById('prKLieu') || {}).value || '').trim()) ? 'Comme l\'objet du dessus.' : 'Comme le kit.'}</div>` : ''}</div>`;
 }
 function prKObjRender(){
   const el = document.getElementById('prKObjIn'); if(!el || !PR.kv || !PR.kf) return;
@@ -1559,11 +1602,11 @@ function prKObjRender(){
     <div class="kd-sec">Dedans · ${sous.length} élément${sous.length > 1 ? 's' : ''}</div>
     ${sous.length > 1 ? `<button type="button" class="kd-chg kd-multi" onclick="prKMulti(${k})">${PR.ksm && PR.ksm.k === k ? 'Annuler la sélection' : 'Choisir plusieurs'}</button>` : ''}
     ${PR.ksm && PR.ksm.k === k ? prKBar() : ''}
-    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub ${prKSelOn(k, m) ? 'sel' : ''}"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="${PR.ksm && PR.ksm.k === k ? `prKSel(${k},${m})` : `prKSubOpen(${k},${m})`}">${PR.ksm && PR.ksm.k === k ? `<span class="kd-ck ${prKSelOn(k, m) ? 'on' : ''}"></span>` : ''}${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span>${prCompVu(x)}</span>${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
+    <div class="kd-pan">${sous.map((x, m) => `<button type="button" class="kd-sub ${prKSelOn(k, m) ? 'sel' : ''}"${prLSt(prLieuEff(k, m, x) ? prChaine(prLieuEff(k, m, x))[0] : '')} onclick="${PR.ksm && PR.ksm.k === k ? `prKSel(${k},${m})` : `prKSubOpen(${k},${m})`}">${PR.ksm && PR.ksm.k === k ? `<span class="kd-ck ${prKSelOn(k, m) ? 'on' : ''}"></span>` : ''}${x.photo ? `<img class="kl-ph sm" src="${E(x.photo)}" alt="">` : `<span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span>`}<span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${prLieuTxt(k, m, x) ? `<i class="lc-dot"></i>` + E(prLieuTxt(k, m, x)) : 'Pas encore d\'emplacement'}</span>${prCompVu(x)}</span>${prArr(x.sous).length ? `<span class="kl-b">${prArr(x.sous).length} dedans</span>` : ''}${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
       <div class="kc-add"><input id="prS${k}" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjout(${k})"><button type="button" onclick="prSousAjout(${k})">Ajouter</button></div>
       <div class="kc-idees">${PR_SOUS_IDEES.filter(x => !sous.some(y => y.nom.toLowerCase() === x.toLowerCase())).map(x => `<button type="button" onclick="prSousAjout(${k},'${x}')">${x}</button>`).join('')}</div></div>
     ${prKCompSec(k, -1, i)}
-    ${sous.length ? '' : `<button type="button" class="kd-act" onclick="prKMoveOpen([{k:${k},m:-1}])">${agIcon('transfer', 18)} Mettre dans un autre objet</button>`}
+    <button type="button" class="kd-act" onclick="prKMoveOpen([{k:${k},m:-1}])">${agIcon('transfer', 18)} Mettre dans un autre objet${sous.length ? ' (avec ce qu\'il contient)' : ''}</button>
     <button type="button" class="kd-act" onclick="prKitDup(${k},-1)">${agIcon('copy', 18)} Dupliquer cet objet</button>
     <button type="button" class="kd-del" onclick="prKObjSuppr()">${agIcon('trash', 18)} ${i.de_kit ? 'Retirer ce sous-kit' : 'Supprimer cet objet'}</button>
     ${i.de_kit ? `<div class="kd-note" style="text-align:center">Copie du kit « ${E(i.de_kit)} » : le kit d'origine reste dans Mes kits.</div>` : ''}`;
@@ -1590,42 +1633,46 @@ window.prKSubOpen = function(k, m){
   prKSubRender();
 };
 window.prKSubFermer = function(){ agCloseSheet('prKSub'); PR.kvs = null; prKitItems(); };
+// Retour : d'un niveau vers le haut, ou fermer quand on est au premier niveau
+window.prKSubUp = function(){ if(!PR.kvs) return; const ch = prCh(PR.kvs.m); if(ch.length > 1){ PR.kvs.m = prCle(ch.slice(0, -1)); prKSubRender(); const s = document.getElementById('prKSub'); if(s) s.scrollTop = 0; } else prKSubFermer(); };
+window.prKSubGo = function(k, m){ if(!prCible2(k, m)) return; PR.kvs = { k, m }; prKSubRender(); const s = document.getElementById('prKSub'); if(s) s.scrollTop = 0; };
 function prKSubRender(){
   const el = document.getElementById('prKSubIn'); if(!el || !PR.kvs || !PR.kf) return;
-  const { k, m } = PR.kvs, par = PR.kf.items[k], t = par && prArr(par.sous)[m]; if(!t){ prKSubFermer(); return; }
-  const n = prArr(par.sous).length, y = el.parentNode.scrollTop;
-  el.innerHTML = `${prNav('prKSubFermer()', t.nom || 'Élément')}
-    <div class="kd-crumb"><span>Dans « ${E(par.nom || 'objet')} » · élément <b>${m + 1} sur ${n}</b></span><span class="kd-pn"><button type="button" onclick="prKSubVa(-1)" ${m > 0 ? '' : 'disabled'} aria-label="Précédent">‹</button><button type="button" onclick="prKSubVa(1)" ${m < n - 1 ? '' : 'disabled'} aria-label="Suivant">›</button></span></div>
+  const { k, m } = PR.kvs, t = prNoeud(k, m); if(!t){ prKSubFermer(); return; }
+  const o = prPere(k, m), par = o.par || {}, n = o.arr.length, idx = o.i, ch = prCh(m), y = el.parentNode.scrollTop;
+  const sous = prArr(t.sous), ou = ch.length > 1 ? 'Dans « ' + E(par.nom || 'élément') + ' »' : 'Dans « ' + E(par.nom || 'objet') + ' »';
+  const parent = ch.length > 1 ? prCle(ch.slice(0, -1)) : null;
+  el.innerHTML = `${prNav('prKSubUp()', t.nom || 'Élément')}
+    <div class="kd-crumb"><span>${ou} · élément <b>${idx + 1} sur ${n}</b>${ch.length > 1 ? ` · niveau ${ch.length}` : ''}</span><span class="kd-pn"><button type="button" onclick="prKSubVa(-1)" ${idx > 0 ? '' : 'disabled'} aria-label="Précédent">‹</button><button type="button" onclick="prKSubVa(1)" ${idx < n - 1 ? '' : 'disabled'} aria-label="Suivant">›</button></span></div>
     ${prKFiche(k, m, t)}
     ${prKLieuSec(k, m, t)}
-    <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prSousQte(${k},${m},-1)" aria-label="Moins">−</button><b>${Number(t.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${m},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKSubMove(-1)`, `prKSubMove(1)`, m > 0, m < n - 1)}</div>
+    <div class="kd-sec">Quantité et ordre</div><div class="kd-pan kd-row"><div class="kc-qty"><button type="button" onclick="prSousQte(${k},${prQm(m)},-1)" aria-label="Moins">−</button><b>${Number(t.qte) || 1}</b><button type="button" onclick="prSousQte(${k},${prQm(m)},1)" aria-label="Plus">+</button></div><span style="flex:1"></span>${prMv(`prKSubMove(-1)`, `prKSubMove(1)`, idx > 0, idx < n - 1)}</div>
+    <div class="kd-sec">Dedans · ${sous.length} élément${sous.length > 1 ? 's' : ''}</div>
+    <div class="kd-pan">${sous.map((x, j) => { const c = prCle(ch.concat(j)), lx = prLieuEff(k, c, x); return `<button type="button" class="kd-sub" data-sc="${E(String(c))}"${prLSt(lx ? prChaine(lx)[0] : '')} onclick="prKSubGo(${k},${prQm(c)})"><span class="kl-ph sm kl-pi">${E(prInit(x.nom))}</span><span class="kl-t"><b>${E(x.nom)}${x.detail ? ` <small>${E(x.detail)}</small>` : ''}</b><span class="kl-w">${lx ? `<i class="lc-dot"></i>` + E(prChemin(lx)) : 'Pas encore d\'emplacement'}</span>${prCompVu(x)}</span>${prArr(x.sous).length ? `<span class="kl-b">${prArr(x.sous).length} dedans</span>` : ''}${(Number(x.qte) || 1) > 1 ? `<span class="kl-b">×${Number(x.qte)}</span>` : ''}<span class="kl-chev">${agIcon('chev', 18)}</span></button>`; }).join('') || '<div class="kd-vide">Rien dedans pour l\'instant.</div>'}
+      <div class="kc-add"><input id="prSN" data-iac-off list="prKMat" placeholder="+ Mettre quelque chose dedans" onkeydown="if(event.key==='Enter')prSousAjoutN(${k},${prQm(m)})"><button type="button" onclick="prSousAjoutN(${k},${prQm(m)})">Ajouter</button></div></div>
     ${prKCompSec(k, m, t)}
-    <button type="button" class="kd-act" onclick="prKMoveOpen([{k:${k},m:${m}}])">${agIcon('transfer', 18)} Déplacer dans un autre objet</button>
-    <button type="button" class="kd-act" onclick="prKitDup(${k},${m})">${agIcon('copy', 18)} Dupliquer cet élément</button>
+    <button type="button" class="kd-act" onclick="prKMoveOpen([{k:${k},m:${prQm(m)}}])">${agIcon('transfer', 18)} Déplacer dans un autre objet${sous.length ? ' (avec ce qu\'il contient)' : ''}</button>
+    <button type="button" class="kd-act" onclick="prKitDup(${k},${prQm(m)})">${agIcon('copy', 18)} Dupliquer cet élément</button>
     <button type="button" class="kd-del" onclick="prKSubSuppr()">${agIcon('trash', 18)} Supprimer cet élément</button>`;
   el.parentNode.scrollTop = y;
 }
-window.prKSubVa = function(d){ if(!PR.kvs) return; const m = PR.kvs.m + d; if(prCible2(PR.kvs.k, m)){ PR.kvs.m = m; prKSubRender(); } };
-window.prKSubMove = function(d){ if(!PR.kvs) return; const { k, m } = PR.kvs, s = PR.kf.items[k].sous; if(prSwap(s, m, m + d)){ PR.kvs.m = m + d; prKitItems(); } };
+window.prKSubVa = function(d){ if(!PR.kvs) return; const ch = prCh(PR.kvs.m); const nm = prCle(ch.slice(0, -1).concat(ch[ch.length - 1] + d)); if(prCible2(PR.kvs.k, nm)){ PR.kvs.m = nm; prKSubRender(); } };
+window.prKSubMove = function(d){ if(!PR.kvs) return; const { k, m } = PR.kvs, o = prPere(k, m); if(prSwap(o.arr, o.i, o.i + d)){ PR.kvs.m = prCle(prCh(m).slice(0, -1).concat(o.i + d)); prKitItems(); } };
 window.prKSubSuppr = async function(){
   if(!PR.kvs) return; const { k, m } = PR.kvs, t = prCible2(k, m); if(!t) return;
-  if(!await prAsk(`Supprimer « ${t.nom} » de cet objet ?`)) return;
-  PR.kf.items[k].sous.splice(m, 1); if(!PR.kf.items[k].sous.length) delete PR.kf.items[k].sous; agCloseSheet('prKSub'); PR.kvs = null; prKitItems();
+  if(!await prAsk(`Supprimer « ${t.nom} »${prArr(t.sous).length ? ' et ce qu\'il y a dedans' : ''} ?`)) return;
+  const o = prPere(k, m), ch = prCh(m); const i = o.arr.indexOf(t); if(i >= 0) o.arr.splice(i, 1); if(o.par && !prArr(o.par.sous).length) delete o.par.sous;
+  if(ch.length > 1){ PR.kvs.m = prCle(ch.slice(0, -1)); prKitItems(); } else { agCloseSheet('prKSub'); PR.kvs = null; prKitItems(); }
 };
 function prKObjRefresh(){ if(document.getElementById('prKObjIn')) prKObjRender(); if(document.getElementById('prKSubIn')) prKSubRender(); }
 window.prKitDup = function(k, m){
   if(!PR.kf) return;
-  const src = m < 0 ? PR.kf.items : PR.kf.items[k].sous, i = m < 0 ? k : m;
-  const c = JSON.parse(JSON.stringify(src[i])); const nu = o => { delete o._k; prArr(o.comp).forEach(nu); prArr(o.sous).forEach(nu); }; nu(c); src.splice(i + 1, 0, c);
+  const o = prPere(k, m), src = o.arr, i = o.i; if(!src[i]) return;
+  const c = JSON.parse(JSON.stringify(src[i])); const nu = x => { delete x._k; prArr(x.comp).forEach(nu); prArr(x.sous).forEach(nu); }; nu(c); src.splice(i + 1, 0, c);
   prKitItems();
-  const box = document.querySelectorAll('#prKItems .kb')[m < 0 ? k + 1 : k];
-  const card = box && (m < 0 ? box.querySelector('.kc') : box.querySelectorAll('.kc2')[m + 1]);
-  const inp = card && card.querySelector('.kc-nom');
-  if(card){ card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.add('kc-new'); }
-  if(inp){ inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch(e){} }
   agToast('Copie créée : change le nom ou le détail');
-  if(m < 0 && PR.kv && PR.kv.k === k){ PR.kv.k = k + 1; prKObjRender(); }
-  if(m >= 0 && PR.kvs && PR.kvs.k === k && PR.kvs.m === m){ PR.kvs.m = m + 1; prKSubRender(); }
+  if(!prEstSous(m) && PR.kv && PR.kv.k === k){ PR.kv.k = k + 1; prKObjRender(); }
+  if(prEstSous(m) && PR.kvs && PR.kvs.k === k && String(PR.kvs.m) === String(m)){ PR.kvs.m = prCle(prCh(m).slice(0, -1).concat(i + 1)); prKSubRender(); }
 };
 window.prSousAjout = function(k, nom){
   const it = PR.kf.items[k]; if(!it) return;
@@ -1635,11 +1682,20 @@ window.prSousAjout = function(k, nom){
   if(ex) ex.qte = (Number(ex.qte) || 1) + 1; else it.sous.push({ nom: n, qte: 1 });
   PR.kfOpen.add(it); prKitItems(); const nx = document.getElementById('prS' + k); if(nx && !nom) nx.focus();
 };
-window.prSousNom = function(k, m, v){ const x = prArr(PR.kf.items[k].sous)[m]; const n = nd(String(v).trim()); if(x && n) x.nom = n; prKitItems(); };
-window.prSousQte = function(k, m, d){ const x = (PR.kf.items[k].sous || [])[m]; if(x){ x.qte = Math.max(1, (Number(x.qte) || 1) + d); prKitItems(); } };
-window.prSousRetirer = function(k, m){ PR.kf.items[k].sous.splice(m, 1); if(!PR.kf.items[k].sous.length) delete PR.kf.items[k].sous; prKitItems(); };
-window.prKitDetail = function(k, m, v){ const t = m < 0 ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m]; if(!t) return; const d = nd(String(v).trim()); if(d) t.detail = d; else delete t.detail; };
+window.prSousNom = function(k, m, v){ const x = prNoeud(k, m); const n = nd(String(v).trim()); if(x && n) x.nom = n; prKitItems(); };
+window.prSousQte = function(k, m, d){ const x = prNoeud(k, m); if(x){ x.qte = Math.max(1, (Number(x.qte) || 1) + d); prKitItems(); } };
+window.prSousRetirer = function(k, m){ const o = prPere(k, m); if(!o.arr[o.i]) return; o.arr.splice(o.i, 1); if(o.par && !prArr(o.par.sous).length) delete o.par.sous; prKitItems(); };
+window.prKitDetail = function(k, m, v){ const t = prNoeud(k, m); if(!t) return; const d = nd(String(v).trim()); if(d) t.detail = d; else delete t.detail; };
 // Mettre un kit existant comme sous-kit (ses éléments deviennent « dedans »)
+// Ajouter quelque chose DANS un élément (n'importe quel niveau)
+window.prSousAjoutN = function(k, m, nom){
+  const t = prNoeud(k, m); if(!t) return;
+  const inp = document.getElementById('prSN'), n = nd(String(nom || (inp ? inp.value : '')).trim()); if(!n) return;
+  t.sous = prArr(t.sous);
+  const ex = t.sous.find(x => x.nom.toLowerCase() === n.toLowerCase() && !x.detail);
+  if(ex) ex.qte = (Number(ex.qte) || 1) + 1; else t.sous.push({ nom: n, qte: 1 });
+  PR.kfOpen.add(t); prKitItems(); const nx = document.getElementById('prSN'); if(nx && !nom) nx.focus();
+};
 window.prSousKit = function(kid){
   const k = PR.kits.find(x => x.id === kid); if(!k || !PR.kf) return;
   if(PR.kf.id === kid){ agToast('Un kit ne peut pas se contenir lui-même', 'info'); return; }
@@ -1720,7 +1776,7 @@ window.prKitGo = async function(){
   const extra = { lieu: nd(document.getElementById('prKLieu').value.trim()) || null, temporaire, expire_le: temporaire ? expire : null, protege: !!PR.kf.prot };
   const b = document.getElementById('prKBtn'); if(b) b.disabled = true;
   const addTo = PR.kf.addTo;
-  PR.kf.items.forEach(i => { [i].concat(prArr(i.sous)).forEach(t => { if(!t._k) t._k = uid(); prArr(t.comp).forEach(c => { if(!c._k) c._k = uid(); }); }); });
+  prTousNoeuds(PR.kf.items).forEach(t => { if(!t._k) t._k = uid(); prArr(t.comp).forEach(c => { if(!c._k) c._k = uid(); }); });
   const r = await prKitSauver(PR.kf.id, nom, nd(document.getElementById('prKDesc').value.trim()), PR.kf.items, extra);
   if(b) b.disabled = false;
   if(!r) return;
@@ -1773,13 +1829,19 @@ window.prVersKit = async function(id){
   const items = [];
   const ok = p.items.filter(i => !i.inutile && !i.temp);
   const compDe = (t, qt) => ok.filter(c => c.comp_de === t.id).map(c => ({ nom: c.nom, qte: Math.max(1, Math.round((Number(c.qte) || 1) / (qt || 1))), ...(c.detail ? { detail: c.detail } : {}), ...(c.photo ? { photo: c.photo } : {}) }));
-  ok.filter(i => (!i.sur_id || i.chef) && !i.comp_de).forEach(i => {
-    const o = { nom: i.nom, qte: Number(i.qte) || 1, ...(i.detail ? { detail: i.detail } : {}), ...(i.photo ? { photo: i.photo } : {}), ...(i.lieu ? { lieu: i.lieu } : {}) };
-    { const cc = compDe(i, o.qte); if(cc.length) o.comp = cc; }
-    if(i.chef){ const sous = ok.filter(x => x.sur_id === i.chef && !x.chef).map(x => ({ nom: x.nom, qte: Math.max(1, Math.round((Number(x.qte) || 1) / (o.qte || 1))), ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...(x.lieu ? { lieu: x.lieu } : {}), ...(compDe(x, o.qte).length ? { comp: compDe(x, o.qte) } : {}) })); if(sous.length) o.sous = sous; items.push(o); }
+  // un objet et, dedans, ce qu'il contient (sans limite de niveaux). La quantité redevient relative à l'objet du dessus.
+  const noeudK = (x, qPar) => {
+    const q = Math.max(1, Math.round((Number(x.qte) || 1) / (qPar || 1))), o = { nom: x.nom, qte: q, ...(x.detail ? { detail: x.detail } : {}), ...(x.photo ? { photo: x.photo } : {}), ...(x.lieu ? { lieu: x.lieu } : {}) };
+    { const cc = compDe(x, Number(x.qte) || 1); if(cc.length) o.comp = cc; }
+    if(x.chef){ const f = ok.filter(y => y.sur_id === x.chef && y !== x && !y.comp_de).map(y => noeudK(y, Number(x.qte) || 1)); if(f.length) o.sous = f; }
+    return o;
+  };
+  ok.filter(i => (!i.sur_id || i.sur_id === i.chef) && !i.comp_de).forEach(i => {
+    const o = noeudK(i, 1);
+    if(i.chef) items.push(o);
     else if(!items.some(x => x.nom.toLowerCase() === o.nom.toLowerCase() && (x.detail || '') === (o.detail || ''))) items.push(o);
   });
-  ok.filter(i => i.sur_id && !i.chef && !ok.some(c => c.chef === i.sur_id)).forEach(i => items.push({ nom: i.nom, qte: Number(i.qte) || 1 }));
+  ok.filter(i => i.sur_id && i.sur_id !== i.chef && !ok.some(c => c.chef === i.sur_id)).forEach(i => items.push({ nom: i.nom, qte: Number(i.qte) || 1 }));
   const r = await prKitSauver(null, nomF, '', items);
   if(r){ agToast(`Kit "${r.nom}" créé (${items.length})`); prVueMaj(id); }
 };
@@ -2016,7 +2078,7 @@ window.prImgVoir = function(id, iid, ev){
   prZoom({ src: it.photo, titre: it.nom, sous: [it.detail, it.pose ? 'Posé : ' + it.pose.lieu : ''].filter(Boolean).join(' · '), actions: [{ label: 'Recadrer', fn: () => prCrop(it.photo, d => { it.photo = d; prRowMaj(p, it); prSauverItems(p); }) }, { label: 'Changer la photo', fn: () => prImg(id, iid) }] });
 };
 // Photo d'une chose dans un kit (m = -1 : l'objet, sinon un élément dedans)
-const prKitCible = (k, m) => m < 0 ? PR.kf.items[k] : (PR.kf.items[k].sous || [])[m];
+const prKitCible = (k, m) => prNoeud(k, m);
 window.prKitImgChoisir = function(k, m){
   const t = prKitCible(k, m); if(!t) return;
   prPhotoSheet({ titre: 'Photo : ' + (t.nom || 'cette chose'), aide: 'Elle suivra le kit quand tu l\'ajoutes à une checklist.', courant: t.photo || null,
@@ -2225,7 +2287,7 @@ function prRemBandeau(p){
 function prTempApplique(p, it, lieu){
   lieu = nd(String(lieu || '').trim());
   const ancien = it.lieu || '', cibles = [it];
-  if(it.chef) p.items.forEach(x => { if(x.sur_id === it.chef && x !== it && (x.lieu || '') === ancien) cibles.push(x); });
+  prDesc(p, it).forEach(x => { if((x.lieu || '') === ancien) cibles.push(x); });
   const base = cibles.slice();
   p.items.forEach(x => { if(x.comp_de && base.some(b => b.id === x.comp_de) && (x.lieu || '') === ancien) cibles.push(x); });
   cibles.forEach(c => {
@@ -2267,7 +2329,7 @@ window.prTempLot = function(id){ if(!prGet(id)) return; PR.tl = { id, sel: new S
 function prTempLotRender(){
   const o = PR.tl, p = o && prGet(o.id); if(!p) return;
   const old = document.getElementById('prTempLot'), y = old ? old.scrollTop : 0;
-  const L = p.items.filter(x => !x.inutile && !x.comp_de && !(x.sur_id && !x.chef));
+  const L = p.items.filter(x => !x.inutile && !x.comp_de && !prHaut(p, x));
   const sh = agSheet('prTempLot', `<h3>Ranger plusieurs choses ailleurs</h3>
     <div class="ag-hint" style="margin-top:0">Pour cet événement seulement. Un objet part avec ce qu'il y a dedans. Après l'événement, l'app te dit de tout remettre à sa place.</div>
     <div class="kd-sec">1. Les choses à déplacer</div>
@@ -2395,7 +2457,7 @@ window.prKitSync = async function(id, kid, auto){
   // mises à jour des choses déjà présentes
   d.pairs.forEach(([e, c]) => { c.kref = e.kref; c.nom = e.nom; c.qte = e.qte; if(e.detail) c.detail = e.detail; else delete c.detail; if(e.photo) c.photo = e.photo; else delete c.photo; if(typeof c.base_lieu === 'string'){ if(e.lieu) c.base_lieu = e.lieu; } else if(e.lieu) c.lieu = e.lieu; else delete c.lieu; });
   // sacs (groupes) : un nouvel élément dedans rejoint l'objet déjà présent
-  const sid = new Map(); d.pairs.forEach(([e, c]) => { if(e.chef && c.sur_id) sid.set(e.chef, c.sur_id); });
+  const sid = new Map(); d.pairs.forEach(([e, c]) => { if(!e.chef) return; if(c.chef) sid.set(e.chef, c.chef); else { c.chef = e.chef; if(!c.sur_id && !e.sur_id) c.sur_id = e.chef; sid.set(e.chef, e.chef); } });
   const neufs = d.ajout.map(e => { const c = { ...e }; if(c.sur_id && sid.has(c.sur_id)) c.sur_id = sid.get(c.sur_id); if(c.chef && sid.has(c.chef)) c.chef = sid.get(c.chef); if(c.comp_de && d.idmap.has(c.comp_de)) c.comp_de = d.idmap.get(c.comp_de); return c; });
   const ids = new Set(d.retire.map(x => x.id)); p.items = p.items.filter(x => !ids.has(x.id) && !(x.comp_de && ids.has(x.comp_de)));
   neufs.forEach(c => {
@@ -2582,12 +2644,14 @@ setTimeout(async () => { try { const s = typeof sb !== 'undefined' ? (await sb.a
 .ck-th{flex:none;width:42px;height:42px;border-radius:10px;object-fit:cover;cursor:pointer;margin-left:8px}.ck-ph{max-width:100%;border-radius:12px;margin:8px 0}.ck-ph.big{width:100%}
 .ck-it.ck-sous{margin-left:24px;position:relative}.ck-it.ck-sous::before{content:'';position:absolute;left:-12px;top:0;bottom:0;border-left:2px solid var(--border)}
 .ck-in{font-size:12px;font-weight:700;opacity:.85}
+.ck-it.ck-sous[data-niv="2"]{margin-left:44px}.ck-it.ck-sous[data-niv="3"]{margin-left:64px}.ck-it.ck-sous[data-niv="4"]{margin-left:84px}.ck-it.ck-sous[data-niv="5"],.ck-it.ck-sous[data-niv="6"],.ck-it.ck-sous[data-niv="7"]{margin-left:100px}
+.ck-it.bl-m[data-niv="2"] .ck-main{padding-left:50px}.ck-it.bl-m[data-niv="3"] .ck-main{padding-left:70px}.ck-it.bl-m[data-niv="4"] .ck-main,.ck-it.bl-m[data-niv="5"] .ck-main,.ck-it.bl-m[data-niv="6"] .ck-main{padding-left:90px}
 .kit-phrow{display:flex;align-items:center;gap:12px;margin:10px 0 4px}.kit-phrow .ck-big{flex:1;margin:0}.kit-ph{flex:none;width:72px;height:72px;border-radius:16px;overflow:hidden;padding:0!important;display:flex;align-items:center;justify-content:center}.kit-ph img{width:100%;height:100%;object-fit:cover}
 .pr-card .ic.has-ph{padding:0;overflow:hidden}.pr-card .ic.has-ph img{width:100%;height:100%;object-fit:cover;border-radius:inherit}.kit-ph-g{width:34px!important;height:34px!important;border-radius:10px;margin-right:8px;vertical-align:middle;object-fit:cover}
 .bib-g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.bib-c{position:relative}.bib-i{display:flex;flex-direction:column;gap:4px;width:100%!important;margin:0!important;padding:0!important;border:1px solid var(--border);border-radius:14px;background:var(--card2);color:var(--muted);font-size:11.5px;overflow:hidden;cursor:pointer;text-align:left}.bib-i img{width:100%;aspect-ratio:1;object-fit:cover;display:block}.bib-i span{padding:0 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bib-x{position:absolute;top:4px;right:4px;width:30px!important;height:30px;margin:0!important;padding:0!important;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
 /* Bloc : un objet + ses éléments dedans = UNE grande carte, bien séparée des autres */
-.ck-it.bl-t,.ck-it.bl-m{margin-top:0;margin-bottom:0;margin-left:0;border-radius:0;border-top-color:transparent;background:color-mix(in srgb,var(--accent) 6%,var(--card2));border-right:2px solid var(--accent);border-bottom-color:var(--border)}
+.ck-it.bl-t,.ck-it.bl-m,.ck-it.bl-m[data-niv]{margin-top:0;margin-bottom:0;margin-left:0;border-radius:0;border-top-color:transparent;background:color-mix(in srgb,var(--accent) 6%,var(--card2));border-right:2px solid var(--accent);border-bottom-color:var(--border)}
 .ck-it.bl-t{margin-top:22px;border-radius:18px 18px 0 0;border-top:2px solid var(--accent)}
 .ck-it.bl-f{border-radius:0 0 18px 18px;border-bottom:2px solid var(--accent);margin-bottom:22px}
 .ck-it.bl-m .ck-main{padding-left:30px}.ck-it.bl-m::before{content:'';position:absolute;left:20px;top:0;bottom:0;border-left:2px solid color-mix(in srgb,var(--accent) 55%,transparent)}
