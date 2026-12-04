@@ -451,3 +451,6 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 ## 60. Notification quand le client répond à la couverture (couverture.html, fonction `notifier` v15)
 - La page client appelle `notifier` {type:'couv_reponse', token} après l'envoi réussi. La fonction vérifie le lien (actif + réponse déjà enregistrée), évite les doublons pendant 2 minutes, respecte `notifs.couverture.on === false` (pas encore de bouton dans Réglages), envoie « [Client] a répondu pour la couverture : N personnes et N photos ».
 - Fonction déployée depuis cette session (le code n'est pas dans le dépôt). Essayée avec un mauvais jeton (refusé, 403) et le type moodboard (inchangé). Non essayée : un vrai envoi de notification.
+
+## 61. Interrupteur « Couverture : réponse du client » (outils.js v47)
+- Réglages > Notifications : nouvel interrupteur (clé `notifs.couverture.on`, lue par la fonction `notifier`). Test : tests/test_notif_couverture.js.
