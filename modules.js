@@ -530,7 +530,7 @@ function renderNotes(){
       <div class="note-actions">
         <button class="note-btn-done" onclick="toggleNoteDone(${n.id})">${n.archived ? '📌 Réactiver' : '✅ Terminer'}</button>
         <button class="note-btn-edit" onclick="openNoteModal(${n.id})">✏️ Modifier</button>
-        <button class="note-btn-del" onclick="delNote(${n.id})">🗑</button>
+        <button class="note-btn-del" onclick="delNote(${n.id})" aria-label="Supprimer la note">🗑 Supprimer</button>
       </div>
     </div>`;
   }).join('');

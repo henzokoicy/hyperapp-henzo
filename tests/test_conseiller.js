@@ -6,6 +6,7 @@ let ok = 0, ko = 0;
 const t = (nom, cond) => { if(cond){ ok++; } else { ko++; console.log('  ECHEC : ' + nom); } };
 const iso = j => new Date(Date.now() - j * 86400000).toISOString();
 const PAGE = `<!doctype html><meta charset=utf-8><body style="width:420px">
+<div class="page" id="page-dash"><div class="container"></div></div>
 <div class="page active" id="page-notes"><div class="container"><div id="x">notes</div></div></div>
 <div class="page" id="page-photo"><div class="container"></div></div>
 <script>
@@ -45,6 +46,7 @@ let txs=[
 ];
 let reminders=[{id:9,text:'Vieux rappel',due_date:'${iso(5)}',sent:false}];
 let coffres=[], inspirations=[];
+let _delNote=[]; async function delNote(id){ _delNote.push(id); }
 function showTab(){} function delClient(){} function delShoot(){} function delTx(){}
 const _ins=[]; let _id=100;
 async function dbInsert(t,d){ const r=Object.assign({id:++_id},d); _ins.push([t,r]); return r; }
@@ -158,6 +160,22 @@ window.prDeLaSeance=function(){return null;}; window.prDepuisSeance=function(){}
   await p.locator('#agConseilsLot .cl-ok').click(); await p.waitForTimeout(600);
   t('seuls les éléments cochés sont corrigés', await p.evaluate(() => _upd.length + _del.length) === nbCoches - 1);
   await p.evaluate(() => { localStorage.removeItem('ag_conseils_ignores'); });
+  // Conseil du jour
+  await p.evaluate(() => { localStorage.removeItem('ag_conseil_jour_ferme'); localStorage.removeItem('ag_conseils_ignores'); window.agConseiller.majBadges(); });
+  await p.waitForTimeout(200);
+  t('carte du jour sur l\'Accueil', await p.locator('#page-dash .cs-jour').count() === 1);
+  const premier = await p.locator('#page-dash .cs-jour').getAttribute('data-cle');
+  t('le plus important d\'abord (séance impayée)', /^seance-impaye-/.test(premier));
+  await p.locator('#page-dash .cj-plus').click(); await p.waitForTimeout(200);
+  const second = await p.locator('#page-dash .cs-jour').getAttribute('data-cle');
+  t('« Plus tard » montre le suivant', second && second !== premier);
+  t('un seul conseil affiché', await p.locator('#page-dash .cs-jour').count() === 1);
+  // Supprimer une note depuis les conseils (pas seulement archiver)
+  await p.evaluate(() => window.agConseiller.ouvrir('notes'));
+  t('bouton Supprimer sur les conseils de notes', await p.locator('#agConseils .cs-aut', { hasText: 'Supprimer' }).count() >= 1);
+  await p.locator('#agConseils .cs-aut', { hasText: 'Supprimer' }).first().click(); await p.waitForTimeout(500);
+  t('Supprimer appelle la suppression de la note (avec confirmation de l\'app)', await p.evaluate(() => _delNote.length) === 1);
+  t('le panneau se rouvre après', await p.locator('#agConseils .cs-carte').count() > 0);
   t('aucune erreur JS', errs.length === 0);
   if(errs.length) console.log(errs);
   await b.close(); srv.close();

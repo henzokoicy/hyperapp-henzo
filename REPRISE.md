@@ -382,3 +382,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Résumé du dimanche** : fonction Supabase `resume-semaine` (v1, sans JWT), cron `resume-semaine-cron` `0 18 * * 0` (UTC = Côte d'Ivoire). Contenu : séances des 7 jours, à encaisser (séances + factures), rappels en retard ; une fois par semaine (`notif_etat`). Test sans envoi : POST `{"dry":true}`. Désactiver : `user_preferences.resume_semaine = false`.
 - Sauvegarde : déjà existante (Mes données, sauvegarde en ligne chaque jour). Rien refait.
 - Tests : `test_conseiller.js` (51), `test_corbeille.js` (8) ; `tout-lancer.sh` = 15 suites.
+- Conseil du jour (conseiller.js v3) : une carte en haut de l'Accueil avec le conseil le plus important (ordre dans PRIORITE : séance impayée, facture impayée, rappel passé, facture acceptée, facture sans séance...), boutons action + « Plus tard » (caché pour la journée, localStorage ag_conseil_jour_ferme). Test : test_conseiller.js (55).
+
+## 50. APK 1.7, notes lisibles, suppression depuis les conseils (décembre 2026)
+- **APK 1.7** (versionCode 8) : ouvre aussi les liens `hyperapp-henzo.vercel.app` dans l'application (second domaine dans l'intent-filter autoVerify et dans `asset_statements`). Le fichier `/.well-known/assetlinks.json` est servi par le même projet Vercel, donc valable sur les deux domaines. Même clé (même SHA-256). À installer par-dessus l'ancienne.
+- Notes : boutons « Terminer / Modifier / Supprimer » alignés (icône + texte sur une ligne, 44 px, `styles.css` v9, `modules.js` v31). Le bouton poubelle a maintenant le mot « Supprimer ».
+- Conseils de notes : bouton « Supprimer » en plus d'« Archiver » (passe par `delNote`, qui demande confirmation, et par la corbeille). Boutons côte à côte (conseiller.js v4). Bug corrigé : `insertBefore` de la carte du jour (test_identite_creations).
+- Les fonctions Supabase (notifier, check-reminders, etc.) utilisent peut-être encore `hyperapp-henzo.vercel.app` pour les liens des notifications : l'APK 1.7 les ouvre dans l'app. À migrer vers `superapp.henzostudio.com` si Henzo le demande.

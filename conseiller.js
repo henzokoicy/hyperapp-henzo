@@ -42,27 +42,28 @@
       const nom = nomNote(n);
       const archiver = async () => { const r = await dbUpdate('notes', n.id, { archived: true }); if(r){ n.archived = true; if(typeof renderNotes === 'function') renderNotes(); } };
       const voir = () => { ouvrirPage('notes'); setTimeout(() => { if(typeof openNoteModal === 'function') openNoteModal(n.id); }, 150); };
+      const suppr = [{ texte: 'Supprimer', rouvre: true, fait: () => (typeof delNote === 'function' ? delNote(n.id) : null) }];
       const txt = (n.title || '') + ' ' + (n.content || '');
       if(!(n.title || '').trim() && (n.content || '').trim().length < 3){
-        out.push({ cle: 'note-vide-' + n.id, partie: 'notes', titre: 'Note vide', detail: 'Elle ne contient presque rien. Tu peux l\'archiver.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, voir });
+        out.push({ cle: 'note-vide-' + n.id, partie: 'notes', titre: 'Note vide', detail: 'Elle ne contient presque rien. Tu peux l\'archiver.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, autres: suppr, voir });
         return;
       }
       if(RE_TEST.test(txt) && txt.trim().length < 120){
-        out.push({ cle: 'note-test-' + n.id, partie: 'notes', titre: 'Ressemble à un test : ' + nom, detail: 'Si c\'est un essai, tu peux l\'archiver. Elle reste dans les notes archivées.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, voir });
+        out.push({ cle: 'note-test-' + n.id, partie: 'notes', titre: 'Ressemble à un test : ' + nom, detail: 'Si c\'est un essai, tu peux l\'archiver. Elle reste dans les notes archivées.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, autres: suppr, voir });
         return;
       }
       const k = norm(n.title) + '|' + norm(n.content);
       if(k !== '|'){
-        if(vus[k]){ out.push({ cle: 'note-doublon-' + n.id, partie: 'notes', titre: 'Doublon : ' + nom, detail: 'Une autre note a exactement le même texte. Tu peux archiver celle-ci.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, voir }); return; }
+        if(vus[k]){ out.push({ cle: 'note-doublon-' + n.id, partie: 'notes', titre: 'Doublon : ' + nom, detail: 'Une autre note a exactement le même texte. Tu peux archiver celle-ci.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, autres: suppr, voir }); return; }
         vus[k] = 1;
       }
       const retirerRappel = async () => { const r = await dbUpdate('notes', n.id, { reminder_date: null }); if(r){ n.reminder_date = null; if(typeof renderNotes === 'function') renderNotes(); } };
       if(n.reminder_date && !n.reminder_sent && jours(n.reminder_date) >= 1){
-        out.push({ cle: 'note-rappel-' + n.id, partie: 'notes', titre: 'Rappel passé : ' + nom, detail: 'Le rappel date d\'il y a ' + jours(n.reminder_date) + ' jours. Tu peux le retirer, ou ouvrir la note pour choisir une nouvelle date.', action: { texte: 'Retirer le rappel', fait: retirerRappel }, lot: retirerRappel, voir });
+        out.push({ cle: 'note-rappel-' + n.id, partie: 'notes', titre: 'Rappel passé : ' + nom, detail: 'Le rappel date d\'il y a ' + jours(n.reminder_date) + ' jours. Tu peux le retirer, ou ouvrir la note pour choisir une nouvelle date.', action: { texte: 'Retirer le rappel', fait: retirerRappel }, lot: retirerRappel, autres: suppr, voir });
         return;
       }
       if(!n.pinned && !n.reminder_date && n.created_at && jours(n.created_at) >= 30){
-        out.push({ cle: 'note-vieille-' + n.id, partie: 'notes', titre: 'Note ancienne : ' + nom, detail: 'Elle date d\'il y a ' + jours(n.created_at) + ' jours, sans rappel. Toujours utile ? Sinon, archive-la.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, voir });
+        out.push({ cle: 'note-vieille-' + n.id, partie: 'notes', titre: 'Note ancienne : ' + nom, detail: 'Elle date d\'il y a ' + jours(n.created_at) + ' jours, sans rappel. Toujours utile ? Sinon, archive-la.', action: { texte: 'Archiver', fait: archiver }, lot: archiver, autres: suppr, voir });
       }
     });
     return out;
@@ -334,10 +335,10 @@
           + '<div style="font-weight:700;font-size:14px;line-height:1.3">' + esc(c.titre) + '</div>'
           + '<div style="font-size:13px;color:var(--muted);margin:4px 0 10px;line-height:1.4">' + esc(c.detail) + '</div>'
           + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
-          + (c.action ? '<button class="cs-ok" data-i="' + i + '" style="min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#000);font-weight:700">' + esc(c.action.texte) + '</button>' : '')
-          + (c.autres || []).map((a, j) => '<button class="cs-aut" data-i="' + i + '" data-j="' + j + '" style="min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--accent);background:transparent;color:var(--accent);font-weight:700">' + esc(a.texte) + '</button>').join('')
-          + (c.voir && (!c.action || c.action.texte !== 'Ouvrir') ? '<button class="cs-voir" data-i="' + i + '" style="min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--border);background:transparent;color:inherit;font-weight:600">Voir</button>' : '')
-          + '<button class="cs-ign" data-i="' + i + '" style="min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--muted);font-weight:600">Ignorer</button>'
+          + (c.action ? '<button class="cs-ok" data-i="' + i + '" style="width:auto;flex:1 1 40%;min-height:44px;padding:0 12px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#000);font-weight:700">' + esc(c.action.texte) + '</button>' : '')
+          + (c.autres || []).map((a, j) => '<button class="cs-aut" data-i="' + i + '" data-j="' + j + '" style="width:auto;flex:1 1 40%;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--accent);background:transparent;color:var(--accent);font-weight:700">' + esc(a.texte) + '</button>').join('')
+          + (c.voir && (!c.action || c.action.texte !== 'Ouvrir') ? '<button class="cs-voir" data-i="' + i + '" style="width:auto;flex:1 1 40%;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:transparent;color:inherit;font-weight:600">Voir</button>' : '')
+          + '<button class="cs-ign" data-i="' + i + '" style="width:auto;flex:1 1 40%;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--muted);font-weight:600">Ignorer</button>'
           + '</div></div>';
       });
       h += '</div>';
@@ -349,7 +350,7 @@
       const b = e.target.closest('button'); if(!b) return;
       if(b.classList.contains('cs-corb')){ agCloseSheet('agConseils'); if(window.agCorbeille) window.agCorbeille.ouvrir(); return; }
       if(b.classList.contains('cs-tout')){ agCloseSheet('agConseils'); toutCorriger(page); return; }
-      if(b.classList.contains('cs-aut')){ const c2 = _courants[Number(b.dataset.i)]; if(c2 && c2.autres && c2.autres[Number(b.dataset.j)]){ agCloseSheet('agConseils'); try { await c2.autres[Number(b.dataset.j)].fait(); } catch(err){ console.error(err); } } return; }
+      if(b.classList.contains('cs-aut')){ const c2 = _courants[Number(b.dataset.i)]; if(c2 && c2.autres && c2.autres[Number(b.dataset.j)]){ agCloseSheet('agConseils'); const a2 = c2.autres[Number(b.dataset.j)]; try { await a2.fait(); } catch(err){ console.error(err); } if(a2.rouvre) setTimeout(() => { panneau(page); majBadges(); }, 300); } return; }
       if(b.classList.contains('cs-reset')){ garderIgnores(new Set()); agCloseSheet('agConseils'); panneau(page); majBadges(); return; }
       const c = _courants[Number(b.dataset.i)]; if(!c) return;
       if(b.classList.contains('cs-ign')){ const s = ignores(); s.add(c.cle); garderIgnores(s); agCloseSheet('agConseils'); panneau(page); majBadges(); return; }
@@ -403,14 +404,47 @@
     });
     majBadges();
   }
+  // ---------- Conseil du jour : un seul conseil, le plus important, en haut de l'Accueil ----------
+  const CLE_JOUR = 'ag_conseil_jour_ferme';
+  const PRIORITE = [/^seance-impaye-/, /^fact-impayee-/, /^note-rappel-|^rappel-/, /^fact-acceptee-/, /^fact-seance-/, /^seance-prix-/, /^seance-checklist-/, /^prep-bilan-/, /^seance-client-/, /^fact-sansrep-/, /^client-contact-/, /^note-vieille-/];
+  const rang = c => { const i = PRIORITE.findIndex(r => r.test(c.cle)); return i < 0 ? 99 : i; };
+  const aujourdhui = () => new Date().toISOString().slice(0, 10);
+  function fermesDuJour(){ try { const o = JSON.parse(localStorage.getItem(CLE_JOUR) || '{}'); return o.date === aujourdhui() ? o.cles || [] : []; } catch(e){ return []; } }
+  function conseilDuJour(){
+    const ferme = fermesDuJour();
+    const tous = conseilsPour(['factures', 'seances', 'notes', 'argent', 'kits', 'clients']).filter(c => !ferme.includes(c.cle) && rang(c) < 99);
+    tous.sort((a, b) => rang(a) - rang(b));
+    return tous[0] || null;
+  }
+  function majCarteJour(){
+    const cont = document.querySelector('#page-dash > .container'); if(!cont) return;
+    let carte = cont.querySelector('.cs-jour');
+    const c = conseilDuJour();
+    if(!c){ if(carte) carte.remove(); return; }
+    if(!carte){ carte = document.createElement('div'); carte.className = 'cs-jour'; const b = cont.querySelector('.cs-bouton'); cont.insertBefore(carte, b && b.parentNode === cont ? b.nextSibling : cont.firstChild); }
+    if(carte.dataset.cle === c.cle) return;
+    carte.dataset.cle = c.cle;
+    carte.style.cssText = 'margin:0 0 14px;padding:14px 16px;border-radius:16px;border:1px solid var(--accent);background:var(--card);';
+    carte.innerHTML = '<div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:6px">Conseil du jour</div>'
+      + '<div style="font-weight:700;font-size:15px;line-height:1.3">' + esc(c.titre) + '</div>'
+      + '<div style="font-size:13px;color:var(--muted);margin:4px 0 12px;line-height:1.4">' + esc(c.detail) + '</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+      + (c.action ? '<button class="cj-ok" style="width:auto;flex:1 1 40%;min-height:44px;padding:0 12px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#000);font-weight:700">' + esc(c.action.texte) + '</button>' : '')
+      + '<button class="cj-plus" style="width:auto;flex:1 1 40%;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--muted);font-weight:600">Plus tard</button>'
+      + '</div>';
+    carte.querySelector('.cj-plus').onclick = () => { const o = fermesDuJour(); o.push(c.cle); try { localStorage.setItem(CLE_JOUR, JSON.stringify({ date: aujourdhui(), cles: o })); } catch(e){} carte.dataset.cle = ''; majCarteJour(); };
+    const ok = carte.querySelector('.cj-ok');
+    if(ok) ok.onclick = async () => { try { await c.action.fait(); } catch(err){ console.error(err); } setTimeout(() => { carte.dataset.cle = ''; majBadges(); }, 300); };
+  }
   function majBadges(){
+    majCarteJour();
     document.querySelectorAll('.cs-bouton').forEach(b => {
       const n = conseilsPour(PAGES[b.dataset.page] || ['general']).length;
       b.innerHTML = ico('info', 18) + '<span>Conseils</span>' + (n ? '<span style="background:var(--accent);color:var(--on-accent,#000);border-radius:11px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;padding:0 6px">' + n + '</span>' : '');
     });
   }
 
-  window.agConseiller = { ouvrir: panneau, majBadges, conseilsPour, poser: poserBoutons };
+  window.agConseiller = { ouvrir: panneau, majBadges, conseilsPour, poser: poserBoutons, du_jour: conseilDuJour };
   function demarrer(){ poserBoutons(); setTimeout(majBadges, 2500); }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer); else demarrer();
   // Les données arrivent après la connexion : on remet les pastilles à jour

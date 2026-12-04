@@ -2135,3 +2135,7 @@ body:not(.logged-out) #loginScreen{display:none;}
 .obj-subpage {
   animation: pageIn .3s var(--ease-out);
 }
+/* Notes : boutons d'action alignés (icône + texte sur la même ligne), 44 px, suppression avec son mot */
+.note-actions button{display:flex !important;align-items:center;justify-content:center;gap:8px;min-height:44px;font-size:14px;line-height:1.2;white-space:nowrap}
+.note-actions button svg{flex:none;display:inline-block;margin:0}
+.note-actions .note-btn-del{flex:1 1 100% !important;min-width:100% !important}
