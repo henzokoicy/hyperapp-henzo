@@ -72,6 +72,10 @@ public class HenzoDelegationService extends DelegationService {
             if (p instanceof Bitmap) banniere = (Bitmap) p;
         } catch (Throwable ignore) { }
 
+        if (icone != null && icone.getWidth() > 160) icone = Bitmap.createScaledBitmap(icone, 160, 160, true);
+        if (banniere != null && banniere.getWidth() > 640) {
+            banniere = Bitmap.createScaledBitmap(banniere, 640, Math.max(1, banniere.getHeight() * 640 / banniere.getWidth()), true);
+        }
         int accent = 0xFF8A9A5B;
         if (icone != null) accent = icone.getPixel(4, 4) | 0xFF000000;
         int fondTeinte = melanger(accent, 0xFF0D0F0C, 0.22f);

@@ -17,8 +17,8 @@
             <TextView android:id="@+id/texte" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textSize="13sp" android:textColor="#c9ccbf" android:maxLines="6" />
         </LinearLayout>
-        <View android:id="@+id/barre" android:layout_width="4dp" android:layout_height="40dp"
-            android:layout_marginStart="8dp" android:background="#8a9a5b" />
+        <FrameLayout android:id="@+id/barre" android:layout_width="4dp" android:layout_height="40dp"
+            android:layout_marginStart="8dp" android:background="#8a9a5b"></FrameLayout>
     </LinearLayout>
     <ImageView android:id="@+id/banniere" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:adjustViewBounds="true" android:scaleType="fitCenter" android:layout_marginTop="10dp" />
