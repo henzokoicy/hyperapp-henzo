@@ -412,3 +412,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Titre jamais sous la croix (padding-right 44px), croix alignée sur le titre, zone de toucher 32px + 44px invisible.
 - Fenêtre Note : titre + Enregistrer sur la 1re ligne, "Remplir avec l'IA" pleine largeur dessous.
 - Vérifié au navigateur (430px) : Note et Objectif. Pas vérifié : rendu réel sur le téléphone.
+
+## 54. Icônes dans les fenêtres (styles.css v14)
+- Cause : `.ag-i{display:block}` mettait l'icône au-dessus du texte (titres, étiquettes, boutons, Acompte, Répartition).
+- Règle ajoutée en fin de styles.css : icône sur la même ligne que le texte dans `.modal-bg`.
+- Vérifié : 17 fenêtres ouvertes en 390px, captures regardées. Pas vérifié : téléphone réel.

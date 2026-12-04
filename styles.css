@@ -2147,3 +2147,13 @@ body:not(.logged-out) #loginScreen{display:none;}
 .modal-wrap + .iac-fill{margin-top:14px !important}
 .modal-wrap > .close{top:1px;right:0;width:32px;height:32px;display:flex;align-items:center;justify-content:center}
 #noteModalBg .modal-wrap > .close{top:6px}
+
+/* Fenêtres : l'icône reste sur la même ligne que le texte (titre, étiquette, bouton) */
+.modal-bg h3 > .ag-i:first-child,
+.modal-bg label > .ag-i:first-child,
+.modal-bg button > .ag-i:first-child{display:inline-block;vertical-align:-3px;margin:0 7px 0 0}
+.modal-bg button > .ag-i:only-child{margin:0}
+.modal-bg .ag-i.ne{display:inline-block !important;vertical-align:-.2em;margin:0 .35em 0 0}
+.modal-bg button > .ag-i.ne:only-child{margin:0}
+.type-toggle button{display:flex;align-items:center;justify-content:center;gap:6px}
+.type-toggle button .ag-i.ne{margin:0}
