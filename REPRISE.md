@@ -359,3 +359,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - `HenzoDelegationService` refait chaque notification avec un modele maison (`res/layout/notif_compact.xml` et `notif_grande.xml`) : carte sombre, icone coloree arrondie, titre, texte, barre de couleur. La banniere s'affiche en grand une fois deplie.
 - Les donnees viennent de la notification d'origine (titre, texte, grande icone, image). Tout est dans un try/catch : en cas d'erreur, la notification d'origine part telle quelle.
 - Non teste sur un telephone au moment de l'ecriture (pas d'emulateur dans le conteneur).
+
+## 47. APK 1.6 : carte neon dessinee en image
+- `HenzoDelegationService.dessinerCarte` dessine toute la carte (fond noir, lueurs de couleur, capsule au bord degrade, icone, titre, texte) dans un bitmap 720x192, affiche par un simple ImageView (`notif_compact.xml`, `notif_grande.xml`).
+- Dans un RemoteViews, seules les classes autorisees marchent (LinearLayout, FrameLayout, ImageView, TextView...). `View` est INTERDIT : la notification disparait sans erreur (cause de la panne 1.3 et 1.4).
+- La couleur du type est lue dans le pixel (4,4) de la grande icone (`icon-<theme>-<type>.png`).

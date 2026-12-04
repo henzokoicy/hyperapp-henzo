@@ -78,24 +78,18 @@ public class HenzoDelegationService extends DelegationService {
         }
         int accent = 0xFF8A9A5B;
         if (icone != null) accent = icone.getPixel(4, 4) | 0xFF000000;
-        int fondTeinte = melanger(accent, 0xFF0D0F0C, 0.22f);
-        Bitmap arrondie = icone == null ? null : arrondir(icone, 0.22f);
+        Bitmap carte = dessinerCarte(icone, titre == null ? "" : titre.toString(),
+                texte == null ? "" : texte.toString(), accent);
 
         RemoteViews petite = new RemoteViews(getPackageName(), R.layout.notif_compact);
         RemoteViews grande = new RemoteViews(getPackageName(), R.layout.notif_grande);
-        for (RemoteViews rv : new RemoteViews[]{petite, grande}) {
-            rv.setTextViewText(R.id.titre, titre == null ? "" : titre);
-            rv.setTextViewText(R.id.texte, texte == null ? "" : texte);
-            rv.setInt(R.id.barre, "setBackgroundColor", accent);
-            rv.setInt(R.id.cadre, "setBackgroundColor", accent);
-            rv.setInt(R.id.carte, "setBackgroundColor", fondTeinte);
-            rv.setTextColor(R.id.marque, accent);
-            if (arrondie != null) rv.setImageViewBitmap(R.id.icone, arrondie);
-        }
+        petite.setImageViewBitmap(R.id.carte, carte);
+        grande.setImageViewBitmap(R.id.carte, carte);
         if (banniere != null) grande.setImageViewBitmap(R.id.banniere, banniere);
         else grande.setViewVisibility(R.id.banniere, android.view.View.GONE);
 
         return Notification.Builder.recoverBuilder(this, n)
+                .setLargeIcon((Bitmap) null)
                 .setStyle(new Notification.DecoratedCustomViewStyle())
                 .setCustomContentView(petite)
                 .setCustomHeadsUpContentView(petite)
@@ -103,11 +97,82 @@ public class HenzoDelegationService extends DelegationService {
                 .build();
     }
 
-    private static int melanger(int a, int b, float part) {
-        int r = (int) (((a >> 16) & 255) * part + ((b >> 16) & 255) * (1 - part));
-        int g = (int) (((a >> 8) & 255) * part + ((b >> 8) & 255) * (1 - part));
-        int bl = (int) ((a & 255) * part + (b & 255) * (1 - part));
-        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    private static int secondaire(int accent) {
+        int r = (accent >> 16) & 255, g = (accent >> 8) & 255;
+        if (r > 200 && g > 150 && g < 215 && r > g) return 0xFFB6F23A;      // jaune/or -> vert vif
+        if (g > r && g > 190) return 0xFFF5C542;                            // vert vif -> jaune
+        return 0xFFC9B37E;                                                  // autres -> dore
+    }
+
+    /** Carte "neon" : fond noir, lueurs de couleur, capsule au bord degrade, icone, titre, texte. */
+    private static Bitmap dessinerCarte(Bitmap icone, String titre, String texte, int accent) {
+        final int W = 720, H = 192;
+        int sec = secondaire(accent);
+        Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        android.graphics.Path clip = new android.graphics.Path();
+        clip.addRoundRect(new RectF(0, 0, W, H), 34, 34, android.graphics.Path.Direction.CW);
+        c.save();
+        c.clipPath(clip);
+        c.drawColor(0xFF050605);
+        p.setShader(new android.graphics.RadialGradient(120, 96, 300, (accent & 0xFFFFFF) | 0x77000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, p);
+        p.setShader(new android.graphics.RadialGradient(620, 110, 300, (sec & 0xFFFFFF) | 0x66000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, p);
+        p.setShader(null);
+        c.restore();
+
+        RectF cap = new RectF(16, 16, W - 16, H - 16);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xF2090A08);
+        c.drawRoundRect(cap, 28, 28, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(3.5f);
+        p.setShader(new android.graphics.LinearGradient(0, 0, W, 0, accent, sec, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRoundRect(cap, 28, 28, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+
+        int tuile = 108, tx = 38, ty = (H - tuile) / 2;
+        if (icone != null) {
+            Bitmap r = Bitmap.createScaledBitmap(icone, tuile, tuile, true);
+            Bitmap ar = Bitmap.createBitmap(tuile, tuile, Bitmap.Config.ARGB_8888);
+            Canvas cr = new Canvas(ar);
+            Paint pr = new Paint(Paint.ANTI_ALIAS_FLAG);
+            cr.drawRoundRect(new RectF(0, 0, tuile, tuile), 24, 24, pr);
+            pr.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+            cr.drawBitmap(r, 0, 0, pr);
+            c.drawBitmap(ar, tx, ty, null);
+        } else {
+            p.setColor(accent);
+            c.drawRoundRect(new RectF(tx, ty, tx + tuile, ty + tuile), 24, 24, p);
+        }
+
+        int x = tx + tuile + 26, largeur = W - x - 40;
+        android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tp.setColor(accent);
+        tp.setTextSize(17);
+        tp.setFakeBoldText(true);
+        tp.setLetterSpacing(0.25f);
+        c.drawText("HENZO STUDIO", x, 52, tp);
+
+        tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tp.setColor(0xFFF4F2EC);
+        tp.setTextSize(36);
+        tp.setFakeBoldText(true);
+        c.drawText(android.text.TextUtils.ellipsize(titre, tp, largeur, android.text.TextUtils.TruncateAt.END).toString(), x, 94, tp);
+
+        tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tp.setColor(0xFFC9CCBF);
+        tp.setTextSize(25);
+        android.text.StaticLayout sl = android.text.StaticLayout.Builder.obtain(texte, 0, texte.length(), tp, largeur)
+                .setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+        c.save();
+        c.translate(x, 106);
+        sl.draw(c);
+        c.restore();
+        return bmp;
     }
 
     private static Bitmap versBitmap(Drawable d) {
