@@ -11,7 +11,7 @@ const PAGE = `<!doctype html><meta charset=utf-8><body style="width:420px">
 <script>
 const _upd=[]; const _del=[];
 function agEsc(s){return String(s)} function agIcon(){return ''}
-function agSheet(id,h){ const d=document.createElement('div'); d.id=id; d.innerHTML=h; document.body.appendChild(d); return d; }
+function agSheet(id,h){ agCloseSheet(id); const d=document.createElement('div'); d.id=id; d.innerHTML=h; document.body.appendChild(d); return d; }
 function agCloseSheet(id){ const e=document.getElementById(id); if(e) e.remove(); }
 async function dbUpdate(t,id,d){ _upd.push([t,id,d]); return Object.assign({id},d); }
 async function dbDelete(t,id){ _del.push([t,id]); return true; }
@@ -46,6 +46,22 @@ let txs=[
 let reminders=[{id:9,text:'Vieux rappel',due_date:'${iso(5)}',sent:false}];
 let coffres=[], inspirations=[];
 function showTab(){} function delClient(){} function delShoot(){} function delTx(){}
+const _ins=[]; let _id=100;
+async function dbInsert(t,d){ const r=Object.assign({id:++_id},d); _ins.push([t,r]); return r; }
+function statutSeanceSelonDate(){ return 'planifie'; } function refreshAll(){}
+const _wa=[]; window.open=function(u){ _wa.push(u); };
+window.PF={loaded:true,list:[
+ {id:1,type:'proforma',numero:'PF-1',client:{nom:'Awa Diop',tel:'0777112233'},statut:'envoyee',date_emission:'${iso(9).slice(0,10)}',total_ttc:80000},
+ {id:2,type:'proforma',numero:'PF-2',client:{nom:'Moussa',tel:'0700000000'},statut:'acceptee',date_emission:'${iso(3).slice(0,10)}',total_ttc:120000,acompte_pct:30,objet:'Mariage'},
+ {id:3,type:'finale',numero:'FAC-3',client:{nom:'Paul',tel:'0711111111'},statut:'emise',date_emission:'${iso(15).slice(0,10)}',total_ttc:50000,deja_paye:0},
+ {id:4,type:'simple',numero:'FAC-4',client:{nom:'Léa',tel:'0722222222',email:'lea@x.com'},statut:'payee',date_emission:'${iso(4).slice(0,10)}',total_ttc:40000,objet:'Portrait'},
+ {id:5,type:'simple',numero:'FAC-5',client:{nom:'Zoé'},statut:'payee',date_emission:'${iso(4).slice(0,10)}',total_ttc:20000,objet:'Déjà liée'}
+]};
+shoots.push({id:60,type:'Mariage',client_id:1,date:'${iso(-3)}',price:90000,montant_recu:0,notes:''});
+shoots.push({id:50,type:'Autre',client_id:null,date:'${iso(2)}',price:20000,montant_recu:20000,notes:'Créée depuis la facture FAC-5'});
+window.PR={charge:true,kits:[{id:1,nom:'Sac vide',items:[]},{id:2,nom:'Sac plein',items:[{nom:'a'}],lieu:'Tiroir'},{id:3,nom:'Sans lieu',items:[{nom:'a'}]}],
+ preps:[{id:7,titre:'Mariage Awa',date_evt:'${iso(5).slice(0,10)}',statut:'prete',suivi:{}}]};
+window.prDeLaSeance=function(){return null;}; window.prDepuisSeance=function(){}; window.prBilan=function(){}; window.prKitForm=function(){};
 </script>
 <script src="/conseiller.js"></script>`;
 (async () => {
@@ -84,6 +100,31 @@ function showTab(){} function delClient(){} function delShoot(){} function delTx
   t('idée coffres', ge.includes('idee-coffres'));
   t('idée inspiration', ge.includes('idee-inspi'));
   t('pas d\'idée rappel si une note en a déjà un', !ge.includes('idee-rappel-notes'));
+  const fa = await cles(['factures']);
+  t('facture : pro forma sans réponse', fa.includes('fact-sansrep-1'));
+  t('facture : acceptée pas facturée', fa.includes('fact-acceptee-2'));
+  t('facture : impayée', fa.includes('fact-impayee-3'));
+  t('facture : créer la séance (payée sans séance)', fa.includes('fact-seance-4'));
+  t('facture : séance déjà créée = rien', !fa.includes('fact-seance-5'));
+  t('facture : acceptée propose aussi la séance', fa.includes('fact-seance-2'));
+  const kt = await cles(['kits']);
+  t('kit vide', kt.includes('kit-vide-1'));
+  t('kit sans emplacement', kt.includes('kit-lieu-3') && !kt.includes('kit-lieu-2'));
+  t('checklist passée pas finie', kt.includes('prep-bilan-7'));
+  t('séance à venir sans checklist', (await cles(['seances'])).includes('seance-checklist-60'));
+  // Relance WhatsApp et créer la séance
+  await p.evaluate(() => { const c = window.agConseiller.conseilsPour(['factures']).find(x => x.cle === 'fact-impayee-3'); return c.action.fait(); });
+  t('relance WhatsApp ouvre wa.me avec le numéro', await p.evaluate(() => _wa.length === 1 && _wa[0].includes('wa.me/225') && _wa[0].includes('FAC-3')));
+  await p.evaluate(() => { const c = window.agConseiller.conseilsPour(['factures']).find(x => x.cle === 'fact-seance-4'); c.action.fait(); });
+  t('fenêtre créer la séance', await p.locator('#agCreerSeance #csNom').inputValue() === 'Léa');
+  t('prix repris de la facture', await p.locator('#agCreerSeance #csPrix').inputValue() === '40000');
+  await p.locator('#agCreerSeance #csOk').click(); await p.waitForTimeout(300);
+  const ins = await p.evaluate(() => _ins.map(x => [x[0], x[1].name || x[1].type, x[1].client_id, x[1].price, x[1].notes]));
+  t('client créé', ins.some(x => x[0] === 'clients' && x[1] === 'Léa'));
+  t('séance créée avec le prix et le lien facture', ins.some(x => x[0] === 'shoots' && x[3] === 40000 && /FAC-4/.test(x[4])));
+  t('écran « Et maintenant »', await p.locator('#agSuiteSeance #ssPaie').count() === 1 && await p.locator('#agSuiteSeance #ssCk').count() === 1);
+  await p.locator('#agSuiteSeance #ssFin').click();
+  t('plus de conseil séance pour FAC-4', !(await cles(['factures'])).includes('fact-seance-4'));
   // Bouton + pastille
   t('bouton posé sur la page notes', await p.locator('#page-notes .cs-bouton').count() === 1);
   t('pastille avec un nombre', /\d/.test(await p.locator('#page-notes .cs-bouton').innerText()));
@@ -106,6 +147,17 @@ function showTab(){} function delClient(){} function delShoot(){} function delTx
   await p.locator('#agConseils .cs-reset').click();
   await p.waitForTimeout(100);
   t('revoir les ignorés', await p.evaluate(() => JSON.parse(localStorage.getItem('ag_conseils_ignores')).length) === 0);
+  // Tout corriger
+  await p.evaluate(() => window.agConseiller.ouvrir('notes')); 
+  t('bouton Tout corriger', await p.locator('#agConseils .cs-tout').count() === 1);
+  await p.locator('#agConseils .cs-tout').click();
+  const nbCoches = await p.locator('#agConseilsLot .cl-ck').count();
+  t('liste à cocher', nbCoches >= 4);
+  await p.locator('#agConseilsLot .cl-ck').first().uncheck();
+  await p.evaluate(() => { _upd.length = 0; });
+  await p.locator('#agConseilsLot .cl-ok').click(); await p.waitForTimeout(600);
+  t('seuls les éléments cochés sont corrigés', await p.evaluate(() => _upd.length + _del.length) === nbCoches - 1);
+  await p.evaluate(() => { localStorage.removeItem('ag_conseils_ignores'); });
   t('aucune erreur JS', errs.length === 0);
   if(errs.length) console.log(errs);
   await b.close(); srv.close();
