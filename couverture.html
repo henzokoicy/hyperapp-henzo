@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Préparons votre couverture - Henzo Studio</title>
+<meta name="theme-color" content="#0d0f0c">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<link href="polices/polices.css?v=2" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;color:var(--txt);background:var(--bg);min-height:100vh;padding-bottom:40px}
+.wrap{max-width:560px;margin:0 auto;padding:24px 16px}
+.brand img{width:150px;max-width:60%;height:auto;margin:0 0 6px}
+h1{font-family:var(--font-display);font-size:27px;font-weight:600;line-height:1.15;margin:8px 0 6px}
+h2{font-family:var(--font-display);font-size:19px;font-weight:600;margin:22px 0 4px}
+.intro,.sub{color:var(--muted);font-size:15px;line-height:1.55}
+.sub{font-size:14px;margin-bottom:10px}
+.infos{margin:16px 0 4px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:6px 14px}
+.infos div{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.infos div:last-child{border-bottom:0}.infos b{width:110px;flex:none;color:var(--muted);font-weight:600;font-size:13px;padding-top:2px}
+label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+input,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--txt);font:inherit;font-size:16px;padding:13px 14px;outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+.pr{display:grid;grid-template-columns:1fr 1fr 44px;gap:8px;margin-bottom:8px}
+.pr button{width:44px;height:48px;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:10px;font-size:20px;cursor:pointer}
+.btn{width:100%;border:0;border-radius:12px;min-height:52px;padding:0 18px;font:700 16px Inter,sans-serif;cursor:pointer;background:var(--pri-bg);color:var(--pri-fg);margin-top:18px}
+.btn.s{background:transparent !important;color:var(--txt) !important;border:1px dashed var(--muted) !important;margin-top:4px;min-height:46px;font-size:14px}
+.btn:disabled{opacity:.5}
+.err{color:var(--red);font-size:14px;margin-top:8px;min-height:18px}
+.ok{text-align:center;padding:40px 10px}
+.ok .ic{width:70px;height:70px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
+.empty{text-align:center;color:var(--muted);padding:60px 10px;line-height:1.6}
+</style>
+<link href="charte-pages.css?v=5" rel="stylesheet">
+<script>try{if(matchMedia("(prefers-color-scheme: light)").matches)document.documentElement.setAttribute("data-clair","1")}catch(e){}</script>
+</head>
+<body>
+<div class="wrap" id="app"><div class="empty">Chargement...</div></div>
+<script>
+var SUPABASE_URL = 'https://lzxvktkryxizclkdetaa.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
+var S = { tok: '', infos: {}, nom: '', pers: [], groupes: '', idees: '', sent: false, busy: false, err: '' }, sb;
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+var BRAND = '<div class="brand"><img class="hz-on-dark" src="logos/logo-horizontal-clair-fondsombre.png" alt="Henzo Studio"><img class="hz-on-light" src="logos/logo-horizontal-sombre-fondclair.png" alt="Henzo Studio"></div>';
+async function init(){
+  S.tok = new URLSearchParams(location.search).get('t') || '';
+  try {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    var r = await sb.rpc('couv_public', { p_token: S.tok });
+    if(r.error || !r.data){ document.getElementById('app').innerHTML = BRAND + '<div class="empty">Ce lien n\'est plus actif. Demandez un nouveau lien à Henzo Studio.</div>'; return; }
+    S.infos = r.data.infos || {};
+    var rep = r.data.reponse;
+    if(rep){ S.nom = rep.nom || ''; S.pers = (rep.personnes || []).map(function(p){ return { n: p.n || '', lien: p.lien || '' }; }); S.groupes = rep.groupes || ''; S.idees = rep.idees || ''; }
+    try { if(!S.nom) S.nom = localStorage.getItem('cv_nom') || ''; } catch(e){}
+  } catch(e){ document.getElementById('app').innerHTML = BRAND + '<div class="empty">Impossible de charger. Vérifiez votre connexion.</div>'; return; }
+  while(S.pers.length < 3) S.pers.push({ n: '', lien: '' });
+  render();
+}
+function ligne(k, v){ return v ? '<div><b>' + k + '</b><span>' + esc(v) + '</span></div>' : ''; }
+function render(){
+  if(S.sent) return renderOk();
+  var i = S.infos || {};
+  var h = BRAND + '<h1>' + esc(i.titre || 'Préparons votre couverture') + '</h1>'
+    + '<p class="intro">Quelques informations pour que rien ne soit oublié le jour J.</p>';
+  var lg = ligne('Date', i.date) + ligne('Lieu', i.lieu) + ligne('Arrivée', i.arrivee) + ligne('Tenue et consignes', i.tenue) + (i.autres ? '<div><b>Note</b><span>' + esc(i.autres) + '</span></div>' : '');
+  if(lg) h += '<div class="infos">' + lg + '</div>';
+  h += '<label for="nom">Votre nom</label><input id="nom" autocomplete="name" value="' + esc(S.nom) + '" oninput="S.nom=this.value">';
+  if(i.demNoms !== false){
+    h += '<h2>Les personnes importantes</h2><p class="sub">Les personnes à photographier absolument, avec leur lien avec vous (maman, témoin, grand-père...).</p><div id="pers">'
+      + S.pers.map(function(p, k){ return '<div class="pr"><input placeholder="Nom" value="' + esc(p.n) + '" oninput="S.pers[' + k + '].n=this.value"><input placeholder="Lien" value="' + esc(p.lien) + '" oninput="S.pers[' + k + '].lien=this.value"><button type="button" aria-label="Retirer" onclick="retire(' + k + ')">×</button></div>'; }).join('')
+      + '</div><button class="btn s" type="button" onclick="ajoute()">+ Ajouter une personne</button>';
+  }
+  if(i.demGroupes !== false) h += '<h2>Les photos de groupe</h2><p class="sub">Famille, amis, collègues... Dites-moi les groupes que vous voulez.</p><textarea rows="4" placeholder="Ex : toute la famille de la mariée, les amis d\'enfance, les collègues" oninput="S.groupes=this.value">' + esc(S.groupes) + '</textarea>';
+  if(i.demIdees) h += '<h2>Vos idées</h2><p class="sub">Une pose, un lieu, une photo vue ailleurs, une demande particulière.</p><textarea rows="4" oninput="S.idees=this.value">' + esc(S.idees) + '</textarea>';
+  h += '<div class="err" id="err">' + esc(S.err) + '</div><button class="btn" id="go" type="button" onclick="envoyer()">Envoyer</button>';
+  document.getElementById('app').innerHTML = h;
+}
+function ajoute(){ S.pers.push({ n: '', lien: '' }); render(); var l = document.querySelectorAll('#pers .pr'); var d = l[l.length - 1]; if(d) d.querySelector('input').focus(); }
+function retire(k){ S.pers.splice(k, 1); if(!S.pers.length) S.pers.push({ n: '', lien: '' }); render(); }
+async function envoyer(){
+  if(S.busy) return;
+  var l = S.pers.filter(function(p){ return (p.n || '').trim(); });
+  if(!S.nom.trim()){ S.err = 'Indiquez votre nom.'; render(); return; }
+  if(!l.length && !S.groupes.trim() && !S.idees.trim()){ S.err = 'Ajoutez au moins une personne, un groupe ou une idée.'; render(); return; }
+  S.busy = true; S.err = ''; var b = document.getElementById('go'); if(b){ b.disabled = true; b.textContent = 'Envoi...'; }
+  try {
+    var r = await sb.rpc('couv_repondre', { p_token: S.tok, p_nom: S.nom.trim(), p_personnes: l, p_groupes: S.groupes.trim(), p_idees: S.idees.trim() });
+    if(r.error || r.data !== true) throw new Error('echec');
+    try { localStorage.setItem('cv_nom', S.nom.trim()); } catch(e){}
+    S.sent = true;
+  } catch(e){ S.err = 'Envoi impossible. Vérifiez votre connexion et réessayez.'; }
+  S.busy = false; render();
+}
+function renderOk(){
+  document.getElementById('app').innerHTML = BRAND + '<div class="ok"><div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></div><h1>Merci !</h1><p class="intro">Votre réponse est bien envoyée à Henzo Studio. Vous pouvez la modifier tant que la séance n\'a pas eu lieu.</p><button class="btn s" type="button" style="margin-top:24px" onclick="S.sent=false;render()">Modifier ma réponse</button></div>';
+}
+init();
+</script>
+</body>
+</html>

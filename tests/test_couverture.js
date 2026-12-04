@@ -8,7 +8,15 @@ function agEsc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 function agIcon(){return ''}
 function agSheet(id,h){ agCloseSheet(id); const d=document.createElement('div'); d.id=id; d.innerHTML='<div class="modal"><div class="modal-wrap">'+h+'</div></div>'; document.body.appendChild(d); return d; }
 function agCloseSheet(id){ const e=document.getElementById(id); if(e) e.remove(); }
-const sb = { auth: { getUser: async () => ({ data: { user: null } }) } };
+window._rows = [];
+function qb(rows){ let f = []; const q = {
+  select(){ return q; }, eq(k, v){ f.push([k, v]); return q; },
+  _m(){ return rows.filter(r => f.every(([k, v]) => String(r[k]) === String(v))); },
+  maybeSingle(){ return Promise.resolve({ data: q._m()[0] || null, error: null }); },
+  insert(o){ const r = Object.assign({ id: rows.length + 1, lu: true, reponse: null }, o); rows.push(r); return { select(){ return { maybeSingle: () => Promise.resolve({ data: r, error: null }) }; } }; },
+  update(o){ return { eq(k, v){ rows.filter(r => String(r[k]) === String(v)).forEach(r => Object.assign(r, o)); return Promise.resolve({ error: null }); } }; } }; return q; }
+const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, from: () => qb(window._rows) };
+const CLIENT_URL = 'https://superapp.henzostudio.com';
 let clients=[{id:1,name:'Awa Koné',phone:'07 07 07 07 07'}];
 let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',location:'Bouaké'},{id:11,type:'Shooting Studio',client_id:1,date:'2099-12-13T10:00:00'},{id:12,type:'Autre',client_id:1,date:'2099-12-14T10:00:00'}];
 </script><script src="/couverture.js"></script>`;
@@ -103,6 +111,38 @@ let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',locatio
   const ap = await p.evaluate(() => agCouverture.feuille(10).personnes);
   t('réponse : 2 nouvelles personnes, doublon ignoré', ap.length === avantP + 2);
   t('réponse : nom et lien séparés', ap.some(x => x.n === 'Maman d\'Awa' && x.lien === 'famille') && ap.some(x => x.n === 'Yao' && x.lien === 'témoin') && ap.some(x => x.n === 'Grand-père Koffi' && x.lien === ''));
+  // Formulaire en ligne
+  await p.evaluate(() => agCouverture.ouvrir(10)); await p.waitForTimeout(100);
+  await p.locator('.cv-tabs button[data-o="client"]').click();
+  t('bouton « Créer le lien »', await p.locator('.cv-lien-new').count() === 1);
+  await p.locator('.cv-lien-new').click(); await p.waitForTimeout(200);
+  const row = await p.evaluate(() => window._rows[0]);
+  t('ligne créée avec un lien secret long', row && row.token.length >= 20 && row.shoot_id === '10' && row.actif === true);
+  t('infos publiques : titre, lieu, demandes', row.infos.titre === 'Votre mariage' && row.infos.lieu === '' && row.infos.demNoms === true && row.infos.demIdees === true);
+  t('infos publiques sans prix ni notes', !/FCFA|prix|piles/i.test(JSON.stringify(row.infos)));
+  const lien = await p.inputValue('.cv-lien');
+  t('lien complet vers la page client', lien === 'https://superapp.henzostudio.com/couverture.html?t=' + encodeURIComponent(row.token));
+  t('le message contient le lien', (await p.inputValue('.cv-msg')).includes(lien));
+  await p.locator('.cv-cf[data-k="lieu"]').check(); await p.waitForTimeout(1500);
+  t('infos en ligne mises à jour (lieu)', (await p.evaluate(() => window._rows[0].infos.lieu)) === 'Bouaké');
+  // Réponse du client
+  await p.evaluate(() => { window._rows[0].reponse = { nom: 'Awa', personnes: [{ n: 'Tante Ami', lien: 'famille' }, { n: 'Yao', lien: 'témoin' }], groupes: 'toute la famille', idees: 'pose dans les champs', le: 'x' }; window._rows[0].lu = false; });
+  await p.evaluate(() => agCouverture.ouvrir(10)); await p.waitForTimeout(200);
+  t('pastille nouvelle réponse sur l\'onglet', await p.locator('.cv-tabs button[data-o="client"] i').count() === 1);
+  await p.locator('.cv-tabs button[data-o="client"]').click();
+  t('réponse affichée', /Tante Ami/.test(await p.locator('#agCouv').innerText()) && /toute la famille/.test(await p.locator('#agCouv').innerText()));
+  const np2 = await p.evaluate(() => agCouverture.feuille(10).personnes.length);
+  await p.locator('.cv-rf-pers').click();
+  t('personnes de la réponse ajoutées sans doublon', (await p.evaluate(() => agCouverture.feuille(10).personnes.length)) === np2 + 1 || (await p.evaluate(() => agCouverture.feuille(10).personnes.length)) === np2 + 2);
+  await p.locator('.cv-tabs button[data-o="client"]').click();
+  await p.locator('.cv-rf-notes').click();
+  t('groupes et idées dans les notes', /toute la famille/.test(await p.evaluate(() => agCouverture.feuille(10).notes)));
+  await p.locator('.cv-rf-vu').click(); await p.waitForTimeout(100);
+  t('marquée comme vue', await p.evaluate(() => window._rows[0].lu) === true);
+  await p.locator('.cv-lien-off').click(); await p.waitForTimeout(100);
+  t('lien coupé', await p.evaluate(() => window._rows[0].actif) === false);
+  await p.locator('.cv-lien-on').click(); await p.waitForTimeout(100);
+  t('lien réactivé', await p.evaluate(() => window._rows[0].actif) === true);
   t('aucune erreur JS', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

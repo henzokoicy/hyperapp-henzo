@@ -433,3 +433,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - 4e onglet « Client » : cases (date/heure, lieu, ce qu'on demande), lignes facultatives (arrivée, tenue, autre), message WhatsApp prêt (modifiable), boutons Copier / Envoyer sur WhatsApp (numéro du client + 225), et « Coller sa réponse » : une personne par ligne (« Nom - lien ») ajoutée à Personnes sans doublon.
 - Pas de page web ni de table : le message ne contient jamais prix ni notes (construit seulement avec les champs de l'onglet).
 - Pas fait : formulaire en ligne où le client répond lui-même (demande une table Supabase + page publique, à valider avec Henzo).
+
+## 58. Formulaire en ligne de la couverture (couverture.js v3, couverture.html, supabase/couverture-partage.sql)
+- Table `couverture_partage` (appliquée sur Supabase, RLS propriétaire, fermée au public) + fonctions `couv_public(token)` et `couv_repondre(...)` (anon, exigent le bon jeton ≥16 car., tailles limitées).
+- Page client `couverture.html?t=JETON` : infos choisies (date, lieu, arrivée, tenue), noms + lien, groupes, idées, envoi, modification possible.
+- Onglet Client de l'app : créer / copier / couper / réactiver le lien ; réponse affichée avec pastille « nouvelle » ; boutons : ajouter les personnes à ma liste, mettre groupes et idées dans les notes, marquer comme vue. Le message WhatsApp contient le lien quand il est actif.
+- Testé : tests/test_couverture.js (50), tests/test_couverture_page.js (14), fonctions SQL essayées avec une ligne temporaire (supprimée).
+- Pas fait : notification sur le téléphone quand le client répond (demande de modifier la fonction `notifier`, à valider avec Henzo).

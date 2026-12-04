@@ -1,0 +1,46 @@
+// Page publique couverture.html : infos, formulaire, envoi, lien inactif.
+const { chromium } = require('playwright'); const fs = require('fs'); const http = require('http'); const path = require('path');
+const ROOT = '/home/user/hyperapp-henzo'; let ok = 0, ko = 0;
+const t = (n, c) => { if(c) ok++; else { ko++; console.log('  ECHEC : ' + n); } };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const STUB = `window.supabase={createClient:()=>({rpc:async(n,a)=>{ window._calls=(window._calls||[]).concat([[n,a]]); if(n==='couv_public'){ return a.p_token==='bon-lien-0123456789abcd' ? {data:{infos:{titre:'Votre mariage',date:'samedi 12 décembre à 10h',lieu:'Bouaké',tenue:'tenue claire',demNoms:true,demGroupes:true,demIdees:false},reponse:null},error:null} : {data:null,error:null}; } if(n==='couv_repondre'){ return {data:window._fail?false:true,error:null}; } return {data:null,error:null}; }})};`;
+(async () => {
+  const srv = http.createServer((q, r) => { let u = q.url.split('?')[0]; fs.readFile(path.join(ROOT, u), (e, d) => { if(e){ r.writeHead(404); r.end(); } else { r.writeHead(200, { 'Content-Type': mime[path.extname(u)] || 'application/octet-stream' }); r.end(d); } }); }).listen(0);
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const run = async (tok, fn) => {
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.route(/^https?:\/\/(?!localhost)/, r => r.request().url().includes('supabase-js') ? r.fulfill({ contentType: 'text/javascript', body: STUB }) : r.fulfill({ contentType: 'text/css', body: '' }));
+    await p.goto('http://localhost:' + srv.address().port + '/couverture.html?t=' + tok); await p.waitForTimeout(500);
+    await fn(p); t('aucune erreur JS', errs.length === 0); if(errs.length) console.log(errs); await p.close();
+  };
+  await run('bon-lien-0123456789abcd', async p => {
+    const tx = await p.locator('#app').innerText();
+    t('titre et infos affichés', /Votre mariage/.test(tx) && /Bouaké/.test(tx) && /tenue claire/.test(tx));
+    t('aucun prix ni mot interne', !/FCFA|prix|Pour moi/i.test(tx));
+    t('3 lignes de personnes au départ', await p.locator('#pers .pr').count() === 3);
+    t('groupes demandés, idées non', await p.locator('textarea').count() === 1);
+    await p.locator('#go').click();
+    t('nom obligatoire', /Indiquez votre nom/.test(await p.locator('#err').innerText()));
+    await p.fill('#nom', 'Awa');
+    await p.locator('#go').click();
+    t('réponse vide refusée', /au moins une personne/.test(await p.locator('#err').innerText()));
+    await p.locator('#pers .pr').nth(0).locator('input').nth(0).fill('Maman');
+    await p.locator('#pers .pr').nth(0).locator('input').nth(1).fill('famille');
+    await p.locator('.btn.s').click();
+    t('ajout d\'une ligne', await p.locator('#pers .pr').count() === 4);
+    await p.locator('textarea').fill('toute la famille');
+    await p.locator('#go').click(); await p.waitForTimeout(300);
+    t('merci affiché', /Merci/.test(await p.locator('#app').innerText()));
+    const c = await p.evaluate(() => window._calls.filter(x => x[0] === 'couv_repondre')[0][1]);
+    t('envoi : jeton, nom, une personne (lignes vides ignorées), groupes', c.p_token === 'bon-lien-0123456789abcd' && c.p_nom === 'Awa' && c.p_personnes.length === 1 && c.p_personnes[0].n === 'Maman' && c.p_groupes === 'toute la famille');
+    await p.locator('.btn.s').click();
+    t('on peut modifier sa réponse (champs gardés)', await p.inputValue('#nom') === 'Awa');
+    await p.evaluate(() => { window._fail = true; });
+    await p.locator('#go').click(); await p.waitForTimeout(300);
+    t('échec d\'envoi : message clair, rien perdu', /Envoi impossible/.test(await p.locator('#err').innerText()) && await p.inputValue('#nom') === 'Awa');
+  });
+  await run('mauvais-lien-0123456789', async p => {
+    t('lien inconnu : page « plus actif »', /n'est plus actif/.test(await p.locator('#app').innerText()));
+  });
+  await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
+})();

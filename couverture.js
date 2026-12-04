@@ -14,6 +14,7 @@
 const CLE = 'hz_couv';
 let DATA = {};           // { [shootId]: { type, moments, personnes, poses, notes, m } }
 let ONG = 'moments', EDIT = false, ID = null, SKIP = [];
+let LIEN = null; // ligne couverture_partage de la séance ouverte (null = pas de lien)
 const E = s => (typeof agEsc === 'function' ? agEsc(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 const ic = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
 const uid = () => Math.random().toString(36).slice(2, 8);
@@ -179,6 +180,73 @@ function vuePoses(f){
     + ajoutLigne('cv-no', 'Ajouter une pose ou une idée de shoot')
     + '<label style="display:block;margin:16px 0 6px;font-size:13px;color:var(--muted)">Notes pour moi (jamais envoyées)</label><textarea class="cv-notes" rows="4" placeholder="Ce que je dois me rappeler, mes inquiétudes, mes idées">' + E(f.notes || '') + '</textarea>';
 }
+// ---------- Formulaire en ligne (table couverture_partage, page couverture.html) ----------
+function urlLien(row){ const base = typeof CLIENT_URL !== 'undefined' ? CLIENT_URL : location.origin; return base + '/couverture.html?t=' + encodeURIComponent(row.token); }
+function infosPubliques(f, s){
+  const o = clf(f), type = String(f.type || (s && s.type) || '').toLowerCase();
+  const nom = type.indexOf('mariage') >= 0 ? 'Votre mariage' : type.indexOf('dot') >= 0 ? 'Votre dot' : 'Votre séance';
+  const d = s && s.date ? new Date(s.date) : null;
+  const h = d && !isNaN(d) && (d.getHours() || d.getMinutes()) ? ' à ' + d.getHours() + 'h' + (d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : '') : '';
+  return { titre: nom, date: o.date && d && !isNaN(d) ? d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + h : '', lieu: o.lieu && s && s.location ? s.location : '',
+    arrivee: o.arrivee || '', tenue: o.tenue || '', autres: o.autres || '', demNoms: !!o.demNoms, demGroupes: !!o.demGroupes, demIdees: !!o.demIdees };
+}
+async function userId(){ try { const { data } = await sb.auth.getUser(); return data && data.user && data.user.id; } catch(e){ return null; } }
+async function chargerLien(id){
+  try {
+    if(typeof sb === 'undefined') return;
+    const { data } = await sb.from('couverture_partage').select('*').eq('shoot_id', String(id)).maybeSingle();
+    if(String(ID) !== String(id)) return;
+    LIEN = data || null; if(document.getElementById('cvCorps')) rendre();
+  } catch(e){ console.warn('couverture lien', e); }
+}
+async function creerLien(){
+  const f = feuille(ID), s = seance(ID); if(!f) return;
+  try {
+    const u = await userId(); if(!u){ if(typeof agToast === 'function') agToast('Connecte-toi pour créer le lien'); return; }
+    const infos = infosPubliques(f, s);
+    if(LIEN){ await sb.from('couverture_partage').update({ actif: true, infos, updated_at: new Date().toISOString() }).eq('id', LIEN.id); LIEN = Object.assign({}, LIEN, { actif: true, infos }); }
+    else {
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(14))).map(x => x.toString(36).padStart(2, '0')).join('').slice(0, 24);
+      const { data, error } = await sb.from('couverture_partage').insert({ user_id: u, shoot_id: String(ID), token, actif: true, infos }).select().maybeSingle();
+      if(error || !data) throw (error || new Error('vide'));
+      LIEN = data;
+    }
+    rendre();
+  } catch(e){ console.warn('couverture creer', e); if(typeof agToast === 'function') agToast('Impossible de créer le lien. Réessaie.'); }
+}
+let _ti = null;
+function majInfosLigne(){
+  if(!LIEN) return; const f = feuille(ID), s = seance(ID), row = LIEN; if(!f) return;
+  clearTimeout(_ti); _ti = setTimeout(async () => { try { const infos = infosPubliques(f, s); row.infos = infos; await sb.from('couverture_partage').update({ infos, updated_at: new Date().toISOString() }).eq('id', row.id); } catch(e){} }, 1200);
+}
+async function majLien(patch){
+  if(!LIEN) return;
+  try { await sb.from('couverture_partage').update(Object.assign({ updated_at: new Date().toISOString() }, patch)).eq('id', LIEN.id); LIEN = Object.assign({}, LIEN, patch); } catch(e){ if(typeof agToast === 'function') agToast('Échec. Réessaie.'); }
+  rendre();
+}
+function ajouterPersonnes(f, l){
+  let n = 0; l.forEach(x => { if(x.n && !f.personnes.some(p => p.n.toLowerCase() === x.n.toLowerCase())){ f.personnes.push(pe(x.n, x.lien || '')); n++; } });
+  if(n) touche(f); return n;
+}
+function blocLien(f){
+  const r = LIEN && LIEN.reponse;
+  if(!LIEN) return '<div class="cv-mom"><div class="cv-mh"><div>Formulaire en ligne</div></div><div style="font-size:13px;color:var(--muted);margin:4px 0 10px">Un lien que ton client ouvre sur son téléphone : il y voit les infos ci-dessous et remplit ses noms, ses groupes et ses idées lui-même. Sa réponse arrive ici.</div><button class="cv-lien-new" style="width:100%;min-height:48px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#000);font-weight:700">Créer le lien du formulaire</button></div>';
+  let h = '<div class="cv-mom"><div class="cv-mh"><div>Formulaire en ligne</div><span>' + (LIEN.actif ? 'Lien actif' : 'Lien coupé') + '</span></div>'
+    + '<input class="cv-lien" readonly value="' + E(urlLien(LIEN)) + '" onclick="this.select()">'
+    + '<div class="cv-nav" style="margin-top:8px">' + (LIEN.actif ? '<button class="cv-lien-copy">Copier le lien</button><button class="cv-lien-off">Couper le lien</button>' : '<button class="p cv-lien-on">Réactiver le lien</button>') + '</div></div>';
+  if(r){
+    const ps = r.personnes || [];
+    h += '<div class="cv-mom' + (LIEN.lu === false ? '" style="border-color:var(--accent)' : '') + '"><div class="cv-mh"><div>Réponse de ' + E(r.nom || 'ton client') + '</div><span>' + (LIEN.lu === false ? 'Nouvelle' : 'Vue') + '</span></div>'
+      + (ps.length ? ps.map(x => '<div class="cv-it" style="cursor:default"><span class="cv-t">' + E(x.n) + '</span><span class="cv-tag">' + E(x.lien) + '</span></div>').join('') : '<div style="font-size:13px;color:var(--muted)">Aucun nom donné.</div>')
+      + (r.groupes ? '<div style="margin-top:8px;font-size:13px"><b>Groupes voulus</b><div style="white-space:pre-wrap;color:var(--muted)">' + E(r.groupes) + '</div></div>' : '')
+      + (r.idees ? '<div style="margin-top:8px;font-size:13px"><b>Ses idées</b><div style="white-space:pre-wrap;color:var(--muted)">' + E(r.idees) + '</div></div>' : '')
+      + '<div class="cv-nav" style="flex-wrap:wrap">' + (ps.length ? '<button class="p cv-rf-pers" style="flex:1 1 100%">Ajouter les personnes à ma liste</button>' : '')
+      + ((r.groupes || r.idees) ? '<button class="cv-rf-notes" style="flex:1 1 100%">Mettre groupes et idées dans mes notes</button>' : '')
+      + (LIEN.lu === false ? '<button class="cv-rf-vu" style="flex:1 1 100%">Marquer comme vue</button>' : '') + '</div></div>';
+  }
+  return h;
+}
+
 // ---------- Partie pour le client (message à envoyer, jamais de prix ni de notes) ----------
 const CL0 = { date: true, lieu: true, arrivee: '', tenue: '', autres: '', demNoms: true, demGroupes: true, demIdees: false };
 function clf(f){ if(!f.cl) f.cl = Object.assign({}, CL0); return f.cl; }
@@ -195,6 +263,7 @@ function message(f, s){
   if(o.tenue) l.push('- Tenue et consignes : ' + o.tenue);
   if(o.autres) l.push(o.autres);
   const q = [];
+  if(LIEN && LIEN.actif){ l.push('', 'Pour bien préparer la couverture, merci de remplir ce petit formulaire (2 minutes) : ' + urlLien(LIEN)); l.push('', 'Merci !'); return l.join('\n'); }
   if(o.demNoms) q.push('Les noms des personnes importantes à photographier, avec leur lien (par exemple : maman, témoin, grand-père).');
   if(o.demGroupes) q.push('Les photos de groupe que vous voulez (famille, amis, collègues...).');
   if(o.demIdees) q.push('Vos idées ou photos d\'inspiration.');
@@ -206,7 +275,7 @@ function vueClient(f, s){
   const o = clf(f), c = clientDe(s);
   const ck = (k, t) => '<label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"><input type="checkbox" class="cv-cf" data-k="' + k + '"' + (o[k] ? ' checked' : '') + ' style="width:22px;height:22px;flex:none;margin:0">' + t + '</label>';
   const tx = (k, t, ph) => '<label style="display:block;font-size:13px;color:var(--muted);margin:10px 0 4px">' + t + '</label><input class="cv-cf" data-k="' + k + '" value="' + E(o[k]) + '" placeholder="' + E(ph) + '">';
-  return '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Ce que tu envoies' + (c ? ' à ' + E(c.name) : '') + '. Rien de ta partie privée n\'est dedans : ni prix, ni notes.</div>'
+  return blocLien(f) + '<div style="font-size:13px;color:var(--muted);margin:14px 0 8px">Ce que tu envoies' + (c ? ' à ' + E(c.name) : '') + '. Rien de ta partie privée n\'est dedans : ni prix, ni notes.</div>'
     + ck('date', 'Date et heure') + ck('lieu', 'Lieu')
     + tx('arrivee', 'Heure d\'arrivée (facultatif)', 'Ex : 8h30') + tx('tenue', 'Tenue et consignes (facultatif)', 'Ex : tenue claire, être prêts à 9h') + tx('autres', 'Autre ligne (facultatif)', 'Ex : prévoir 15 minutes de photos de couple')
     + '<div style="font-size:13px;color:var(--muted);margin:12px 0 2px">Ce que je lui demande</div>'
@@ -228,7 +297,7 @@ function rendre(){
   const s = seance(ID), el = document.getElementById('cvCorps'); if(!el) return;
   const corps = ONG === 'personnes' ? vuePersonnes(f) : ONG === 'poses' ? vuePoses(f) : ONG === 'client' ? vueClient(f, s) : vueMoments(f);
   el.innerHTML = entete(f, s)
-    + '<div class="cv-tabs">' + [['moments', 'Moments'], ['personnes', 'Personnes'], ['poses', 'Poses'], ['client', 'Client']].map(a => '<button data-o="' + a[0] + '" class="' + (ONG === a[0] ? 'on' : '') + '">' + a[1] + '</button>').join('') + '</div>'
+    + '<div class="cv-tabs">' + [['moments', 'Moments'], ['personnes', 'Personnes'], ['poses', 'Poses'], ['client', 'Client']].map(a => '<button data-o="' + a[0] + '" class="' + (ONG === a[0] ? 'on' : '') + '">' + a[1] + (a[0] === 'client' && LIEN && LIEN.lu === false ? ' <i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);vertical-align:middle"></i>' : '') + '</button>').join('') + '</div>'
     + corps
     + (ONG === 'client' ? '' : '<div class="cv-nav"><button class="cv-edit">' + (EDIT ? 'Terminé' : 'Modifier') + '</button><button class="p cv-jour">Mode Jour J</button></div>');
 }
@@ -267,6 +336,13 @@ function actions(ev){
   const t = ev.target;
   const bt = t.closest('button'); const cl = bt ? bt.classList : null;
   if(bt && bt.dataset.o && bt.parentNode.classList.contains('cv-tabs')){ ONG = bt.dataset.o; return rendre(); }
+  if(cl && cl.contains('cv-lien-new')){ creerLien(); return; }
+  if(cl && cl.contains('cv-lien-copy')){ try { navigator.clipboard.writeText(urlLien(LIEN)); } catch(e){} if(typeof agToast === 'function') agToast('Lien copié'); return; }
+  if(cl && cl.contains('cv-lien-off')){ majLien({ actif: false }); return; }
+  if(cl && cl.contains('cv-lien-on')){ majLien({ actif: true }); return; }
+  if(cl && cl.contains('cv-rf-vu')){ majLien({ lu: true }); return; }
+  if(cl && cl.contains('cv-rf-pers')){ const n = ajouterPersonnes(f, (LIEN.reponse.personnes || []).map(x => ({ n: x.n, lien: x.lien }))); if(typeof agToast === 'function') agToast(n ? n + ' personne' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') : 'Déjà dans ta liste'); if(n){ ONG = 'personnes'; rendre(); } return; }
+  if(cl && cl.contains('cv-rf-notes')){ const r = LIEN.reponse || {}; f.notes = (f.notes ? f.notes + '\n\n' : '') + 'Réponse de ' + (r.nom || 'mon client') + (r.groupes ? '\nGroupes : ' + r.groupes : '') + (r.idees ? '\nIdées : ' + r.idees : ''); touche(f); if(typeof agToast === 'function') agToast('Ajouté à tes notes'); return; }
   if(cl && cl.contains('cv-copy')){ const v = document.querySelector('#agCouv .cv-msg').value; try { navigator.clipboard.writeText(v); } catch(e){} if(typeof agToast === 'function') agToast('Message copié'); return; }
   if(cl && cl.contains('cv-wa')){ const v = document.querySelector('#agCouv .cv-msg').value, c = clientDe(seance(ID)), n = numWa(c && c.phone); window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(v), '_blank'); if(!n && typeof agToast === 'function') agToast('Pas de numéro : choisis le contact dans WhatsApp'); return; }
   if(cl && cl.contains('cv-rep-ok')){
@@ -311,7 +387,7 @@ function saisies(ev){
   const f = feuille(ID); if(!f) return; const t = ev.target;
   if(t.classList.contains('cv-cf')){
     const o = clf(f), k = t.dataset.k; o[k] = t.type === 'checkbox' ? t.checked : t.value; touche(f);
-    const m = document.querySelector('#agCouv .cv-msg'); if(m) m.value = message(f, seance(ID)); return;
+    const m = document.querySelector('#agCouv .cv-msg'); if(m) m.value = message(f, seance(ID)); majInfosLigne(); return;
   }
   if(t.classList.contains('cv-notes')){ f.notes = t.value; touche(f); }
   if(t.classList.contains('cv-mn') || t.classList.contains('cv-mt')){
@@ -323,13 +399,14 @@ function saisies(ev){
 function ouvrir(id){
   if(typeof agSheet !== 'function') return;
   chargerDistant();
-  ID = id; ONG = 'moments'; EDIT = false; SKIP = [];
+  ID = id; ONG = 'moments'; EDIT = false; SKIP = []; LIEN = null;
   const f = feuille(id, true); if(!f) return;
   const bg = agSheet('agCouv', CSS + '<div id="cvCorps"></div>');
   bg.addEventListener('click', actions);
   bg.addEventListener('input', saisies);
   bg.addEventListener('change', saisies);
   rendre();
+  chargerLien(id);
 }
 function bouton(s){
   if(!s) return '';
