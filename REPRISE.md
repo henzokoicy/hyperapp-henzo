@@ -348,3 +348,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Le theme est lu dans `user_settings.user_preferences.theme`. Le type est deduit du texte du bouton (`themeDe`, defaut : note).
 - Fonctions Supabase : check-reminders v13, journee-notifs v7, notifier v13, send-notifications v9.
 - Retour en arriere : remettre `notif-banniere.png` dans `chrome_web_image`.
+
+## 45. Notifications : vue repliee et popup (APK 1.2)
+- Grande icone coloree par type et theme : `icon-<theme>-<type>.png` (visible sans deplier la notification). Fonctions : check-reminders v14, journee-notifs v8, notifier v14, send-notifications v10.
+- APK 1.2 (versionCode 3) : `HenzoDelegationService` range les notifications dans un canal "Henzo Studio alertes" d'importance haute (popup, son, vibration). Nouveau nom de canal, donc pas besoin de desinstaller l'ancien.
+- La grande banniere ne s'affiche que depliee : limite d'Android, on ne peut pas la forcer.
+- Le popup depend aussi des reglages du telephone (ne pas deranger, economie de batterie).
