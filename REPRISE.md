@@ -454,3 +454,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 
 ## 61. Interrupteur « Couverture : réponse du client » (outils.js v47)
 - Réglages > Notifications : nouvel interrupteur (clé `notifs.couverture.on`, lue par la fonction `notifier`). Test : tests/test_notif_couverture.js.
+
+## 62. Couverture : mes modèles et modèles par mots-clés (couverture.js v5)
+- Mode Modifier > « Mes modèles » : enregistrer la feuille (sans coches), « Ajouter » (complète sans rien effacer, sans doublon), supprimer. Un modèle dont le nom = le type de séance se met tout seul sur les nouvelles séances. Gardé dans localStorage `hz_couv_modeles` + `user_preferences.couv_modeles`.
+- Mots-clés : fête/anniversaire/baptême/événement... = modèle « fête » ; shooting/portrait/couple/grossesse/famille/mode... = modèle studio ; sinon feuille vide.
+- Reste (non fait, décidé avec Henzo si besoin) : supprimer du stockage les photos retirées par le client ; liens de notification serveur vers superapp.henzostudio.com (ils s'ouvrent déjà dans l'app avec l'APK 1.7) ; lien Couverture <-> checklist matériel.

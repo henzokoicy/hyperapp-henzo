@@ -12,7 +12,7 @@
 (function(){
 'use strict';
 const CLE = 'hz_couv';
-let DATA = {};           // { [shootId]: { type, moments, personnes, poses, notes, m } }
+let DATA = {}, MODELES = {};           // { [shootId]: { type, moments, personnes, poses, notes, m } }
 let ONG = 'moments', EDIT = false, ID = null, SKIP = [];
 let LIEN = null; // ligne couverture_partage de la séance ouverte (null = pas de lien)
 const E = s => (typeof agEsc === 'function' ? agEsc(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -23,8 +23,16 @@ const mo = (nom, heure, items) => ({ id: uid(), nom, heure: heure || '', lieu: '
 const pe = (n, lien) => ({ id: uid(), n, lien: lien || '', quand: '', done: false });
 
 // ---------- Modèles ----------
+function copieModele(m){
+  const nid = () => uid();
+  return { moments: (m.moments || []).map(x => ({ id: nid(), nom: x.nom, heure: x.heure || '', lieu: x.lieu || '', items: (x.items || []).map(y => ({ id: nid(), t: y.t, tag: y.tag || '', done: false })) })),
+    personnes: (m.personnes || []).map(x => ({ id: nid(), n: x.n, lien: x.lien || '', quand: x.quand || '', done: false })),
+    poses: (m.poses || []).map(x => ({ id: nid(), t: x.t, tag: x.tag || '', done: false })) };
+}
 function modele(type){
   const t = String(type || '').toLowerCase();
+  const perso = Object.keys(MODELES).find(k => k.toLowerCase() === t && t);
+  if(perso) return copieModele(MODELES[perso]);
   if(t.indexOf('mariage') >= 0) return {
     moments: [
       mo('Préparatifs', '', [['Robe sur cintre', 'détail'], ['Bagues, bouquet, chaussures', 'détail'], ['Maquillage et coiffure', ''], ['Portrait de la mariée', ''], ['Portrait du marié', '']]),
@@ -67,12 +75,22 @@ function modele(type){
     ],
     personnes: [], poses: []
   };
+  if(/bapt|anniv|f[eê]te|[eé]v[eé]nement|soir[eé]e|conf[eé]rence|bapt[eê]me|communion|fian/.test(t)) return {
+    moments: [
+      mo('Arrivée des invités', '', [['Entrée et accueil', 'large'], ['Décor et table', 'détail']]),
+      mo('Temps fort', '', [['Le moment principal', ''], ['Réactions des invités', '']]),
+      mo('Photos de groupe', '', [['Famille', ''], ['Amis', '']]),
+      mo('Gâteau et discours', '', [['Gâteau', 'détail'], ['Discours', ''], ['Bougies', 'vidéo']]),
+      mo('Ambiance', '', [['Danse', 'vidéo'], ['Rires et moments sur le vif', '']])
+    ], personnes: [pe('La personne fêtée', 'Invité d\'honneur'), pe('Famille proche', 'Famille')], poses: [] };
+  if(/shoot|portrait|couple|grossesse|b[eé]b[eé]|naissance|mode|famille|mannequin|marque|produit/.test(t)) return modele('shooting studio');
   return { moments: [mo('Moment 1', '', [])], personnes: [], poses: [] };
 }
 
 // ---------- Mémoire ----------
 let _t = null;
-function lire(){ try { DATA = JSON.parse(localStorage.getItem(CLE) || '{}') || {}; } catch(e){ DATA = {}; } }
+function lire(){ try { DATA = JSON.parse(localStorage.getItem(CLE) || '{}') || {}; } catch(e){ DATA = {}; } try { MODELES = JSON.parse(localStorage.getItem('hz_couv_modeles') || '{}') || {}; } catch(e){ MODELES = {}; } }
+function ecrireModeles(){ try { localStorage.setItem('hz_couv_modeles', JSON.stringify(MODELES)); } catch(e){} clearTimeout(_t); _t = setTimeout(distant, 1500); }
 function ecrire(){
   try { localStorage.setItem(CLE, JSON.stringify(DATA)); } catch(e){}
   clearTimeout(_t); _t = setTimeout(distant, 1500);
@@ -82,7 +100,7 @@ async function distant(){
     if(typeof sb === 'undefined') return;
     const { data: u } = await sb.auth.getUser(); const id = u && u.user && u.user.id; if(!id) return;
     const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', id).maybeSingle();
-    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { couvertures: DATA });
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { couvertures: DATA, couv_modeles: MODELES });
     if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
     else await sb.from('user_settings').upsert({ user_id: id, user_preferences: prefs }, { onConflict: 'user_id' });
   } catch(e){ console.warn('couverture', e); }
@@ -93,6 +111,8 @@ async function chargerDistant(){
   try {
     const { data: u } = await sb.auth.getUser(); const id = u && u.user && u.user.id; if(!id){ _chg = false; return; }
     const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', id).maybeSingle();
+    const rm = data && data.user_preferences && data.user_preferences.couv_modeles;
+    if(rm && typeof rm === 'object'){ Object.keys(rm).forEach(k => { if(!MODELES[k]) MODELES[k] = rm[k]; }); try { localStorage.setItem('hz_couv_modeles', JSON.stringify(MODELES)); } catch(e){} }
     const r = data && data.user_preferences && data.user_preferences.couvertures;
     if(r && typeof r === 'object'){
       Object.keys(r).forEach(k => { if(!DATA[k] || (r[k].m || 0) > (DATA[k].m || 0)) DATA[k] = r[k]; });
@@ -155,6 +175,13 @@ function entete(f, s){
 function ajoutLigne(cls, ph){
   return '<div class="cv-add"><input class="' + cls + '" placeholder="' + E(ph) + '"><button class="' + cls + '-ok">Ajouter</button></div>';
 }
+function blocModeles(){
+  const k = Object.keys(MODELES);
+  return '<div class="cv-mom"><div class="cv-mh"><div>Mes modèles</div><span>à réutiliser</span></div>'
+    + '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Enregistre cette feuille pour la réutiliser. Si le nom du modèle est le même que le type de séance, il se met tout seul sur les nouvelles séances.</div>'
+    + (k.length ? k.map(n => '<div class="cv-it" data-mod="' + E(n) + '" style="cursor:default"><span class="cv-t">' + E(n) + '</span><button class="cv-mod-use" style="margin-left:auto;width:auto;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:inherit;font-weight:700">Ajouter</button><button class="cv-del" data-act="delmod" aria-label="Supprimer ce modèle">×</button></div>').join('') : '')
+    + '<div class="cv-add"><input class="cv-modn" placeholder="Nom du modèle (ex : Shooting humain extérieur)"><button class="cv-mod-save">Enregistrer</button></div></div>';
+}
 function vueMoments(f){
   const ms = f.moments || [];
   return ms.map(m => '<div class="cv-mom" data-m="' + m.id + '"><div class="cv-mh">'
@@ -164,7 +191,7 @@ function vueMoments(f){
       + (m.items || []).map(x => '<div class="cv-it ' + (x.done ? 'd' : '') + '" data-i="' + x.id + '"><div class="cv-ck ' + (x.done ? 'on' : '') + '"></div><span class="cv-t">' + E(x.t) + '</span>'
         + (EDIT ? '<button class="cv-del" data-act="deli" aria-label="Retirer">×</button>' : (x.tag ? '<span class="cv-tag">' + E(x.tag) + '</span>' : '')) + '</div>').join('')
       + (EDIT ? ajoutLigne('cv-ni', 'Ajouter une photo à faire') : '') + '</div>').join('')
-    + (EDIT ? '<div class="cv-add"><input class="cv-nm" placeholder="Nouveau moment (ex : Cocktail)"><button class="cv-nm-ok">Ajouter</button></div>' : '');
+    + (EDIT ? '<div class="cv-add"><input class="cv-nm" placeholder="Nouveau moment (ex : Cocktail)"><button class="cv-nm-ok">Ajouter</button></div>' + blocModeles() : '');
 }
 function vuePersonnes(f){
   const ps = f.personnes || [];
@@ -365,6 +392,19 @@ function actions(ev){
   const t = ev.target;
   const bt = t.closest('button'); const cl = bt ? bt.classList : null;
   if(bt && bt.dataset.o && bt.parentNode.classList.contains('cv-tabs')){ ONG = bt.dataset.o; return rendre(); }
+  if(cl && cl.contains('cv-mod-save')){
+    const n = document.querySelector('#agCouv .cv-modn').value.trim(); if(!n){ if(typeof agToast === 'function') agToast('Donne un nom au modèle'); return; }
+    MODELES[n] = copieModele(f); ecrireModeles(); if(typeof agToast === 'function') agToast('Modèle « ' + n + ' » enregistré'); return rendre();
+  }
+  if(cl && cl.contains('cv-mod-use')){
+    const n = bt.closest('.cv-it').dataset.mod, m = MODELES[n]; if(!m) return;
+    const c = copieModele(m); let a = 0;
+    c.moments.forEach(x => { const ex = f.moments.find(y => y.nom.toLowerCase() === x.nom.toLowerCase()); if(ex){ x.items.forEach(i => { if(!ex.items.some(z => z.t.toLowerCase() === i.t.toLowerCase())){ ex.items.push(i); a++; } }); } else { f.moments.push(x); a += x.items.length || 1; } });
+    c.personnes.forEach(x => { if(!f.personnes.some(y => y.n.toLowerCase() === x.n.toLowerCase())){ f.personnes.push(x); a++; } });
+    c.poses.forEach(x => { if(!f.poses.some(y => y.t.toLowerCase() === x.t.toLowerCase())){ f.poses.push(x); a++; } });
+    touche(f); if(typeof agToast === 'function') agToast(a ? 'Modèle ajouté (rien n\'est effacé)' : 'Déjà tout dans la feuille'); return rendre();
+  }
+  if(bt && bt.dataset.act === 'delmod'){ delete MODELES[bt.closest('.cv-it').dataset.mod]; ecrireModeles(); return rendre(); }
   if(cl && cl.contains('cv-lien-new')){ creerLien(); return; }
   if(cl && cl.contains('cv-lien-copy')){ try { navigator.clipboard.writeText(urlLien(LIEN)); } catch(e){} if(typeof agToast === 'function') agToast('Lien copié'); return; }
   if(cl && cl.contains('cv-lien-off')){ majLien({ actif: false }); return; }
@@ -445,5 +485,5 @@ function bouton(s){
 }
 
 lire();
-window.agCouverture = { ouvrir, bouton, modele, feuille: id => DATA[id], bilan, suivantes: id => suivantes(feuille(id)) };
+window.agCouverture = { ouvrir, bouton, modele, modeles: () => MODELES, feuille: id => DATA[id], bilan, suivantes: id => suivantes(feuille(id)) };
 })();

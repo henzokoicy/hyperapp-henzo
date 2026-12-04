@@ -18,7 +18,7 @@ function qb(rows){ let f = []; const q = {
 const sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, from: t => qb(t === 'mood_boards' ? window._boards : t === 'mood_images' ? window._mimgs : window._rows), storage: { from: () => ({ getPublicUrl: p => ({ data: { publicUrl: 'https://x.test/' + p } }) }) } };
 const CLIENT_URL = 'https://superapp.henzostudio.com';
 let clients=[{id:1,name:'Awa Koné',phone:'07 07 07 07 07'}];
-let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',location:'Bouaké'},{id:11,type:'Shooting Studio',client_id:1,date:'2099-12-13T10:00:00'},{id:12,type:'Autre',client_id:1,date:'2099-12-14T10:00:00'}];
+let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',location:'Bouaké'},{id:11,type:'Shooting Studio',client_id:1,date:'2099-12-13T10:00:00'},{id:12,type:'Autre',client_id:1,date:'2099-12-14T10:00:00'},{id:13,type:'Shooting humain extérieur',client_id:1,date:'2099-12-15T10:00:00'},{id:14,type:'Anniversaire',client_id:1,date:'2099-12-16T10:00:00'},{id:15,type:'Portrait pro',client_id:1,date:'2099-12-17T10:00:00'}];
 </script><script src="/couverture.js"></script>`;
 (async () => {
   const srv = http.createServer((q, r) => { if(q.url.startsWith('/couverture.js')){ r.setHeader('content-type','text/javascript'); r.end(fs.readFileSync(ROOT+'/couverture.js')); } else { r.setHeader('content-type','text/html'); r.end(PAGE); } }).listen(0);
@@ -152,6 +152,29 @@ let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',locatio
   t('lien coupé', await p.evaluate(() => window._rows[0].actif) === false);
   await p.locator('.cv-lien-on').click(); await p.waitForTimeout(100);
   t('lien réactivé', await p.evaluate(() => window._rows[0].actif) === true);
+  // Types voisins : modèles par mots-clés
+  const kw = await p.evaluate(() => ({ an: agCouverture.modele('Anniversaire enfant').moments.map(x => x.nom), po: agCouverture.modele('Portrait pro').moments.map(x => x.nom), ba: agCouverture.modele('Baptême').moments.length, in: agCouverture.modele('Chose bizarre').moments.length }));
+  t('anniversaire : modèle fête', kw.an.indexOf('Gâteau et discours') >= 0 && kw.ba === 5);
+  t('portrait : modèle studio', kw.po.indexOf('Portraits') >= 0);
+  t('type inconnu : feuille vide', kw.in === 1);
+  // Mes modèles : enregistrer, reprendre tout seul sur le même type, ajouter, supprimer
+  await p.evaluate(() => agCouverture.ouvrir(11));
+  await p.locator('.cv-edit').click();
+  await p.fill('.cv-nm', 'Humain extérieur'); await p.locator('.cv-nm-ok').click();
+  await p.fill('.cv-modn', 'Shooting humain extérieur'); await p.locator('.cv-mod-save').click();
+  t('modèle enregistré sur l\'appareil', await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hz_couv_modeles'))).join()) === 'Shooting humain extérieur');
+  t('modèle sans coches', await p.evaluate(() => JSON.parse(localStorage.getItem('hz_couv_modeles'))['Shooting humain extérieur'].moments.every(m => m.items.every(i => i.done === false))));
+  await p.evaluate(() => agCouverture.ouvrir(13));
+  t('nouvelle séance du même type : le modèle se met tout seul', await p.evaluate(() => agCouverture.feuille(13).moments.some(m => m.nom === 'Humain extérieur')));
+  await p.evaluate(() => agCouverture.ouvrir(12));
+  await p.locator('.cv-edit').click();
+  const avantM = await p.evaluate(() => agCouverture.feuille(12).moments.length);
+  await p.locator('.cv-mod-use').click();
+  t('« Ajouter » complète sans rien effacer', await p.evaluate(() => agCouverture.feuille(12).moments.length) > avantM && await p.evaluate(() => agCouverture.feuille(12).moments.some(m => m.nom === 'Moment 1')));
+  await p.locator('.cv-mod-use').click();
+  t('2e ajout : pas de doublon', await p.evaluate(() => agCouverture.feuille(12).moments.filter(m => m.nom === 'Humain extérieur').length) === 1);
+  await p.locator('[data-act="delmod"]').click();
+  t('modèle supprimé', await p.evaluate(() => Object.keys(agCouverture.modeles()).length) === 0);
   t('aucune erreur JS', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();
