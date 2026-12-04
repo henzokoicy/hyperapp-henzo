@@ -315,3 +315,11 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Carte d'accueil : s'il y a PLUSIEURS checklists à vérifier, elle dit « N checklists à vérifier » et ouvre une liste (`prRetoursListe`).
 - Aucun SQL : on réutilise la table `reminders`. Test : 127 contrôles. Non vérifiable d'ici : l'arrivée réelle des notifications sur le téléphone.
 
+
+## 40. Look des notifications (serveur Supabase)
+- Les notifications sont envoyees par 4 fonctions Supabase (pas dans ce depot) : `check-reminders` (rappels de checklist, coach, marketing...), `journee-notifs`, `notifier`, `send-notifications`. Chacune a sa propre fonction `push()` qui parle a OneSignal.
+- Ajoute le 4 dec 2026 (accord de Henzo) : logo `icon-192.png`, petite icone `notif-badge.png`, grande image `notif-banniere.png` (fichiers a la racine du site), et un bouton (ex. « Ouvrir la checklist »). `push(email, titre, texte, url, bouton)`.
+- Rappels de checklist (table `reminders`, type « Préparation ») : le titre de l'evenement devient le titre de la notification (texte coupe sur le premier « : »).
+- Versions avant changement : check-reminders v10, journee-notifs v4, notifier v9, send-notifications v5. Retour en arriere = remettre l'ancien `push()` (titre + texte + url + priority seulement, sans chrome_web_icon / chrome_web_badge / chrome_web_image / web_buttons).
+- Impossible a changer : la ligne « Chrome • site • Désabonner » (dessinee par Android). Pas de bouton « Plus tard » (un bouton OneSignal ouvre toujours un lien). Vibration non reglable via OneSignal.
+- Non verifie : le rendu reel sur le telephone.
