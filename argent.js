@@ -1458,6 +1458,7 @@ function agSideDo(k){
     coffre: () => window.CF ? (window.CF.open(), true) : false,
     notifs: () => typeof otNotifs === 'function' ? (otNotifs(), true) : false,
     data: () => typeof otOpenData === 'function' ? (otOpenData(), true) : false,
+    stockage: () => window.agStockage ? (window.agStockage.ouvrir(), true) : false,
     perso: () => call(window.nsOuvrir),
     vision: () => call(window.visionOuvrir),
     aide: () => call(window.caOuvrir),
@@ -1567,7 +1568,7 @@ function agBuildSide(){
     ${item('ia')}
     <div class="ag-side-foot">
       ${grp('reglages', 'Réglages et aide',
-        tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('ns-side', 'palette', 'Personnaliser', 'perso') +
+        tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('st-side', 'copy', 'Stockage', 'stockage') + tool('ns-side', 'palette', 'Personnaliser', 'perso') +
         `<button class="ag-side-it" onclick="agOpenThemes()"><span class="si">${agIcon('palette', 18)}</span><span class="sl">Thème</span></button>` +
         tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('lg-side', 'bulb', 'Légende des boutons', 'legende') + tool('ca-side', 'info', 'Centre d\'aide', 'aide') +
         `<button class="ag-side-it" onclick="typeof openProfileModal==='function'&&openProfileModal()"><span class="si">${agIcon('user', 18)}</span><span class="sl">Mon profil</span></button>`, false)}
@@ -1658,7 +1659,7 @@ function agFixDrawer(){
       + grp('outils', 'Fichiers et liens', tool('hc-drawer', 'cloud', 'Fichiers', 'files') + tool('lk-drawer', 'link', 'Mes liens', 'liens') + tool('lc-drawer', 'image', 'Lecteur d\'images', 'lecteur') + tool('cf-drawer', 'key', 'Coffre-fort', 'coffre'), true)
       + tab('ia')
       + grp('reglages', 'Réglages et aide',
-          tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('ns-drawer', 'palette', 'Personnaliser', 'perso')
+          tool('ot-nt-btn', 'bell', 'Notifications', 'notifs') + tool('ot-data-btn', 'shield', 'Mes données', 'data') + tool('st-drawer', 'copy', 'Stockage', 'stockage') + tool('ns-drawer', 'palette', 'Personnaliser', 'perso')
           + `<button class="drawer-nav ag-theme-btn" type="button" onclick="if(typeof closeDrawer==='function')closeDrawer();agOpenThemes()"><span class="nav-icon">${agIcon('palette', 16)}</span><span>Thème</span></button>`
           + tool('hz-vision-btn', 'target', 'Vision', 'vision') + tool('lg-drawer', 'bulb', 'Légende des boutons', 'legende') + tool('ca-drawer', 'info', 'Centre d\'aide', 'aide'), false);
     sec.addEventListener('toggle', () => {

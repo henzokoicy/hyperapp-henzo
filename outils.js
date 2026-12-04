@@ -331,6 +331,7 @@ async function otOpenData(){
   OT.lastBackupAt = list[0] ? list[0].created_at : null;
   agSheet('otData', `
     <h3>Mes données</h3>
+    <button class="btn-secondary" style="width:100%;margin-bottom:10px" onclick="agStockage.ouvrir()">Stockage : voir l'espace utilisé et libérer de la place</button>
     <button class="btn-secondary" style="width:100%;margin-bottom:10px" onclick="agCorbeille.ouvrir()">Corbeille : récupérer ce que j'ai supprimé<span class="cb-nb"></span></button>
     <div class="ag-hint" style="margin-top:0">Une sauvegarde contient TOUT ton panel : argent, comptes, coffres, séances, clients, notes, promos, tarifs, moodboards et réglages (sauf ta clé IA et ton mot de passe galerie).</div>
     <h4 class="crm-h4">Sauvegarder maintenant</h4>

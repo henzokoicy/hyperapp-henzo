@@ -459,3 +459,11 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Mode Modifier > « Mes modèles » : enregistrer la feuille (sans coches), « Ajouter » (complète sans rien effacer, sans doublon), supprimer. Un modèle dont le nom = le type de séance se met tout seul sur les nouvelles séances. Gardé dans localStorage `hz_couv_modeles` + `user_preferences.couv_modeles`.
 - Mots-clés : fête/anniversaire/baptême/événement... = modèle « fête » ; shooting/portrait/couple/grossesse/famille/mode... = modèle studio ; sinon feuille vide.
 - Reste (non fait, décidé avec Henzo si besoin) : supprimer du stockage les photos retirées par le client ; liens de notification serveur vers superapp.henzostudio.com (ils s'ouvrent déjà dans l'app avec l'APK 1.7) ; lien Couverture <-> checklist matériel.
+
+## 63. Réglages > Stockage (stockage.js v2, supabase/stockage.sql, argent.js v156, outils.js v48)
+- Entrée « Stockage » dans Réglages (menu latéral et tiroir) + bouton en haut de « Mes données ».
+- Résumé (fichiers en ligne, données, repères du forfait gratuit 1 Go / 500 Mo : à vérifier avec Henzo), analyse (anciennes sauvegardes au-delà des 5 récentes, photos que plus rien n'utilise, corbeille, cache du téléphone), détails (moodboard, marketing, preuves, sauvegardes, données par catégorie, téléphone), sélection + confirmation + libération.
+- Protégés (jamais proposés) : preuves de paiement, logo de marque, 5 sauvegardes récentes, photos utilisées. Suppression des fichiers moodboard => lignes mood_images liées supprimées ; marketing => mk_media.
+- Serveur : fonction `stockage_resume()` (lecture seule, compte connecté) + politique de suppression des fichiers client/couv de ses propres liens (`moodboard_delete_clientfiles`). Appliqué sur Supabase.
+- Test : tests/test_stockage.js (25, faux serveur). Non essayé : une vraie suppression sur le compte de Henzo.
+- Pas fait : calcul exact de la place des index de la base (on affiche la taille des données), forfait réel.
