@@ -1,1 +1,1 @@
-<resources><string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://hyperapp-henzo.vercel.app\"}}]</string></resources>
+<resources><string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://superapp.henzostudio.com\"}}]</string></resources>
