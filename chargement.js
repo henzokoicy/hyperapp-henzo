@@ -30,7 +30,7 @@
     }).observe(document.documentElement, { childList: true, subtree: true });
   } catch(e){}
   function fichiers(){            // 0 à 1 ; vaut 1 seulement quand plus rien n'arrive depuis un moment
-    if(document.readyState === 'complete' && fait >= total && performance.now() - dernier > 250) return 1;
+    if(document.readyState === 'complete' && fait >= total && performance.now() - dernier > 120) return 1;
     return Math.min(0.97, fait / Math.max(total, ATTENDU));
   }
 
@@ -45,7 +45,7 @@
     var p = Math.round(100 * (0.5 * sp + 0.5 * dp));
     if(p > cible) cible = Math.min(100, p);                       // ne redescend jamais
     var ecart = cible - affiche;
-    if(ecart > 0.05) affiche += donneesFinies ? Math.max(2, ecart * 0.35) : Math.max(0.25, ecart * 0.12); else affiche = cible;   // tout est prêt : on finit vite
+    if(ecart > 0.05) affiche += donneesFinies ? Math.max(8, ecart * 0.7) : Math.max(1.5, ecart * 0.3); else affiche = cible;   // tout est prêt : on finit vite
     var v = Math.round(affiche);
     if(nb && nb.textContent !== String(v)) nb.textContent = v;
     if(fill) fill.style.width = affiche.toFixed(1) + '%';
@@ -55,7 +55,7 @@
     if(donneesFinies && sp >= 1){
       cible = 100;
       if(txt) txt.textContent = 'C\'est prêt';
-      if(affiche >= 99.5) return sortir(false);
+      return sortir(false);   // tout est prêt : on ferme tout de suite, sans attendre que la barre arrive au bout
     }
     requestAnimationFrame(dessiner);
   }
@@ -64,7 +64,7 @@
     sorti = true;
     if(!vite){ if(nb) nb.textContent = '100'; if(fill) fill.style.width = '100%'; }   // écran de connexion : on ne montre pas 100 % pour rien
     el.classList.add('sortie');
-    setTimeout(function(){ el.classList.add('hidden'); el.classList.remove('sortie'); }, 380);
+    setTimeout(function(){ el.classList.add('hidden'); el.classList.remove('sortie'); }, 180);
   }
 
   window.hzChargement = {
@@ -77,10 +77,10 @@
     fin: function(vite){
       if(vite){ sortir(true); return; }
       dp = 1; donneesFinies = true; tFin = performance.now();
-      setTimeout(function(){ if(!sorti) sortir(false); }, 8000);   // ne bloque jamais (fichiers lents, onglet en arrière-plan...)
+      setTimeout(function(){ if(!sorti) sortir(false); }, 3000);   // ne bloque jamais (fichiers lents, onglet en arrière-plan...)
     }
   };
-  setTimeout(function(){ if(!sorti) sortir(true); }, 20000);        // sécurité absolue
+  setTimeout(function(){ if(!sorti) sortir(true); }, 10000);        // sécurité absolue
   etapeTxt = 'Démarrage...'; if(txt) txt.textContent = 'Démarrage...';
   requestAnimationFrame(dessiner);
 })();

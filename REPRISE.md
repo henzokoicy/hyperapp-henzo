@@ -520,3 +520,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Lien pro forma > séance : gardé dans user_preferences.pf_seances (et localStorage), SANS changement de base (proformas.shoot_id est de type uuid, les séances ont un id numérique). Une séance créée autrement (carte « Créer la séance » du Conseiller) est retrouvée par le numéro de la pro forma dans ses notes. La carte du Conseiller disparaît aussi (même règle : numéro dans les notes).
 - factures.js enveloppe `saveShoot`, `closeShootModal`, `openShootModal` (modules.js) pour savoir quand la séance préparée est enregistrée ou abandonnée.
 - Test : tests/test_facture_seance.js (18). Pas vérifié : sur le vrai téléphone, lecture de dates écrites autrement (ex : « 18/12 »), lieux sans majuscule.
+
+## 72. Écran de chargement plus court (chargement.js v5, styles.css v15)
+- Demande de Henzo : le chargement du début est trop long. Changements : l'écran se ferme dès que fichiers + données sont prêts (plus d'attente que la barre arrive à 100), barre plus rapide, fondu 0,18 s, sécurités 3 s / 10 s (avant 8 s / 20 s), calme des fichiers 120 ms (avant 250).
+- Mesure (tests/mesure_demarrage.js <dossier> <nom>, réseau simulé lent) : 1re ouverture 5,9 s > 4,3 s ; 2e 4,8 > 4,1 s ; 3e 1,3 > 1,2 s. Le gros du temps = les ~85 fichiers de l'app (re-téléchargés à chaque nouvelle version). Pas vérifié : sur le vrai téléphone.
+- Piste si encore trop long : regrouper les fichiers JS en moins de paquets (gros chantier), ou retirer l'écran.
