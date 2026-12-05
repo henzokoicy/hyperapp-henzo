@@ -199,9 +199,12 @@ function suiteDe(d){
   const t = d.type || 'proforma', r = reste(d), ch = enfants(d);
   if(t === 'proforma'){
     if(d.statut === 'envoyee') return { txt: 'En attente de la réponse du client. Relance-le gentiment si besoin.' };
-    if(d.statut === 'acceptee') return num(d.acompte_pct) > 0
-      ? { txt: 'Le client a dit oui : demande l\'acompte.', btn: ['Créer la facture d\'acompte', `fcNouveau('acompte',${d.id})`] }
-      : { txt: 'Le client a dit oui : fais la prestation, puis la facture.', btn: ['Créer la facture', `fcNouveau('finale',${d.id})`] };
+    if(d.statut === 'acceptee'){
+      const sc = seanceLiee(d), b2 = sc ? ['Voir la séance', `fcVoirSeance(${d.id})`] : ['Créer la séance', `fcCreerSeance(${d.id})`];
+      return num(d.acompte_pct) > 0
+        ? { txt: 'Le client a dit oui : demande l\'acompte.' + (sc ? '' : ' Pense aussi à créer la séance.'), btn: ['Créer la facture d\'acompte', `fcNouveau('acompte',${d.id})`], btn2: b2 }
+        : { txt: 'Le client a dit oui : fais la prestation, puis la facture.' + (sc ? '' : ' Pense aussi à créer la séance.'), btn: ['Créer la facture', `fcNouveau('finale',${d.id})`], btn2: b2 };
+    }
     if(d.statut === 'refusee') return { txt: 'Le client a refusé. Tu peux la dupliquer et ajuster les prix si vous continuez à discuter.' };
     return { txt: 'La facture finale est faite : cette pro forma est terminée.' };
   }
@@ -252,7 +255,7 @@ function item(d){
   const montant = fam === 'facture' && num(d.deja_paye) ? `${fmt(reste(d) + (d.statut === 'payee' ? 0 : 0))} F` : `${fmt(d.total_ttc)} F`;
   return `<div class="it"><div class="d"><small style="margin:0">${agIcon(T.ic, 18)} ${E(T.nom)}${rt ? ' · lié à ' + E(rt) : ''}</small><b>${E(d.numero)} · ${E(cl.nom || 'Client')}</b><small>${E(dateFr(d.date_emission))}${d.objet ? ' · ' + E(d.objet) : ''}</small>
       <span class="st ${E(d.statut)}">${E(stLabel(d))}</span>${fam === 'facture' && ['emise', 'partielle'].includes(d.statut) ? `<span class="st" style="margin-left:6px">Reste ${fmt(reste(d))} F</span>` : ''}<div class="nx">${E(s.txt)}</div>
-      <div class="acts">${s.btn ? `<button class="btn-primary" onclick="${s.btn[1]}">${E(s.btn[0])}</button>` : ''}<button class="btn-ghost" onclick="pfPdf(${d.id})">PDF</button><button class="btn-ghost" onclick="pfWhats(${d.id})">Envoyer</button><button class="btn-ghost" onclick="pfDupliquer(${d.id})">Copier pour modifier</button></div>
+      <div class="acts">${s.btn ? `<button class="btn-primary" onclick="${s.btn[1]}">${E(s.btn[0])}</button>` : ''}${s.btn2 ? `<button class="btn-ghost fc-seance" onclick="${s.btn2[1]}">${E(s.btn2[0])}</button>` : ''}<button class="btn-ghost" onclick="pfPdf(${d.id})">PDF</button><button class="btn-ghost" onclick="pfWhats(${d.id})">Envoyer</button><button class="btn-ghost" onclick="pfDupliquer(${d.id})">Copier pour modifier</button></div>
       <details style="margin:8px 0 0;padding:6px 10px"><summary style="font-weight:600;font-size:13px">Plus</summary><div class="acts"><button class="btn-ghost" onclick="pfForm(${d.id})">Modifier</button>${FAM(d.type) === 'facture' ? `<button class="btn-ghost" onclick="fcAvoir(${d.id})">Faire un avoir</button>` : ''}
         <select onchange="pfStatut(${d.id},this.value)" aria-label="Où en est ce document ?">${Object.entries(ST[fam] || {}).map(([k, v]) => `<option value="${k}" ${d.statut === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn-ghost" style="color:var(--red,#ff6b6b)" onclick="pfSuppr(${d.id})">Supprimer</button></div></details></div>
       <div class="m">${montant}</div></div>`;
@@ -841,6 +844,108 @@ window.pfWhats = async function(id){
 };
 window.pfPartager = window.pfWhats;
 
+
+// ---------- Créer la séance à partir d'une pro forma acceptée ----------
+// Le lien pro forma > séance est gardé dans les réglages (pf_seances) : aucun changement de base de données.
+let LIENS = {}; try { LIENS = JSON.parse(lsGet('pf_seances') || '{}') || {}; } catch(e){ LIENS = {}; }
+let SEA_EN_COURS = null;
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const sansAccent = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function seanceLiee(d){
+  const r = racine(d) || d, id = LIENS[r.id]; if(typeof shoots === 'undefined') return null;
+  const lie = id != null ? shoots.find(x => String(x.id) === String(id)) : null; if(lie) return lie;
+  // séance créée autrement (ex : par le Conseiller) : on la retrouve par le numéro du document dans ses notes
+  const nums = PF.list.filter(x => (racine(x) || x).id === r.id).map(x => x.numero).filter(Boolean);
+  return shoots.find(x => !/annul/i.test(x.status || '') && nums.some(n => String(x.notes || '').includes(n))) || null;
+}
+async function garderLiens(){
+  lsSet('pf_seances', JSON.stringify(LIENS));
+  try {
+    const id = await userId(); if(!id) return;
+    const { data, error: e1 } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', id).maybeSingle(); if(e1) return;
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, { pf_seances: LIENS });
+    if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
+    else await sb.from('user_settings').upsert({ user_id: id, user_preferences: prefs }, { onConflict: 'user_id' });
+  } catch(e){}   // silencieux : la copie locale reste
+}
+async function chargerLiens(){
+  try {
+    const id = await userId(); if(!id) return;
+    const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', id).maybeSingle();
+    const p = data && data.user_preferences && data.user_preferences.pf_seances;
+    if(p && typeof p === 'object'){ LIENS = Object.assign({}, p, LIENS); lsSet('pf_seances', JSON.stringify(LIENS)); }
+  } catch(e){}
+}
+// Devine la date et l'heure dans le texte : « vendredi 18 décembre 2026, de 18h à 22h »
+function dateDe(txt, ref){
+  const t = sansAccent(txt), m = t.match(/(\d{1,2})(?:er)?\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)(?:\s+(\d{4}))?/);
+  if(!m) return '';
+  const mois = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'].indexOf(m[2]);
+  let an = m[3] ? Number(m[3]) : new Date(ref || Date.now()).getFullYear();
+  if(!m[3] && new Date(an, mois, Number(m[1]), 23, 59) < new Date()) an++;
+  const h = t.match(/(\d{1,2})\s*h\s*(\d{2})?/), hh = h ? Math.min(23, Number(h[1])) : 9, mm = h && h[2] ? Math.min(59, Number(h[2])) : 0;
+  const p = n => String(n).padStart(2, '0');
+  return an + '-' + p(mois + 1) + '-' + p(Number(m[1])) + 'T' + p(hh) + ':' + p(mm);
+}
+function lieuDe(txt){
+  const m = String(txt || '').match(/\b(?:au|aux|à la|à l['’]|à|chez|dans)\s+((?:le |la |les |l['’])?[A-ZÉÈÀ][\wÉéèêëàâîïôûç'’-]*(?:\s+[A-ZÉÈÀ][\wÉéèêëàâîïôûç'’-]*)*)/);
+  return m ? m[1].trim() : '';
+}
+function typeDeSeance(txt){
+  const t = sansAccent(txt);
+  if(/mariage/.test(t)) return ['Mariage', ''];
+  if(/\bdot\b/.test(t)) return ['Dot', ''];
+  if(/studio/.test(t)) return ['Shooting Studio', ''];
+  if(/exterieur|plein air/.test(t)) return ['Shoot Extérieur', ''];
+  if(/gala|diner|soiree|conference|seminaire|inauguration|evenement|couverture/.test(t)) return ['Autre', 'Événement'];
+  return ['Autre', ''];
+}
+function clientDeDoc(d){
+  if(typeof clients === 'undefined') return null; const c = d.client || {};
+  const nom = sansAccent(c.nom).replace(/\s+/g, ' ').trim(), tel = String(c.tel || '').replace(/\D/g, '').slice(-8);
+  return clients.find(x => nom && sansAccent(x.name).replace(/\s+/g, ' ').trim() === nom) || clients.find(x => tel.length >= 8 && String(x.phone || x.tel || '').replace(/\D/g, '').slice(-8) === tel) || null;
+}
+window.fcCreerSeance = function(id){
+  const d = PF.list.find(x => x.id === id); if(!d) return;
+  if(typeof openShootModal !== 'function'){ toast('Ouvre l\'onglet Séances puis réessaie'); return; }
+  const rt = racine(d) || d, c = d.client || {}, ex = clientDeDoc(d);
+  agCloseSheet('pfSheet');
+  openShootModal();
+  const set = (i, v) => { const e = document.getElementById(i); if(e) e.value = v; };
+  const sel = document.getElementById('shootClient');
+  if(sel){
+    if(ex){ sel.value = ex.id; }
+    else if(c.nom){
+      sel.value = '__new__'; if(typeof onShootClientChange === 'function') onShootClientChange();
+      set('shootNewClientName', c.nom); set('shootNewClientPhone', c.tel || '');
+    }
+  }
+  const [ty, cu] = typeDeSeance(rt.objet);
+  set('shootType', ty); if(typeof onShootTypeChange === 'function') onShootTypeChange(); set('shootCustomType', cu);
+  const dt = dateDe(rt.objet, rt.date_emission); if(dt) set('shootDate', dt);
+  set('shootLocation', lieuDe(rt.objet));
+  set('shootPrice', Math.round(num(rt.total_ttc)) || '');
+  set('shootNotes', (rt.objet ? rt.objet + '\n' : '') + 'Pro forma ' + rt.numero);
+  SEA_EN_COURS = rt.id;
+  toast(dt ? 'Séance préremplie : vérifie puis enregistre' : 'Séance préremplie : choisis la date puis enregistre');
+};
+window.fcVoirSeance = function(id){
+  const d = PF.list.find(x => x.id === id), sc = d && seanceLiee(d);
+  if(!sc){ toast('Séance introuvable : elle a peut-être été supprimée'); const r = d && (racine(d) || d); if(r){ delete LIENS[r.id]; garderLiens(); render(); } return; }
+  agCloseSheet('pfSheet'); if(typeof openShootModal === 'function') openShootModal(sc.id);
+};
+// Quand la séance préparée est enregistrée, on garde le lien ; si on ferme sans enregistrer, on l'oublie.
+const _save = window.saveShoot, _close = window.closeShootModal;
+if(typeof _save === 'function') window.saveShoot = async function(){
+  const pend = SEA_EN_COURS, r = await _save.apply(this, arguments);
+  if(pend != null && r && r.id != null){ SEA_EN_COURS = null; LIENS[pend] = r.id; garderLiens(); toast('Séance créée et reliée à la pro forma'); }
+  return r;
+};
+const _open = window.openShootModal;
+if(typeof _open === 'function') window.openShootModal = function(){ SEA_EN_COURS = null; return _open.apply(this, arguments); };
+if(typeof _close === 'function') window.closeShootModal = function(){ SEA_EN_COURS = null; return _close.apply(this, arguments); };
+
+chargerLiens();
 window.PF = PF; window.pfCharger = loadList; window.pfEnLettres = enLettres; window.pfPdfDoc = pdfDoc;
 if(window.CA_ITEMS) CA_ITEMS.push({ id: 'factures', s: 'Argent', t: 'Factures : pro forma, acompte, facture finale, reçu, avoir', q: 'Un seul endroit pour tous tes documents, avec un guide à chaque étape : « Où en es-tu avec ton client ? » choisit le bon document. La chaîne se fait en un clic, le paiement met la facture à jour et crée le reçu.', ou: 'Menu > Factures', m: 'facture pro forma proforma acompte reçu avoir paiement client NCC RCCM', go: ['pfOuvrir', []] });
 })();
