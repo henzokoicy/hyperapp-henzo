@@ -401,6 +401,7 @@ function kit(id){
 }
 window.agComm = { ouvrir, kit, finDeMois, calendrier, bilanMois, msgFinMois, prochains, evenements, carteAccueil, ton: lireTon, liste: () => KIT.map(k => ({ id: k.id, titre: k.titre, peur: k.peur })), message: (id, f) => { const k = KIT.find(x => x.id === id); return k ? k.msg(f || {}) : ''; } };
 setTimeout(chargerCompte, 2500);
+try { if(new URLSearchParams(location.search).get('go') === 'fin-mois') setTimeout(() => { if(typeof agSheet === 'function') finDeMois(); }, 3500); } catch(e){}
 if(typeof agRenderDashMini === 'function'){
   const dashCm = agRenderDashMini;
   agRenderDashMini = function(){ const r = dashCm.apply(this, arguments); carteAccueil(); return r; };

@@ -85,6 +85,8 @@ let shoots=[{id:1,client_id:1,date:_d(1)},{id:2,client_id:2,date:_d(1)},{id:3,cl
   t('« Mon contexte » repris : tutoiement, tons, mots refusés', rep.adresse === 'tu' && rep.tons.includes('chaleureux') && rep.tons.includes('simple') && /sublimer/.test(rep.jamais));
   t('indiqué à l\'écran', /repris ce que tu avais déjà dit/.test(await p3.locator('#agComm').innerText()));
   t('ton non marqué « fait » tant qu\'il n\'est pas enregistré (pas envoyé aux IA)', rep.fait === false);
+  const p5 = await b.newPage(); await p5.goto('http://localhost:' + srv.address().port + '/?go=fin-mois'); await p5.waitForTimeout(4500);
+  t('notification : /?go=fin-mois ouvre le visuel de fin de mois', /Mon message de merci/.test(await p5.locator('#agComm').innerText().catch(() => '')));
   t('aucune erreur de page', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

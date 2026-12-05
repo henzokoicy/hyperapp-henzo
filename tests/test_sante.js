@@ -93,6 +93,9 @@ const PAGE_BAD = PAGE.replace("from: t => t==='user_settings'", "from: t => { th
   await p2.evaluate(() => agSante.carteAccueil()); await p2.waitForTimeout(500);
   t('erreur de lecture : pas de boucle infinie, page répond', await Promise.race([p2.evaluate(() => 1 + 1), new Promise(r => setTimeout(() => r(0), 3000))]) === 2);
   t('erreur de lecture : pas de fausse alerte contrat', await p2.evaluate(() => agSante.risques(agSante._ctx()).every(x => !/^ct/.test(x.id))));
+  // Ouverture depuis la notification
+  const p4 = await b.newPage(); await p4.goto('http://localhost:' + srv.address().port + '/?go=radar'); await p4.waitForTimeout(4500);
+  t('notification : /?go=radar ouvre le radar', /Radar des risques/.test(await p4.locator('#agSante').innerText().catch(() => '')));
   t('aucune erreur de page', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

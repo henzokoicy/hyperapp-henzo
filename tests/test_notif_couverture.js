@@ -20,6 +20,13 @@ const STUB = `window.supabase={createClient:()=>{const q={select(){return q},ord
   const s = await p.evaluate(() => window._saved);
   t('réglage enregistré : notifs.couverture.on = false (lu par le serveur)', s && s.notifs && s.notifs.couverture && s.notifs.couverture.on === false);
   t('les autres réglages restent', s && s.notifs && s.notifs.mood && s.notifs.resa && s.notifs.equipe && s.notifs.mood.on === true);
+  // Radar et fin de mois (lus par la fonction alerte-radar)
+  await p.evaluate(() => { window._saved = null; otNotifs('radar'); }); await p.waitForTimeout(300);
+  t('interrupteurs radar et fin de mois affichés, actifs par défaut', await p.locator('#otNtOn-radar').isChecked() && await p.locator('#otNtOn-fin_mois').isChecked());
+  await p.locator('#otNtOn-radar').evaluate(e => e.click()); await p.locator('#otNtOn-fin_mois').evaluate(e => e.click());
+  await p.evaluate(() => otNotifsSave()); await p.waitForTimeout(300);
+  const s2 = await p.evaluate(() => window._saved);
+  t('réglages enregistrés : notifs.radar.on et notifs.fin_mois.on = false', s2 && s2.notifs.radar.on === false && s2.notifs.fin_mois.on === false);
   t('aucune erreur JS', errs.length === 0); if(errs.length) console.log(errs.slice(0, 3));
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

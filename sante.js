@@ -293,6 +293,7 @@ function carteAccueil(){
 }
 window.agSante = { ouvrir, radar: () => ouvrir('radar'), note: () => ouvrir('note'), temoignages: () => ouvrir('tem'), risques, noteCalc: note, msgAvis, carteAccueil, _charger: charger, _ctx: contexte };
 setTimeout(chargerCompte, 2800);
+try { if(new URLSearchParams(location.search).get('go') === 'radar') setTimeout(() => { if(typeof agSheet === 'function') ouvrir('radar'); }, 3500); } catch(e){}
 if(typeof agRenderDashMini === 'function'){
   const base = agRenderDashMini;
   agRenderDashMini = function(){ const r = base.apply(this, arguments); carteAccueil(); return r; };

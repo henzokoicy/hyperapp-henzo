@@ -500,3 +500,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Déroulé : bouton « Matériel à emporter pour ce déroulé » (onglet Moments) : propose selon les mots des moments (soir/salle = flash, église = téléobjectif, poses = réflecteur/portrait, vidéo, groupes = grand angle/escabeau, détails, drone, journée longue = batteries et disque). Ajoute à la checklist de la séance (preparation.js) sans doublon ; propose de la créer si elle n'existe pas.
 - Tests : test_comm (20), test_comm_mois (30), test_vrac (24). Non vérifié : téléphone réel, dates lunaires exactes.
 - Pas fait : alertes sur le téléphone (demande de modifier la fonction `notifier`, à valider avec Henzo).
+
+## 69. Alertes sur le téléphone : radar et fin de mois (Supabase : fonction `alerte-radar`, cron job 8, outils.js v50)
+- Nouvelle fonction Edge `alerte-radar` (v2, verify_jwt false, source : supabase/alerte-radar.ts). La fonction `notifier` n'a PAS été modifiée. Cron « alerte-radar-cron » (jobid 8) tous les jours à 7 h (heure de Côte d'Ivoire = UTC).
+- Radar : une seule notification par jour s'il y a des alertes urgentes (séance dans 3 jours ou moins sans contrat signé / sans acompte ; photos d'une séance d'il y a 2 à 5 jours non pointées « double sauvegarde » ; demande de réservation sans réponse depuis 4 jours ou plus). Fin de mois : l'avant-dernier jour, une fois par mois. Anti-doublon par notif_etat (`radar@date`, `fin_mois@mois`).
+- Réglages > Notifications : « Radar : alertes urgentes » et « Fin de mois : dire merci » (notifs.radar.on, notifs.fin_mois.on). La notification ouvre l'app sur `/?go=radar` ou `/?go=fin-mois` (sante.js, comm.js).
+- Testé : fonction en mode « dry » (POST {"dry":true}) sur les vraies données : 3 alertes urgentes trouvées, rien envoyé. Tests : test_notif_couverture (8), test_sante (32), test_comm_mois (31).
+- Pas vérifié : une vraie notification reçue sur le téléphone (premier envoi réel demain à 7 h), l'ouverture depuis la notification sur le vrai téléphone.

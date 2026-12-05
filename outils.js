@@ -879,6 +879,8 @@ const OT_NT_DEF = {
   mood: { on: true, ouverture: true },
   resa: { on: true },
   couverture: { on: true },
+  radar: { on: true },
+  fin_mois: { on: true },
   motivation: { on: true, heures: ['08:00', '13:00', '20:00'] },
   // Lus par le serveur : user_preferences.notifs.<cle> (garder ces noms)
   marketing: { on: true, heure: '18:00' },
@@ -915,7 +917,7 @@ async function otLoadRappels(){
 }
 async function otSaveNotifs(){
   // Cles du coach (lues par le serveur) : coach, charges, coach_resultats
-  ['coach', 'charges', 'coach_resultats', 'equipe', 'couverture'].forEach(k => { OT.nt[k] = Object.assign(otClone(OT_NT_DEF[k]), OT.nt[k] || {}); });
+  ['coach', 'charges', 'coach_resultats', 'equipe', 'couverture', 'radar', 'fin_mois'].forEach(k => { OT.nt[k] = Object.assign(otClone(OT_NT_DEF[k]), OT.nt[k] || {}); });
   OT.nt.charges.jours = [...new Set((OT.nt.charges.jours || []).map(Number).filter(n => n >= 0 && n <= 30))].sort((a, b) => b - a);
   return typeof crmSavePrefs === 'function' ? await crmSavePrefs({ notifs: OT.nt }) : false;
 }
@@ -963,7 +965,7 @@ function otNotifs(focus){
 }
 function otNotifsRead(){
   const c = id => { const e = document.getElementById(id); return e ? e.checked : undefined; };
-  ['seances', 'galerie', 'mood', 'resa', 'couverture', 'motivation', 'marketing', 'stats_posts', 'bilan_semaine', 'bilan_mois', 'checklist', 'dettes', 'coach', 'charges', 'coach_resultats', 'equipe'].forEach(k => { const v = c('otNtOn-' + k); if(v !== undefined) OT.nt[k].on = v; });
+  ['seances', 'galerie', 'mood', 'resa', 'couverture', 'radar', 'fin_mois', 'motivation', 'marketing', 'stats_posts', 'bilan_semaine', 'bilan_mois', 'checklist', 'dettes', 'coach', 'charges', 'coach_resultats', 'equipe'].forEach(k => { const v = c('otNtOn-' + k); if(v !== undefined) OT.nt[k].on = v; });
   const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
   [['marketing', '18:00'], ['bilan_semaine', '19:00'], ['bilan_mois', '09:00'], ['checklist', '20:00'], ['coach', '08:00']].forEach(([k, d]) => { const h = val('otNtH-' + k); if(h) OT.nt[k].heure = h; else if(!OT.nt[k].heure) OT.nt[k].heure = d; });
   const j = val('otNtJ-bilan_semaine'); if(j !== '') OT.nt.bilan_semaine.jour = Number(j);
@@ -1008,6 +1010,8 @@ function otNotifsRender(){
 
     <div class="ot-nt" id="otNt-resa">${otSwitch('otNtOn-resa', N.resa.on !== false, 'Réservations en ligne', 'Quand un client réserve depuis ta page')}</div>
     <div class="ot-nt" id="otNt-couverture">${otSwitch('otNtOn-couverture', N.couverture.on !== false, 'Déroulé : réponse du client', "Quand un client répond au formulaire d'une séance (noms, groupes, photos)")}</div>
+    <div class="ot-nt" id="otNt-radar">${otSwitch('otNtOn-radar', N.radar.on !== false, 'Radar : alertes urgentes', "Chaque matin à 7 h, s'il y a une alerte urgente : séance sans contrat ou sans acompte, photos non sauvegardées, demande sans réponse")}</div>
+    <div class="ot-nt" id="otNt-fin_mois">${otSwitch('otNtOn-fin_mois', N.fin_mois.on !== false, 'Fin de mois : dire merci', "L'avant-dernier jour du mois, un rappel pour ton visuel et ton message de merci")}</div>
 
     <div class="ot-nt" id="otNt-motivation">
       ${otSwitch('otNtOn-motivation', N.motivation.on !== false, 'Motivation du jour', 'Conseils et messages pour avancer')}
