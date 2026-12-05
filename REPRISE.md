@@ -480,3 +480,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Onglet Moments : bouton « Tout vider en vrac ». On écrit tout dans le désordre ; l'IA (iaRelais) classe par moment et par heure, repère personnes et poses, et propose des corrections d'orthographe à cocher. Sans IA (ou si elle échoue) : rangement simple (heures, lignes, « Pose : », « Personnes : ») et petit dictionnaire de fautes courantes.
 - « Ajouter au déroulé » fusionne sans doublon (comparaison sans accent ni majuscule) et garde les moments triés par heure.
 - Test : tests/test_vrac.js (18). Non vérifié : vraie IA, vrai téléphone.
+
+## 66. Communication : visuel de fin de mois et calendrier (comm.js v3, creations.js v11, argent.js v158)
+- « Visuel de fin de mois » : bilan du mois (séances non annulées jusqu'à aujourd'hui, clients), message de merci dans mon ton (modifiable, copier, WhatsApp, enregistrer), bouton qui ouvre l'atelier Créations en modèle Citation avec le texte (crOuvrir accepte maintenant `cfg`). Il faut ensuite choisir une photo. Carte « Fin de <mois> : dis merci » sur l'Accueil les 3 derniers jours (une seule fois par mois).
+- « Calendrier de communication » : 12 dates (Nouvel An, Saint-Valentin, Journée de la femme, Fête du travail, Fête des mères, des pères, saison des mariages, Indépendance, Rentrée, Toussaint, Noël, bilan de l'année) + anniversaire du studio (date saisie). Idée de visuel, rappel « promo possible ou pas » selon la Vision, copier le message, faire le visuel. Carte Accueil 14 jours avant.
+- Test : tests/test_comm_mois.js (22). Non vérifié : téléphone réel, dates de fêtes locales exactes (Pâques, fêtes religieuses non incluses).

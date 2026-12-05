@@ -9,7 +9,9 @@
 //   dans l'ordre, quoi dire, quoi éviter, et un message prêt à copier ou envoyer sur WhatsApp,
 //   écrit dans mon ton. Option : le reformuler avec l'IA.
 // - Mes communiqués : historique des messages enregistrés (user_preferences.communiques).
-// Aucune table créée. Entrée : window.agComm.ouvrir(), agComm.kit(id).
+// - Fin de mois : bilan du mois, message de merci prêt, visuel (atelier Créations), carte sur l'Accueil les 3 derniers jours.
+// - Calendrier de communication : prochaines dates (fêtes, saisons, anniversaire du studio) avec idée de visuel et message.
+// Aucune table créée. Entrée : window.agComm.ouvrir(), agComm.kit(id), agComm.finDeMois(), agComm.calendrier().
 // ============================================================
 (function(){
 'use strict';
@@ -17,7 +19,7 @@ const CLE_TON = 'hz_ton', CLE_COM = 'hz_communiques';
 const E = s => (typeof agEsc === 'function' ? agEsc(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 const ic = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
 const TONS = [['chaleureux', 'Chaleureux'], ['elegant', 'Élégant'], ['simple', 'Simple et direct'], ['pro', 'Professionnel'], ['joyeux', 'Joyeux']];
-const DEF_TON = { adresse: 'vous', tons: ['chaleureux', 'elegant'], fin: '', jamais: '', valeurs: '', fait: false };
+const DEF_TON = { adresse: 'vous', tons: ['chaleureux', 'elegant'], fin: '', jamais: '', valeurs: '', fait: false, anniv: '' };
 
 // ---------- Mon ton ----------
 let TON = null, COM = null, timer = null;
@@ -110,6 +112,99 @@ const KIT = [
 ];
 const PEURS = ['Tous', 'Client mécontent ou mauvais avis', 'Retard ou photos perdues', 'Rumeur ou polémique', 'Imprévu personnel'];
 
+
+// ---------- Fin de mois et calendrier ----------
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const pad = n => String(n).padStart(2, '0');
+function bilanMois(d){
+  d = d || new Date(); const a = d.getFullYear(), m = d.getMonth(), fin = new Date();
+  const L = (typeof shoots !== 'undefined' ? shoots : []).filter(s => { if(!s || !s.date || /annul/i.test(s.status || '')) return false; const x = new Date(s.date); return x.getFullYear() === a && x.getMonth() === m && x <= new Date(fin.getTime() + 36e5 * 24); });
+  const cl = new Set(L.map(s => s.client_id).filter(Boolean));
+  return { mois: MOIS[m], annee: a, seances: L.length, clients: cl.size };
+}
+function msgFinMois(b){
+  const n = b.seances;
+  const chiffre = n > 1 ? `Ce mois de ${b.mois}, j'ai eu la joie de réaliser ${n} séances` + (b.clients > 1 ? ` avec ${b.clients} clients` : '') + '.' : n === 1 ? `Ce mois de ${b.mois}, j'ai eu la joie de réaliser une séance.` : `Ce mois de ${b.mois} se termine.`;
+  return `Merci.\n\n${chiffre} Merci à ${T('toi', 'vous')} qui ${T('me fais', 'me faites')} confiance, à ${T('ceux', 'celles et ceux')} qui ${T('partages', 'partagent')} mon travail et à ${T('ceux', 'celles et ceux')} qui m'encouragent.\n\nChaque photo est un souvenir que je suis fier de ${T('te', 'vous')} offrir. Le mois prochain, je continue avec encore plus d'envie.\n\n${fin()}`;
+}
+function visuel(cfg, titre){
+  if(typeof window.crOuvrir !== 'function'){ if(typeof agToast === 'function') agToast('Les créations ne sont pas disponibles', 'err'); return; }
+  try { agCloseSheet('agComm'); } catch(e){}
+  window.crOuvrir({ modele: 'citation', titre: titre || '', cfg });
+}
+function visuelFinMois(b){
+  const n = b.seances;
+  visuel({ eyebrow: 'Bilan de ' + b.mois, citation: n > 1 ? `${n} séances, autant de souvenirs. Merci.` : 'Merci de votre confiance.', auteur: (lireTon().fin || '').trim() ? 'Henzo Studio' : 'Henzo Studio' }, 'Merci ' + b.mois);
+}
+// Dates à venir (fixes pour la Côte d'Ivoire + fêtes mobiles)
+function dernierDimanche(a, m){ const d = new Date(a, m + 1, 0); d.setDate(d.getDate() - d.getDay()); return d; }
+function nieDimanche(a, m, n){ const d = new Date(a, m, 1); d.setDate(1 + ((7 - d.getDay()) % 7) + 7 * (n - 1)); return d; }
+function evenements(a){
+  const D = (m, j) => new Date(a, m - 1, j);
+  const L = [
+    { id: 'nouvelan', nom: 'Nouvel An', date: D(1, 1), promo: true, idee: 'Visuel de voeux avec ta plus belle photo de l\'année.', msg: () => `Bonne année ${a}.\n\nMerci ${T('de ta confiance', 'de votre confiance')} cette année. Que ${a} ${T('t\'apporte', 'vous apporte')} de beaux souvenirs, et je serai heureux de les photographier avec ${T('toi', 'vous')}.\n\n${fin()}` },
+    { id: 'valentin', nom: 'Saint-Valentin', date: D(2, 14), promo: true, idee: 'Photo de couple, texte court sur l\'amour.', msg: () => `Pour la Saint-Valentin, offrez-vous un souvenir à deux. Les séances couple se réservent dès maintenant.\n\n${fin()}` },
+    { id: 'femmes', nom: 'Journée de la femme', date: D(3, 8), promo: false, idee: 'Portrait de femme forte, mot de respect, sans offre.', msg: () => `Aujourd'hui, j'ai une pensée pour toutes les femmes qui ${T('m\'ont fait', 'm\'ont fait')} confiance devant mon objectif. Merci pour votre force et votre beauté.\n\n${fin()}` },
+    { id: 'travail', nom: 'Fête du travail', date: D(5, 1), promo: false, idee: 'Coulisses : le matériel, le travail derrière une séance.', msg: () => `Derrière chaque photo, des heures de préparation, de retouche et de passion. Bonne fête à tous ceux qui travaillent avec coeur.\n\n${fin()}` },
+    { id: 'mamans', nom: 'Fête des mères', date: dernierDimanche(a, 4), promo: true, idee: 'Photo mère et enfant, message tendre.', msg: () => `Bonne fête à toutes les mamans. Offrez-lui un souvenir qui reste : une séance mère et enfant, ou un cadre de sa photo préférée.\n\n${fin()}` },
+    { id: 'peres', nom: 'Fête des pères', date: nieDimanche(a, 5, 3), promo: false, idee: 'Photo père et enfant, mot sincère.', msg: () => `Bonne fête à tous les papas. Merci d'être des modèles pour vos enfants.\n\n${fin()}` },
+    { id: 'saison', nom: 'Début de la saison des mariages', date: D(11, 1), promo: false, idee: 'Série de photos de mariage, appel aux futurs mariés.', msg: () => `La saison des mariages approche. Si ${T('tu prépares', 'vous préparez')} le grand jour, parlons-en tôt pour réserver ${T('ta', 'votre')} date.\n\n${fin()}` },
+    { id: 'independance', nom: 'Fête de l\'indépendance', date: D(8, 7), promo: true, idee: 'Photo aux couleurs du pays, texte de fierté.', msg: () => `Bonne fête de l'indépendance à toute la Côte d'Ivoire. Fier de photographier notre pays, nos familles et nos histoires.\n\n${fin()}` },
+    { id: 'rentree', nom: 'Rentrée des classes', date: D(9, 1), promo: true, idee: 'Portraits d\'enfants en uniforme.', msg: () => `C'est la rentrée. Un portrait de ${T('ton', 'votre')} enfant en début d'année, c'est un souvenir qui grandit avec lui.\n\n${fin()}` },
+    { id: 'toussaint', nom: 'Toussaint', date: D(11, 1), promo: false, idee: 'Message de mémoire, photos de famille sobres.', msg: () => `Pensée pour ceux qui ne sont plus là. Les photos de famille gardent leur souvenir vivant.\n\n${fin()}` },
+    { id: 'noel', nom: 'Noël', date: D(12, 25), promo: true, idee: 'Photo de famille chaleureuse, idée cadeau (cadre, album).', msg: () => `Joyeux Noël. Un cadre, un album ou une séance en cadeau : offrez un souvenir. Merci ${T('de ta confiance', 'de votre confiance')} cette année.\n\n${fin()}` },
+    { id: 'bilan', nom: 'Bilan de l\'année', date: D(12, 31), promo: false, idee: 'Mosaïque des plus belles photos de l\'année.', msg: () => `Merci pour cette année ${a}. Voici quelques-uns de mes plus beaux moments, grâce à ${T('toi', 'vous')}. Rendez-vous en ${a + 1}.\n\n${fin()}` }
+  ];
+  const an = lireTon().anniv;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(an)){
+    const [y, mm, jj] = an.split('-').map(Number);
+    L.push({ id: 'anniv', nom: 'Anniversaire du studio (' + (a - y) + ' an' + (a - y > 1 ? 's' : '') + ')', date: D(mm, jj), promo: false, idee: 'Photo de toi au travail, histoire du studio, merci.', msg: () => `Henzo Studio a ${a - y} an${a - y > 1 ? 's' : ''} aujourd'hui. Merci à ${T('toi', 'vous')} qui ${T('as fait', 'avez fait')} grandir cette aventure.\n\n${fin()}` });
+  }
+  return L;
+}
+function prochains(jours){
+  const now = new Date(); now.setHours(0, 0, 0, 0); const out = [];
+  [now.getFullYear(), now.getFullYear() + 1].forEach(a => evenements(a).forEach(e => { const j = Math.round((e.date - now) / 864e5); if(j >= 0 && j <= jours) out.push(Object.assign({ j }, e)); }));
+  return out.sort((x, y) => x.j - y.j);
+}
+const quand = j => j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : 'dans ' + j + ' jours';
+function vueFinMois(){
+  const b = bilanMois(), msg = msgFinMois(b);
+  return `${retour('accueil')}<h3>Fin de ${b.mois}</h3><div class="cm-sub">Un merci à ceux qui te soutiennent, aux couleurs de ta marque.</div>
+  <div class="cm-card"><b>${b.seances} séance${b.seances > 1 ? 's' : ''}</b>${b.clients ? ' avec ' + b.clients + ' client' + (b.clients > 1 ? 's' : '') : ''} ce mois</div>
+  <label class="cm-lab">Mon message de merci</label><textarea class="cm-in" id="cmFm">${E(msg)}</textarea>
+  <button class="cm-btn" data-act="fm-visuel">Faire le visuel avec ma charte</button>
+  <div class="cm-sub">Tu choisis une photo, l'atelier Créations met ta marque et le texte.</div>
+  <button class="cm-btn2" data-act="fm-copier">Copier le message</button>
+  <button class="cm-btn2" data-act="fm-wa">Envoyer sur WhatsApp</button>
+  <button class="cm-btn2" data-act="fm-garder">Enregistrer dans mes communiqués</button>`;
+}
+function vueCal(){
+  const L = prochains(120), an = lireTon().anniv || '';
+  return `${retour('accueil')}<h3>Calendrier de communication</h3><div class="cm-sub">Les prochains moments pour parler à ton public. Prépare-les à l'avance.</div>
+  ${L.map(e => `<div class="cm-card"><span class="cm-pill">${quand(e.j)}</span><b>${E(e.nom)}</b><div class="cm-sub">${e.date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. ${E(e.idee)}${e.promo ? ' Promo possible : grand événement populaire, limitée dans le temps, jamais en baissant tes tarifs.' : ' Pas de promo ici.'}</div>
+    <button class="cm-btn2" data-ev="${e.id}|${e.date.getFullYear()}|v">Faire le visuel</button><button class="cm-btn2" data-ev="${e.id}|${e.date.getFullYear()}|c">Copier le message</button></div>`).join('') || '<div class="cm-sub">Rien dans les 4 prochains mois.</div>'}
+  <label class="cm-lab">Date de naissance de mon studio (pour son anniversaire)</label>
+  <input class="cm-in" type="date" id="cmAnniv" value="${E(an)}"><button class="cm-btn2" data-act="anniv">Enregistrer cette date</button>`;
+}
+function carteAccueil(){
+  try {
+    const el = document.getElementById('agDashMini'); if(!el) return;
+    const old = document.getElementById('cmFinMoisDash'); if(old) old.remove();
+    const now = new Date(), reste = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+    const cle = 'hz_fm_' + now.getFullYear() + '-' + pad(now.getMonth() + 1);
+    let carte = null;
+    if(reste <= 2 && !localStorage.getItem(cle)) carte = { titre: 'Fin de ' + MOIS[now.getMonth()] + ' : dis merci', sous: 'Ton visuel et ton message sont presque prêts.', go: () => { try { localStorage.setItem(cle, '1'); } catch(e){} finDeMois(); } };
+    else { const p = prochains(14).find(e => e.j <= 14 && !localStorage.getItem('hz_ev_' + e.id + e.date.getFullYear())); if(p) carte = { titre: p.nom + ' ' + quand(p.j), sous: 'Prépare ton visuel et ton message.', go: () => { try { localStorage.setItem('hz_ev_' + p.id + p.date.getFullYear(), '1'); } catch(e){} calendrier(); } }; }
+    if(!carte) return;
+    const d = document.createElement('div'); d.id = 'cmFinMoisDash'; d.className = 'crm-fete'; d.onclick = carte.go;
+    d.innerHTML = `<div class="ic">${ic('chat', 18)}</div><div class="d"><b>${E(carte.titre)}</b><span>${E(carte.sous)}</span></div>`;
+    const hello = el.querySelector('.ag-hello'); if(hello && hello.nextSibling) el.insertBefore(d, hello.nextSibling); else el.appendChild(d);
+  } catch(e){}
+}
+function finDeMois(){ ouvrir(); VUE = 'fin'; dessiner(); }
+function calendrier(){ ouvrir(); VUE = 'cal'; dessiner(); }
+
 // ---------- Affichage ----------
 const CSS = '<style>'
   + '.cm-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px}'
@@ -135,13 +230,15 @@ let VUE = 'accueil', FILTRE = 'Tous', CUR = null, FORM = {}, MSG = '';
 function racine(){ return document.getElementById('cmCorps'); }
 function dessiner(){
   const r = racine(); if(!r) return;
-  r.innerHTML = CSS + ({ accueil: vueAccueil, kit: vueKit, crise: vueCrise, ton: vueTon, histo: vueHisto }[VUE] || vueAccueil)();
+  r.innerHTML = CSS + ({ accueil: vueAccueil, kit: vueKit, crise: vueCrise, ton: vueTon, histo: vueHisto, fin: vueFinMois, cal: vueCal }[VUE] || vueAccueil)();
   r.scrollTop = 0;
 }
 const retour = (v, txt) => `<button class="cm-back" data-go="${v}">${txt || 'Retour'}</button>`;
 function vueAccueil(){
   const t = lireTon(), n = lireCom().length;
   return `<h3>Communication</h3><div class="cm-sub">Parler au bon moment, dans ton ton, même quand ça se passe mal.</div>
+  <button class="cm-row" data-go="fin"><span>${ic('heart', 22)}</span><span class="n"><b>Visuel de fin de mois</b><small>Un merci à ceux qui te soutiennent, à ta charte</small></span>${ic('chev', 16)}</button>
+  <button class="cm-row" data-go="cal"><span>${ic('target', 22)}</span><span class="n"><b>Calendrier de communication</b><small>Fêtes et moments à ne pas manquer, idées prêtes</small></span>${ic('chev', 16)}</button>
   <button class="cm-row" data-go="kit"><span>${ic('shield', 22)}</span><span class="n"><b>Kit anti-crise</b><small>9 situations, quoi faire, quoi dire, message prêt</small></span>${ic('chev', 16)}</button>
   <button class="cm-row" data-go="ton"><span>${ic('chat', 22)}</span><span class="n"><b>Mon ton de marque</b><small>${t.fait ? (t.adresse === 'tu' ? 'Tutoiement' : 'Vouvoiement') + ' · ' + t.tons.map(k => (TONS.find(x => x[0] === k) || [k, k])[1]).join(', ') : '5 questions, 1 minute. Tous mes messages sortent à ma façon.'}</small></span>${ic('chev', 16)}</button>
   <button class="cm-row" data-go="histo"><span>${ic('note', 22)}</span><span class="n"><b>Mes communiqués</b><small>${n ? n + ' enregistré' + (n > 1 ? 's' : '') : 'Aucun pour l\'instant'}</small></span>${ic('chev', 16)}</button>`;
@@ -209,7 +306,7 @@ async function ameliorerIA(){
 function brancher(){
   const r = racine(); if(!r || r._ok) return; r._ok = true;
   r.addEventListener('click', e => {
-    const b = e.target.closest('[data-go],[data-peur],[data-crise],[data-adr],[data-ton],[data-act],[data-copier],[data-suppr]'); if(!b) return;
+    const b = e.target.closest('[data-go],[data-peur],[data-crise],[data-adr],[data-ton],[data-act],[data-copier],[data-suppr],[data-ev]'); if(!b) return;
     const d = b.dataset;
     if(d.go){ VUE = d.go; dessiner(); }
     else if(d.peur){ FILTRE = d.peur; dessiner(); }
@@ -218,6 +315,13 @@ function brancher(){
     else if(d.ton){ const t = lireTon(), i = t.tons.indexOf(d.ton); if(i >= 0){ if(t.tons.length > 1) t.tons.splice(i, 1); } else t.tons.push(d.ton); dessiner(); }
     else if(d.copier){ copier(lireCom()[+d.copier].texte); }
     else if(d.suppr){ lireCom().splice(+d.suppr, 1); garder(); dessiner(); }
+    else if(d.ev){ const [id, an, k] = d.ev.split('|'), e = evenements(+an).find(x => x.id === id); if(!e) return;
+      if(k === 'c') copier(e.msg()); else visuel({ eyebrow: e.nom, citation: e.msg().split('\n')[0].slice(0, 90), auteur: 'Henzo Studio' }, e.nom); }
+    else if(d.act === 'anniv'){ const v = document.getElementById('cmAnniv').value; lireTon().anniv = v; garder(); agToast('Date enregistrée', 'ok'); dessiner(); }
+    else if(d.act === 'fm-visuel'){ visuelFinMois(bilanMois()); }
+    else if(d.act === 'fm-copier'){ copier((document.getElementById('cmFm') || {}).value || ''); }
+    else if(d.act === 'fm-wa'){ window.open('https://wa.me/?text=' + encodeURIComponent((document.getElementById('cmFm') || {}).value || ''), '_blank'); }
+    else if(d.act === 'fm-garder'){ const txt = ((document.getElementById('cmFm') || {}).value || '').trim(); if(!txt) return; const l = lireCom(); l.unshift({ titre: 'Fin de ' + bilanMois().mois, texte: txt, date: new Date().toISOString() }); if(l.length > 30) l.length = 30; garder(); agToast('Enregistré dans mes communiqués', 'ok'); }
     else if(d.act === 'ton-ok'){
       const t = lireTon();
       t.fin = document.getElementById('cmFin').value.trim(); t.jamais = document.getElementById('cmJamais').value.trim(); t.valeurs = document.getElementById('cmVal').value.trim(); t.fait = true;
@@ -248,6 +352,11 @@ function kit(id){
   ouvrir(); const k = KIT.find(x => x.id === id); if(!k) return;
   CUR = k; FORM = {}; VUE = 'crise'; MSG = k.msg(FORM); dessiner();
 }
-window.agComm = { ouvrir, kit, ton: lireTon, liste: () => KIT.map(k => ({ id: k.id, titre: k.titre, peur: k.peur })), message: (id, f) => { const k = KIT.find(x => x.id === id); return k ? k.msg(f || {}) : ''; } };
+window.agComm = { ouvrir, kit, finDeMois, calendrier, bilanMois, msgFinMois, prochains, evenements, carteAccueil, ton: lireTon, liste: () => KIT.map(k => ({ id: k.id, titre: k.titre, peur: k.peur })), message: (id, f) => { const k = KIT.find(x => x.id === id); return k ? k.msg(f || {}) : ''; } };
 setTimeout(chargerCompte, 2500);
+if(typeof agRenderDashMini === 'function'){
+  const dashCm = agRenderDashMini;
+  agRenderDashMini = function(){ const r = dashCm.apply(this, arguments); carteAccueil(); return r; };
+  try { carteAccueil(); } catch(e){}
+}
 })();

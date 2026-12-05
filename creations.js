@@ -1374,7 +1374,7 @@ window.crOuvrir = function(o){
     : p.path ? { k: 'm:' + p.path, src: 'media', path: p.path } : p.file ? { k: 'f:' + i + Math.random(), src: 'fichier', file: p.file, url: URL.createObjectURL(p.file), thumb: URL.createObjectURL(p.file) }
     : p.url ? { k: 'u:' + p.url, src: 'url', url: p.url, thumb: p.thumb || p.url } : null).filter(Boolean).slice(0, 100);
   CR.crop = CR.photos.map(() => ({ x: 0, y: 0, z: 1 }));
-  CR.cfg = Object.assign(crCfgDefaut(), o.titre ? { titre: o.titre } : {});
+  CR.cfg = Object.assign(crCfgDefaut(), o.cfg && typeof o.cfg === 'object' ? o.cfg : {}, o.titre ? { titre: o.titre } : {});
   CR.shoot_id = o.shoot_id || null; CR.occasion = o.occasion || '';
   CR.modele = null; CR.vue = 'accueil';
   if(o.modele) CR.modele = o.modele;
