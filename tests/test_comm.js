@@ -8,7 +8,7 @@ function agIcon(){return ''}
 function agSheet(id,h){ agCloseSheet(id); const d=document.createElement('div'); d.id=id; d.innerHTML='<div class="modal"><div class="modal-wrap">'+h+'</div></div>'; document.body.appendChild(d); return d; }
 function agCloseSheet(id){ const e=document.getElementById(id); if(e) e.remove(); }
 function agToast(m){ window._toast=m; }
-window._prefs=[]; async function crmSavePrefs(p){ window._prefs.push(p); return true; }
+window._prefs=[]; const sb={auth:{getUser:async()=>({data:{user:{id:'u1'}}})},from:t=>({select(){return this},eq(){return this},maybeSingle:async()=>({data:{id:1,user_preferences:{}}}),update(o){return {eq:async()=>{window._prefs.push(o.user_preferences);return {error:null}}}}})};
 window._ia=null; window.iaRelais = async o => { window._ia=o; return { text: 'Bonjour Awa — message reformulé.' }; };
 window._open=[]; window.open = (u)=>{ window._open.push(u); };
 navigator.clipboard.writeText = async x => { window._copied = x; };

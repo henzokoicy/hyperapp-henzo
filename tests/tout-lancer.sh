@@ -7,6 +7,6 @@ echo "=== Syntaxe de tous les fichiers JS ==="
 ( cd .. && for f in $(git ls-files '*.js' | grep -v min.js); do node --check "$f" || echo "ERREUR $f"; done; echo "terminé" )
 echo
 echo "=== Tests (chacun doit finir par : N OK, 0 ECHEC) ==="
-for t in test_demarrage_rapide test_sw test_tarifs_etapes test_membre test_admin test_genre_eq test_wa_galerie test_identite test_identite_app test_identite_creations test_identite_apprentissage test_emplacements test_champs_courts test_conseiller test_corbeille test_cap test_journal_argent test_couverture test_couverture_page test_notif_couverture test_stockage test_comm test_comm_mois test_vrac; do
+for t in test_demarrage_rapide test_sw test_tarifs_etapes test_membre test_admin test_genre_eq test_wa_galerie test_identite test_identite_app test_identite_creations test_identite_apprentissage test_emplacements test_champs_courts test_conseiller test_corbeille test_cap test_journal_argent test_couverture test_couverture_page test_notif_couverture test_stockage test_comm test_comm_mois test_vrac test_sante; do
   printf "%-26s " "$t"; node "$t.js" 2>&1 | tail -1
 done

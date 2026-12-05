@@ -1458,6 +1458,7 @@ function agSideDo(k){
     coffre: () => window.CF ? (window.CF.open(), true) : false,
     notifs: () => typeof otNotifs === 'function' ? (otNotifs(), true) : false,
     data: () => typeof otOpenData === 'function' ? (otOpenData(), true) : false,
+    sante: () => window.agSante ? (window.agSante.ouvrir(), true) : false,
     communication: () => window.agComm ? (window.agComm.ouvrir(), true) : false,
     stockage: () => window.agStockage ? (window.agStockage.ouvrir(), true) : false,
     perso: () => call(window.nsOuvrir),
@@ -1526,7 +1527,7 @@ const AG_STUDIO = [
   ['Factures et contrats', [['tool', 'proforma', 'Factures', 'card', 'pf'], ['tool', 'contrats', 'Contrats', 'note', 'ct']]],
   ['Préparation', [['tab', 'prep', 'Checklists'], ['tool', 'kits', 'Mes kits', 'bag', 'kt'], ['tab', 'materiel', 'Matériel']]],
   ['Image et création', [['tool', 'identite', 'Identité visuelle', 'palette', 'idv'], ['tab', 'galerie', 'Galerie'], ['tab', 'mood', 'Moodboard'], ['tab', 'creations', 'Créations'], ['tab', 'marketing', 'Marketing'], ['tool', 'communication', 'Communication', 'chat', 'cmu']]],
-  ['Business et inspiration', [['tab', 'business', 'Business'], ['tab', 'inspiration', 'Inspiration'], ['tab', 'motiv', 'Motivation']]],
+  ['Business et inspiration', [['tab', 'business', 'Business'], ['tab', 'inspiration', 'Inspiration'], ['tab', 'motiv', 'Motivation'], ['tool', 'sante', 'Santé de l\'entreprise', 'shield', 'snt']]],
   ['Équipe', [['tool', 'equipe', 'Espace équipe', 'users', 'eq'], ['tool', 'portail', 'Portail équipe', 'users', 'pa']]]
 ];
 function agStudioHtml(mode){

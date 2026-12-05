@@ -35,10 +35,20 @@ function lireCom(){
   COM = Array.isArray(l) ? l : [];
   return COM;
 }
+async function envoyerPrefs(patch){
+  try {
+    if(typeof sb === 'undefined') return false;
+    const { data: u } = await sb.auth.getUser(); if(!u || !u.user) return false;
+    const { data, error: e1 } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', u.user.id).maybeSingle(); if(e1) return false;
+    const prefs = Object.assign({}, (data && data.user_preferences) || {}, patch);
+    const { error } = data ? await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id) : await sb.from('user_settings').upsert({ user_id: u.user.id, user_preferences: prefs }, { onConflict: 'user_id' });
+    return !error;
+  } catch(e){ return false; }   // silencieux : la copie locale reste, pas de fenêtre d'erreur pour une sauvegarde automatique
+}
 function garder(){
   try { localStorage.setItem(CLE_TON, JSON.stringify(TON)); localStorage.setItem(CLE_COM, JSON.stringify(COM || [])); } catch(e){}
   clearTimeout(timer);
-  timer = setTimeout(() => { if(typeof crmSavePrefs === 'function') crmSavePrefs({ ton_marque: lireTon(), communiques: lireCom() }).catch(() => {}); }, 1000);
+  timer = setTimeout(() => { envoyerPrefs({ ton_marque: lireTon(), communiques: lireCom() }); }, 1000);
 }
 async function chargerCompte(){
   try {
@@ -239,6 +249,7 @@ function vueAccueil(){
   return `<h3>Communication</h3><div class="cm-sub">Parler au bon moment, dans ton ton, même quand ça se passe mal.</div>
   <button class="cm-row" data-go="fin"><span>${ic('heart', 22)}</span><span class="n"><b>Visuel de fin de mois</b><small>Un merci à ceux qui te soutiennent, à ta charte</small></span>${ic('chev', 16)}</button>
   <button class="cm-row" data-go="cal"><span>${ic('target', 22)}</span><span class="n"><b>Calendrier de communication</b><small>Fêtes et moments à ne pas manquer, idées prêtes</small></span>${ic('chev', 16)}</button>
+  <button class="cm-row" data-act="sante-tem"><span>${ic('star', 22)}</span><span class="n"><b>Mur des témoignages</b><small>Les avis de tes clients, en visuel</small></span>${ic('chev', 16)}</button>
   <button class="cm-row" data-go="kit"><span>${ic('shield', 22)}</span><span class="n"><b>Kit anti-crise</b><small>9 situations, quoi faire, quoi dire, message prêt</small></span>${ic('chev', 16)}</button>
   <button class="cm-row" data-go="ton"><span>${ic('chat', 22)}</span><span class="n"><b>Mon ton de marque</b><small>${t.fait ? (t.adresse === 'tu' ? 'Tutoiement' : 'Vouvoiement') + ' · ' + t.tons.map(k => (TONS.find(x => x[0] === k) || [k, k])[1]).join(', ') : '5 questions, 1 minute. Tous mes messages sortent à ma façon.'}</small></span>${ic('chev', 16)}</button>
   <button class="cm-row" data-go="histo"><span>${ic('note', 22)}</span><span class="n"><b>Mes communiqués</b><small>${n ? n + ' enregistré' + (n > 1 ? 's' : '') : 'Aucun pour l\'instant'}</small></span>${ic('chev', 16)}</button>`;
@@ -317,6 +328,7 @@ function brancher(){
     else if(d.suppr){ lireCom().splice(+d.suppr, 1); garder(); dessiner(); }
     else if(d.ev){ const [id, an, k] = d.ev.split('|'), e = evenements(+an).find(x => x.id === id); if(!e) return;
       if(k === 'c') copier(e.msg()); else visuel({ eyebrow: e.nom, citation: e.msg().split('\n')[0].slice(0, 90), auteur: 'Henzo Studio' }, e.nom); }
+    else if(d.act === 'sante-tem'){ if(window.agSante){ agCloseSheet('agComm'); window.agSante.temoignages(); } }
     else if(d.act === 'anniv'){ const v = document.getElementById('cmAnniv').value; lireTon().anniv = v; garder(); agToast('Date enregistrée', 'ok'); dessiner(); }
     else if(d.act === 'fm-visuel'){ visuelFinMois(bilanMois()); }
     else if(d.act === 'fm-copier'){ copier((document.getElementById('cmFm') || {}).value || ''); }
