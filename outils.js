@@ -1007,7 +1007,7 @@ function otNotifsRender(){
     </div>
 
     <div class="ot-nt" id="otNt-resa">${otSwitch('otNtOn-resa', N.resa.on !== false, 'Réservations en ligne', 'Quand un client réserve depuis ta page')}</div>
-    <div class="ot-nt" id="otNt-couverture">${otSwitch('otNtOn-couverture', N.couverture.on !== false, 'Couverture : réponse du client', "Quand un client répond au formulaire d'une séance (noms, groupes, photos)")}</div>
+    <div class="ot-nt" id="otNt-couverture">${otSwitch('otNtOn-couverture', N.couverture.on !== false, 'Déroulé : réponse du client', "Quand un client répond au formulaire d'une séance (noms, groupes, photos)")}</div>
 
     <div class="ot-nt" id="otNt-motivation">
       ${otSwitch('otNtOn-motivation', N.motivation.on !== false, 'Motivation du jour', 'Conseils et messages pour avancer')}

@@ -83,7 +83,7 @@ let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',locatio
   await p.locator('.cv-jour').click();
   t('message « Tout est fait »', /Tout est fait/.test(await p.locator('#agCouv').innerText()));
   // Bouton de la séance
-  t('bouton Couverture sur la séance', /Couverture/.test(await p.evaluate(() => agCouverture.bouton({ id: 11 }))));
+  t('bouton Déroulé sur la séance', /Déroulé/.test(await p.evaluate(() => agCouverture.bouton({ id: 11 }))));
   // Séance « Autre » : feuille vide
   await p.evaluate(() => agCouverture.ouvrir(12));
   t('séance Autre : feuille vide utilisable', await p.locator('#agCouv .cv-mom').count() === 1);

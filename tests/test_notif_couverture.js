@@ -1,4 +1,4 @@
-// Réglages > Notifications : interrupteur « Couverture : réponse du client » (page réelle).
+// Réglages > Notifications : interrupteur « Déroulé : réponse du client » (page réelle).
 const { chromium } = require('playwright'); const fs = require('fs'); const http = require('http'); const path = require('path');
 const ROOT = '/home/user/hyperapp-henzo'; let ok = 0, ko = 0;
 const t = (n, c) => { if(c) ok++; else { ko++; console.log('  ECHEC : ' + n); } };
@@ -14,7 +14,7 @@ const STUB = `window.supabase={createClient:()=>{const q={select(){return q},ord
   await p.evaluate(() => otNotifs('couverture')); await p.waitForTimeout(300);
   t('interrupteur affiché', await p.locator('#otNtOn-couverture').count() === 1);
   t('actif par défaut', await p.locator('#otNtOn-couverture').isChecked());
-  t('libellé clair', /Couverture : réponse du client/.test(await p.locator('#otNt-couverture').innerText()));
+  t('libellé clair', /Déroulé : réponse du client/.test(await p.locator('#otNt-couverture').innerText()));
   await p.locator('#otNtOn-couverture').evaluate(e => e.click()); await p.waitForTimeout(100);
   await p.evaluate(() => otNotifsSave()); await p.waitForTimeout(300);
   const s = await p.evaluate(() => window._saved);

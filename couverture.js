@@ -1,5 +1,5 @@
 // ============================================================
-// COUVERTURE.JS - Feuille « Couverture » d'une séance (pour moi seul)
+// COUVERTURE.JS - « Déroulé » d'une séance (pour moi seul) : moments, personnes, poses, partie client, notes en vrac rangées
 // ------------------------------------------------------------
 // - Une feuille par séance : Moments (déroulement + photos à faire),
 //   Personnes à ne pas rater, Poses et idées, Notes pour moi.
@@ -167,7 +167,7 @@ function entete(f, s){
   const d = s && s.date ? new Date(s.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
   const b = bilan(f), p = b.total ? Math.round(100 * b.fait / b.total) : 0;
   return '<div style="font-size:12px;color:var(--accent);letter-spacing:.1em;text-transform:uppercase;font-weight:700;margin-bottom:4px">' + E((f.type || (s && s.type) || 'Séance')) + ' · Pour moi seul</div>'
-    + '<h3 style="margin:0 0 2px">' + E(c ? c.name : 'Couverture') + '</h3>'
+    + '<h3 style="margin:0 0 2px">' + E(c ? c.name : 'Déroulé') + '</h3>'
     + '<div style="font-size:13px;color:var(--muted)">' + E(d) + (s && s.location ? ' · ' + E(s.location) : '') + '</div>'
     + '<div style="font-size:13px;display:flex;justify-content:space-between;margin-top:10px"><span>' + b.fait + ' sur ' + b.total + ' faites</span><span style="color:var(--accent)">' + p + ' %</span></div>'
     + '<div class="cv-bar"><i style="width:' + p + '%"></i></div>';
@@ -184,7 +184,7 @@ function blocModeles(){
 }
 function vueMoments(f){
   const ms = f.moments || [];
-  return ms.map(m => '<div class="cv-mom" data-m="' + m.id + '"><div class="cv-mh">'
+  return '<button class="cv-vrac" style="width:100%;min-height:50px;border-radius:12px;border:1px dashed var(--accent);background:transparent;color:var(--accent);font-weight:700;font-size:14px;margin-bottom:10px">Tout vider en vrac : l\'app range pour moi</button>' + ms.map(m => '<div class="cv-mom" data-m="' + m.id + '"><div class="cv-mh">'
       + (EDIT ? '<input class="cv-mn" value="' + E(m.nom) + '" style="flex:1;min-width:0"><input class="cv-mt" type="time" value="' + E(m.heure) + '" style="width:110px;flex:none"><button class="cv-del" data-act="delm" aria-label="Retirer ce moment">×</button>'
         : '<div>' + E(m.nom) + '</div><span>' + E([m.heure, m.lieu].filter(Boolean).join(' · ')) + '</span>')
       + '</div>'
@@ -422,6 +422,7 @@ function actions(ev){
     if(typeof agToast === 'function') agToast(n ? n + ' personne' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') : 'Rien de nouveau à ajouter');
     return;
   }
+  if(cl && cl.contains('cv-vrac')){ return vrac(f); }
   if(cl && cl.contains('cv-edit')){ EDIT = !EDIT; return rendre(); }
   if(cl && cl.contains('cv-jour')){ SKIP = []; return rendreJour(); }
   if(cl && cl.contains('cv-tout')){ return rendre(); }
@@ -478,12 +479,115 @@ function ouvrir(id){
   rendre();
   chargerLien(id);
 }
+
+// ---------- Notes en vrac : l'app range, propose des corrections ----------
+const FAUTES = { 'mariee': 'mariée', 'marié e': 'mariée', 'ceremonie': 'cérémonie', 'cérémonie religieuse': 'cérémonie religieuse', 'ceremonie religieuse': 'cérémonie religieuse', 'cocktaille': 'cocktail', 'coktail': 'cocktail',
+  'famile': 'famille', 'familes': 'familles', 'temoins': 'témoins', 'temoin': 'témoin', 'arrivee': 'arrivée', 'arivée': 'arrivée', 'arrivé des': 'arrivée des', 'preparatif': 'préparatifs', 'preparatifs': 'préparatifs', 'preparation': 'préparation',
+  'photographie': 'photographie', 'fotos': 'photos', 'foto': 'photo', 'seance': 'séance', 'groupe de famile': 'groupe de famille', 'repas': 'repas', 'decoration': 'décoration', 'deco': 'déco', 'entree': 'entrée',
+  'maquillge': 'maquillage', 'maquilage': 'maquillage', 'coiffeur': 'coiffeur', 'robbe': 'robe', 'bouquêt': 'bouquet', 'alliance': 'alliance', 'allience': 'alliance', 'beneficiaire': 'bénéficiaire', 'eglise': 'église', 'mairie': 'mairie',
+  'discour': 'discours', 'discours': 'discours', 'gateau': 'gâteau', 'danse': 'danse', 'ouverture bal': 'ouverture du bal', 'remise de la dote': 'remise de la dot' };
+const SANS_SENS = new Set(['photographie', 'repas', 'coiffeur', 'alliance', 'mairie', 'danse', 'discours', 'cérémonie religieuse']);
+function corrigerLocal(texte){
+  const trouve = {};
+  (String(texte).match(/[A-Za-zÀ-ÿ]+(?:\s[A-Za-zÀ-ÿ]+)?/g) || []).forEach(w => {
+    [w, w.split(/\s/)[0]].forEach(x => { const k = x.toLowerCase(); if(FAUTES[k] && FAUTES[k] !== k && !trouve[k]) trouve[k] = FAUTES[k]; });
+  });
+  return Object.keys(trouve).map(k => ({ avant: k, apres: trouve[k] }));
+}
+function heure(txt){
+  const m = String(txt).match(/(?:^|\s)(\d{1,2})\s*(?:h|:)\s*(\d{2})?(?=\s|$|[^\d])/i);
+  if(!m) return null; const h = +m[1], mi = m[2] ? +m[2] : 0; if(h > 23 || mi > 59) return null;
+  return { h: String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0'), reste: String(txt).replace(m[0], ' ').replace(/^[\s\-:·,.]+|[\s\-:·,.]+$/g, '').replace(/\s+/g, ' ') };
+}
+function trierMoments(ms){
+  return ms.map((m, i) => [m, i]).sort((a, b) => (a[0].heure && b[0].heure ? a[0].heure.localeCompare(b[0].heure) : a[0].heure ? -1 : b[0].heure ? 1 : a[1] - b[1])).map(x => x[0]);
+}
+function rangerLocal(texte){
+  const moments = []; let cur = null; const personnes = [], poses = [];
+  String(texte).split(/\n+/).map(l => l.replace(/^[\s\-*•·>]+/, '').trim()).filter(Boolean).forEach(l => {
+    const h = heure(l);
+    if(h){ cur = { nom: h.reste ? h.reste.charAt(0).toUpperCase() + h.reste.slice(1) : 'Moment ' + h.h, heure: h.h, lieu: '', items: [] }; moments.push(cur); return; }
+    if(/^(pose|idée)\s*:/i.test(l)){ poses.push(l.replace(/^[^:]*:\s*/, '')); return; }
+    if(/^(personnes?|qui)\s*:/i.test(l)){ l.replace(/^[^:]*:\s*/, '').split(/[,;]/).map(x => x.trim()).filter(Boolean).forEach(n => personnes.push({ n, lien: '' })); return; }
+    if(!cur){ cur = { nom: 'À classer', heure: '', lieu: '', items: [] }; moments.push(cur); }
+    cur.items.push(l.charAt(0).toUpperCase() + l.slice(1));
+  });
+  return { moments: trierMoments(moments), personnes, poses, corrections: corrigerLocal(texte), ia: false };
+}
+async function rangerIA(texte){
+  if(typeof window.iaRelais !== 'function') throw new Error('pas d\'IA');
+  const r = await window.iaRelais({ system: 'Tu ranges des notes en vrac d\'un photographe pour préparer le déroulé d\'une séance ou d\'un événement. Réponds UNIQUEMENT par un JSON valide, sans texte autour, de la forme {"moments":[{"nom":"","heure":"HH:MM ou vide","lieu":"","items":["photo ou action à faire"]}],"personnes":[{"n":"","lien":"rôle ou lien"}],"poses":["idée de pose ou de plan"],"corrections":[{"avant":"mot ou groupe fautif tel qu\'écrit","apres":"version corrigée"}]}. Règles : classe tout dans l\'ordre chronologique ; ne perds aucune information ; les heures au format 24 h ; garde les mots de l\'auteur (ne reformule pas) ; ne corrige PAS dans moments/personnes/poses : mets seulement les fautes d\'orthographe ou de grammaire dans corrections ; pas d\'émojis.', messages: [{ role: 'user', text: texte }], images: [], recherche: false, maxTokens: 3000, tache: 'texte' });
+  let t = String(r.text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}'); if(a < 0 || b < 0) throw new Error('réponse illisible');
+  const j = JSON.parse(t.slice(a, b + 1));
+  const ms = (Array.isArray(j.moments) ? j.moments : []).map(m => ({ nom: String(m.nom || 'Moment'), heure: /^\d{2}:\d{2}$/.test(m.heure || '') ? m.heure : '', lieu: String(m.lieu || ''), items: (Array.isArray(m.items) ? m.items : []).map(x => String(x)).filter(Boolean) }));
+  if(!ms.length) throw new Error('vide');
+  return { moments: trierMoments(ms), personnes: (Array.isArray(j.personnes) ? j.personnes : []).map(p => ({ n: String(p.n || ''), lien: String(p.lien || '') })).filter(p => p.n), poses: (Array.isArray(j.poses) ? j.poses : []).map(String).filter(Boolean),
+    corrections: (Array.isArray(j.corrections) ? j.corrections : []).filter(c => c && c.avant && c.apres && c.avant !== c.apres).map(c => ({ avant: String(c.avant), apres: String(c.apres) })), ia: true };
+}
+function appliquer(res, cochees){
+  const re = cochees.map(c => [new RegExp('(?<![A-Za-zÀ-ÿ])' + c.avant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-zÀ-ÿ])', 'gi'), c.apres]);
+  const fix = x => re.reduce((t, [r, a]) => t.replace(r, m => (m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase() ? a.charAt(0).toUpperCase() + a.slice(1) : a)), String(x));
+  return { moments: res.moments.map(m => ({ nom: fix(m.nom), heure: m.heure, lieu: fix(m.lieu), items: m.items.map(fix) })), personnes: res.personnes.map(p => ({ n: fix(p.n), lien: fix(p.lien) })), poses: res.poses.map(fix) };
+}
+function fusionner(f, r){
+  let nm = 0, ni = 0;
+  const bas = x => String(x).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  r.moments.forEach(m => {
+    let ex = f.moments.find(x => bas(x.nom) === bas(m.nom));
+    if(!ex){ ex = mo(m.nom, m.heure, []); ex.lieu = m.lieu || ''; f.moments.push(ex); nm++; }
+    else { if(!ex.heure && m.heure) ex.heure = m.heure; if(!ex.lieu && m.lieu) ex.lieu = m.lieu; }
+    m.items.forEach(t => { if(!ex.items.some(x => bas(x.t) === bas(t))){ ex.items.push(it(t)); ni++; } });
+  });
+  f.moments = trierMoments(f.moments);
+  r.personnes.forEach(p => { if(!f.personnes.some(x => bas(x.n) === bas(p.n))){ f.personnes.push(pe(p.n, p.lien)); ni++; } });
+  (f.poses = f.poses || []); r.poses.forEach(t => { if(!f.poses.some(x => bas(x.t) === bas(t))){ f.poses.push(it(t)); ni++; } });
+  touche(f); return { nm, ni };
+}
+let VR = null;
+function vrac(f){
+  agSheet('agVrac', '<div id="vrCorps"></div>');
+  const el = document.getElementById('vrCorps');
+  const aff = () => {
+    if(!VR || !VR.res){
+      el.innerHTML = CSS + '<h3>Tout en vrac</h3><div style="font-size:13px;color:var(--muted);margin-bottom:8px">Écris ou colle tout, dans le désordre : heures, personnes, photos, idées. L\'app range par moment et par heure.</div>'
+        + '<textarea id="vrTxt" style="width:100%;box-sizing:border-box;min-height:220px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--card2,var(--card));color:inherit;font-size:15px;line-height:1.45" placeholder="14h30 sortie de l\'eglise, photo des mariés\nphoto de groupe famile\n15h cocktail\nbouquêt, alliance...">' + E(VR ? VR.txt : '') + '</textarea>'
+        + '<button class="cv-vr-go" style="width:100%;min-height:50px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent,#000);font-weight:700;font-size:15px;margin-top:10px">Ranger</button>'
+        + (VR && VR.err ? '<div style="font-size:13px;color:var(--muted);margin-top:8px">' + E(VR.err) + '</div>' : '');
+      return;
+    }
+    const r = VR.res;
+    el.innerHTML = CSS + '<h3>Voici le rangement</h3><div style="font-size:12px;color:var(--muted);margin-bottom:8px">' + (r.ia ? 'Rangé par l\'IA.' : 'Rangé sans l\'IA (heures et lignes). Corrections simples seulement.') + '</div>'
+      + (r.corrections.length ? '<div class="cv-mom"><div class="cv-mh"><div>Corrections proposées</div><span>coche ce que tu acceptes</span></div>' + r.corrections.map((c, i) => '<label class="cv-it" style="cursor:pointer"><input type="checkbox" class="cv-vr-c" data-i="' + i + '" checked style="width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)"><span class="cv-t">' + E(c.avant) + '  →  <b>' + E(c.apres) + '</b></span></label>').join('') + '</div>' : '<div style="font-size:13px;margin-bottom:8px">Aucune faute trouvée.</div>')
+      + r.moments.map(m => '<div class="cv-mom"><div class="cv-mh"><div>' + E(m.nom) + '</div><span>' + E([m.heure, m.lieu].filter(Boolean).join(' · ')) + '</span></div>' + m.items.map(x => '<div class="cv-it" style="cursor:default"><span class="cv-t">' + E(x) + '</span></div>').join('') + '</div>').join('')
+      + (r.personnes.length ? '<div class="cv-mom"><div class="cv-mh"><div>Personnes</div></div>' + r.personnes.map(p => '<div class="cv-it" style="cursor:default"><span class="cv-t">' + E(p.n) + (p.lien ? ' (' + E(p.lien) + ')' : '') + '</span></div>').join('') + '</div>' : '')
+      + (r.poses.length ? '<div class="cv-mom"><div class="cv-mh"><div>Poses</div></div>' + r.poses.map(x => '<div class="cv-it" style="cursor:default"><span class="cv-t">' + E(x) + '</span></div>').join('') + '</div>' : '')
+      + '<div class="cv-nav"><button class="cv-vr-back">Modifier mon texte</button><button class="p cv-vr-ok">Ajouter au déroulé</button></div>';
+  };
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if(!b) return;
+    if(b.classList.contains('cv-vr-go')){
+      const txt = document.getElementById('vrTxt').value.trim(); if(!txt) return;
+      VR = { txt, res: null, err: '' }; b.disabled = true; b.textContent = 'Je range...';
+      try { VR.res = await rangerIA(txt); } catch(er){ VR.res = rangerLocal(txt); VR.err = ''; }
+      if(!VR.res.moments.length && !VR.res.personnes.length && !VR.res.poses.length){ VR.res = null; VR.err = 'Je n\'ai rien trouvé à ranger.'; }
+      aff();
+    } else if(b.classList.contains('cv-vr-back')){ VR.res = null; aff(); }
+    else if(b.classList.contains('cv-vr-ok')){
+      const cochees = [...el.querySelectorAll('.cv-vr-c')].filter(c => c.checked).map(c => VR.res.corrections[+c.dataset.i]);
+      const n = fusionner(f, appliquer(VR.res, cochees));
+      agCloseSheet('agVrac'); VR = null; rendre(); if(typeof agToast === 'function') agToast(n.nm + ' moment' + (n.nm > 1 ? 's' : '') + ' et ' + n.ni + ' ligne' + (n.ni > 1 ? 's' : '') + ' ajoutés', 'ok');
+    }
+  };
+  VR = null; aff();
+}
+
 function bouton(s){
   if(!s) return '';
   const f = DATA[s.id], b = bilan(f);
-  return '<button class="ex-ck-btn" onclick="event.stopPropagation();agCouverture.ouvrir(' + s.id + ')">' + ic('camera', 14) + ' Couverture' + (f && b.total ? ' ' + b.fait + '/' + b.total : '') + '</button>';
+  return '<button class="ex-ck-btn" onclick="event.stopPropagation();agCouverture.ouvrir(' + s.id + ')">' + ic('camera', 14) + ' Déroulé' + (f && b.total ? ' ' + b.fait + '/' + b.total : '') + '</button>';
 }
 
 lire();
-window.agCouverture = { ouvrir, bouton, modele, modeles: () => MODELES, feuille: id => DATA[id], bilan, suivantes: id => suivantes(feuille(id)) };
+window.agCouverture = { ranger: rangerLocal, rangerIA, appliquer, fusionner, ouvrir, bouton, modele, modeles: () => MODELES, feuille: id => DATA[id], bilan, suivantes: id => suivantes(feuille(id)) };
 })();

@@ -474,3 +474,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Kit anti-crise : 9 situations filtrables par peur (mécontent/avis, retard/perdu, rumeur, imprévu). Étapes, à dire, à éviter, message prêt qui suit les cases et le ton. Copier, WhatsApp, reformuler avec l'IA (iaRelais + ton + règles de la Vision), enregistrer dans « Mes communiqués ».
 - Test : tests/test_comm.js (19). Non vérifié : rendu réel sur téléphone, vraie IA.
 - Étapes suivantes demandées par Henzo : visuel de fin de mois + calendrier de communication ; radar des risques, témoignages, note de santé.
+
+## 65. « Couverture » devient « Déroulé » + notes en vrac rangées (couverture.js v6, outils.js v49)
+- Nom visible changé en « Déroulé » (bouton de la séance, titre, interrupteur de notification). Le code garde le nom agCouverture.
+- Onglet Moments : bouton « Tout vider en vrac ». On écrit tout dans le désordre ; l'IA (iaRelais) classe par moment et par heure, repère personnes et poses, et propose des corrections d'orthographe à cocher. Sans IA (ou si elle échoue) : rangement simple (heures, lignes, « Pose : », « Personnes : ») et petit dictionnaire de fautes courantes.
+- « Ajouter au déroulé » fusionne sans doublon (comparaison sans accent ni majuscule) et garde les moments triés par heure.
+- Test : tests/test_vrac.js (18). Non vérifié : vraie IA, vrai téléphone.
