@@ -19,7 +19,7 @@ const CLE_TON = 'hz_ton', CLE_COM = 'hz_communiques';
 const E = s => (typeof agEsc === 'function' ? agEsc(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 const ic = (n, s) => (typeof agIcon === 'function' ? agIcon(n, s || 16) : '');
 const TONS = [['chaleureux', 'Chaleureux'], ['elegant', 'Élégant'], ['simple', 'Simple et direct'], ['pro', 'Professionnel'], ['joyeux', 'Joyeux']];
-const DEF_TON = { adresse: 'vous', tons: ['chaleureux', 'elegant'], fin: '', jamais: '', valeurs: '', fait: false, anniv: '' };
+const DEF_TON = { adresse: 'vous', tons: ['chaleureux', 'elegant'], fin: '', jamais: '', valeurs: '', fait: false, anniv: '', perso: [] };
 
 // ---------- Mon ton ----------
 let TON = null, COM = null, timer = null;
@@ -149,6 +149,12 @@ function visuelFinMois(b){
 // Dates à venir (fixes pour la Côte d'Ivoire + fêtes mobiles)
 function dernierDimanche(a, m){ const d = new Date(a, m + 1, 0); d.setDate(d.getDate() - d.getDay()); return d; }
 function nieDimanche(a, m, n){ const d = new Date(a, m, 1); d.setDate(1 + ((7 - d.getDay()) % 7) + 7 * (n - 1)); return d; }
+function paques(a){
+  const x = a % 19, b = Math.floor(a / 100), cc = a % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * x + b - d - g + 15) % 30, i = Math.floor(cc / 4), k = cc % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((x + 11 * h + 22 * l) / 451);
+  const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(a, mois - 1, jour);
+}
 function evenements(a){
   const D = (m, j) => new Date(a, m - 1, j);
   const L = [
@@ -165,6 +171,17 @@ function evenements(a){
     { id: 'noel', nom: 'Noël', date: D(12, 25), promo: true, idee: 'Photo de famille chaleureuse, idée cadeau (cadre, album).', msg: () => `Joyeux Noël. Un cadre, un album ou une séance en cadeau : offrez un souvenir. Merci ${T('de ta confiance', 'de votre confiance')} cette année.\n\n${fin()}` },
     { id: 'bilan', nom: 'Bilan de l\'année', date: D(12, 31), promo: false, idee: 'Mosaïque des plus belles photos de l\'année.', msg: () => `Merci pour cette année ${a}. Voici quelques-uns de mes plus beaux moments, grâce à ${T('toi', 'vous')}. Rendez-vous en ${a + 1}.\n\n${fin()}` }
   ];
+  // Pâques (calcul), fêtes religieuses mobiles (dates approximatives : la lune décide), Assomption, Journée de la paix
+  const pq = paques(a); L.push({ id: 'paques', nom: 'Pâques', date: pq, promo: false, idee: 'Photo de famille ou d\'enfants, message de joie.', msg: () => `Joyeuses Pâques à tous ceux qui la célèbrent. Une belle fête en famille.\n\n${fin()}` });
+  L.push({ id: 'assomption', nom: 'Assomption', date: D(8, 15), promo: false, idee: 'Photo de famille réunie, message simple.', msg: () => `Belle fête de l'Assomption à tous ceux qui la célèbrent.\n\n${fin()}` });
+  L.push({ id: 'paix', nom: 'Journée nationale de la paix', date: D(11, 15), promo: false, idee: 'Photo de rassemblement ou de sourires, message de paix.', msg: () => `Aujourd'hui, une pensée pour la paix et pour l'unité de notre pays.\n\n${fin()}` });
+  const LUNE = { 2026: { ramadan: [2, 18], korite: [3, 20], tabaski: [5, 27] }, 2027: { ramadan: [2, 8], korite: [3, 9], tabaski: [5, 16] }, 2028: { ramadan: [1, 28], korite: [2, 26], tabaski: [5, 5] }, 2029: { ramadan: [1, 16], korite: [2, 14], tabaski: [4, 24] }, 2030: { ramadan: [1, 5], korite: [2, 4], tabaski: [4, 13] } }[a];
+  if(LUNE){
+    L.push({ id: 'ramadan', nom: 'Début du Ramadan (date approximative)', date: D(LUNE.ramadan[0], LUNE.ramadan[1]), promo: false, approx: true, idee: 'Message de respect et de partage, sans offre.', msg: () => `Bon début de Ramadan à tous ceux qui le vivent. Un mois de paix et de partage.\n\n${fin()}` });
+    L.push({ id: 'korite', nom: 'Korité (date approximative)', date: D(LUNE.korite[0], LUNE.korite[1]), promo: true, approx: true, idee: 'Photos de famille en tenues de fête.', msg: () => `Joyeuse Korité à tous ceux qui la célèbrent. Une belle fête en famille : un portrait de famille reste pour longtemps.\n\n${fin()}` });
+    L.push({ id: 'tabaski', nom: 'Tabaski (date approximative)', date: D(LUNE.tabaski[0], LUNE.tabaski[1]), promo: true, approx: true, idee: 'Photos de famille en tenues de fête.', msg: () => `Bonne fête de Tabaski à tous ceux qui la célèbrent. Pensez à immortaliser ce jour en famille.\n\n${fin()}` });
+  }
+  (lireTon().perso || []).forEach((p, i) => { const mm = /^\d{4}-(\d{2})-(\d{2})$/.exec(p.date || ''); if(mm) L.push({ id: 'perso' + i, nom: p.nom, date: D(+mm[1], +mm[2]), promo: false, idee: 'Ta date : ' + (p.idee || 'prépare un visuel et un message.'), msg: () => `${p.nom}\n\nMerci ${T('à toi', 'à vous')} qui ${T('me soutiens', 'me soutenez')}.\n\n${fin()}` }); });
   const an = lireTon().anniv;
   if(/^\d{4}-\d{2}-\d{2}$/.test(an)){
     const [y, mm, jj] = an.split('-').map(Number);
@@ -192,8 +209,11 @@ function vueFinMois(){
 function vueCal(){
   const L = prochains(120), an = lireTon().anniv || '';
   return `${retour('accueil')}<h3>Calendrier de communication</h3><div class="cm-sub">Les prochains moments pour parler à ton public. Prépare-les à l'avance.</div>
-  ${L.map(e => `<div class="cm-card"><span class="cm-pill">${quand(e.j)}</span><b>${E(e.nom)}</b><div class="cm-sub">${e.date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. ${E(e.idee)}${e.promo ? ' Promo possible : grand événement populaire, limitée dans le temps, jamais en baissant tes tarifs.' : ' Pas de promo ici.'}</div>
+  ${L.map(e => `<div class="cm-card"><span class="cm-pill">${quand(e.j)}</span><b>${E(e.nom)}</b><div class="cm-sub">${e.date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. ${E(e.idee)}${e.approx ? ' Date à vérifier (la lune décide).' : ''}${e.promo ? ' Promo possible : grand événement populaire, limitée dans le temps, jamais en baissant tes tarifs.' : ' Pas de promo ici.'}</div>
     <button class="cm-btn2" data-ev="${e.id}|${e.date.getFullYear()}|v">Faire le visuel</button><button class="cm-btn2" data-ev="${e.id}|${e.date.getFullYear()}|c">Copier le message</button></div>`).join('') || '<div class="cm-sub">Rien dans les 4 prochains mois.</div>'}
+  <div class="cm-h">Mes dates à moi</div>
+  ${(lireTon().perso || []).map((p, i) => `<div class="cm-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><b>${E(p.nom)}</b><div class="cm-sub" style="margin:0">${E(p.date)}</div></div><button class="cm-btn2" style="width:auto;margin:0;padding:0 14px" data-pdel="${i}">Retirer</button></div>`).join('')}
+  <input class="cm-in" id="cmPn" placeholder="Nom (ex : Anniversaire de mon premier mariage)" autocomplete="off"><input class="cm-in" type="date" id="cmPd"><button class="cm-btn2" data-act="padd">Ajouter ma date</button>
   <label class="cm-lab">Date de naissance de mon studio (pour son anniversaire)</label>
   <input class="cm-in" type="date" id="cmAnniv" value="${E(an)}"><button class="cm-btn2" data-act="anniv">Enregistrer cette date</button>`;
 }
@@ -276,9 +296,22 @@ function vueCrise(){
   <button class="cm-btn2" data-act="ia">Reformuler avec l'IA</button>
   <button class="cm-btn2" data-act="garder">Enregistrer dans mes communiqués</button>`;
 }
+function depuisContexte(){
+  // Reprend ce que Henzo a déjà répondu dans « Mon contexte » (Ma marque), une seule fois, tant que le ton n'est pas enregistré
+  const t = lireTon(); if(t.fait || t._repris) return false;
+  const m = window.ST_MARQUE, r = m && m.contexte && m.contexte.r; if(!r) return false;
+  let fait = false; const p = k => (r[k] && Array.isArray(r[k].p)) ? r[k].p : [], tx = k => (r[k] && r[k].t) ? String(r[k].t).trim() : '';
+  if(p('adresse').some(x => /tutoie/i.test(x) && !/vouvoie/i.test(x))){ t.adresse = 'tu'; fait = true; } else if(p('adresse').some(x => /vouvoie/i.test(x))){ t.adresse = 'vous'; fait = true; }
+  const map = [[/simple/i, 'simple'], [/chaleur/i, 'chaleureux'], [/élégant|elegant/i, 'elegant'], [/drôle|joyeu/i, 'joyeux'], [/pro/i, 'pro']];
+  const tons = []; p('registre').forEach(x => map.forEach(([re, k]) => { if(re.test(x) && !tons.includes(k)) tons.push(k); }));
+  if(tons.length){ t.tons = tons; fait = true; }
+  if(tx('mots_refuses') && !t.jamais){ t.jamais = tx('mots_refuses'); fait = true; }
+  t._repris = true; if(fait) garder();
+  return fait;
+}
 function vueTon(){
-  const t = lireTon();
-  return `${retour('accueil')}<h3>Mon ton de marque</h3><div class="cm-sub">5 questions. Les communiqués et messages sortent ensuite à ma façon.</div>
+  const repris = depuisContexte(), t = lireTon();
+  return `${retour('accueil')}<h3>Mon ton de marque</h3><div class="cm-sub">5 questions. Tous les textes de l'app (IA, messages, communiqués) sortent ensuite à ma façon.${repris ? ' J\'ai repris ce que tu avais déjà dit dans « Mon contexte » : vérifie.' : ''}</div>
   <label class="cm-lab">1. Je parle à mes clients en</label>
   <div class="cm-chips"><button class="cm-chip${t.adresse === 'vous' ? ' on' : ''}" data-adr="vous">Vouvoiement</button><button class="cm-chip${t.adresse === 'tu' ? ' on' : ''}" data-adr="tu">Tutoiement</button></div>
   <label class="cm-lab">2. Mon ton (plusieurs possibles)</label>
@@ -317,7 +350,7 @@ async function ameliorerIA(){
 function brancher(){
   const r = racine(); if(!r || r._ok) return; r._ok = true;
   r.addEventListener('click', e => {
-    const b = e.target.closest('[data-go],[data-peur],[data-crise],[data-adr],[data-ton],[data-act],[data-copier],[data-suppr],[data-ev]'); if(!b) return;
+    const b = e.target.closest('[data-go],[data-peur],[data-crise],[data-adr],[data-ton],[data-act],[data-copier],[data-suppr],[data-ev],[data-pdel]'); if(!b) return;
     const d = b.dataset;
     if(d.go){ VUE = d.go; dessiner(); }
     else if(d.peur){ FILTRE = d.peur; dessiner(); }
@@ -329,6 +362,8 @@ function brancher(){
     else if(d.ev){ const [id, an, k] = d.ev.split('|'), e = evenements(+an).find(x => x.id === id); if(!e) return;
       if(k === 'c') copier(e.msg()); else visuel({ eyebrow: e.nom, citation: e.msg().split('\n')[0].slice(0, 90), auteur: 'Henzo Studio' }, e.nom); }
     else if(d.act === 'sante-tem'){ if(window.agSante){ agCloseSheet('agComm'); window.agSante.temoignages(); } }
+    else if(d.act === 'padd'){ const n = document.getElementById('cmPn').value.trim(), dt = document.getElementById('cmPd').value; if(!n || !dt){ agToast('Écris un nom et choisis une date', 'err'); return; } const t = lireTon(); (t.perso = t.perso || []).push({ nom: n, date: dt }); garder(); dessiner(); }
+    else if(d.pdel){ const t = lireTon(); (t.perso || []).splice(+d.pdel, 1); garder(); dessiner(); }
     else if(d.act === 'anniv'){ const v = document.getElementById('cmAnniv').value; lireTon().anniv = v; garder(); agToast('Date enregistrée', 'ok'); dessiner(); }
     else if(d.act === 'fm-visuel'){ visuelFinMois(bilanMois()); }
     else if(d.act === 'fm-copier'){ copier((document.getElementById('cmFm') || {}).value || ''); }

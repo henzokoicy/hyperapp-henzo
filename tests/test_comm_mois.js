@@ -39,13 +39,22 @@ let shoots=[{id:1,client_id:1,date:_d(1)},{id:2,client_id:2,date:_d(1)},{id:3,cl
   await p.locator('[data-act="fm-garder"]').click();
   // calendrier
   const ev = await p.evaluate(() => agComm.evenements(2027));
-  t('12 dates fixes', ev.length === 12);
+  t('18 dates (fixes, Pâques, fêtes mobiles)', ev.length === 18);
   const mamans = await p.evaluate(() => agComm.evenements(2027).find(e => e.id === 'mamans').date.getDay());
   t('fête des mères un dimanche', mamans === 0);
   const peres = await p.evaluate(() => { const d = agComm.evenements(2027).find(e => e.id === 'peres').date; return [d.getDay(), d.getDate()]; });
   t('fête des pères : 3e dimanche de juin', peres[0] === 0 && peres[1] >= 15 && peres[1] <= 21);
   t('tous les messages sans undefined', await p.evaluate(() => agComm.evenements(2027).every(e => { const x = e.msg(); return x.length > 40 && !/undefined|NaN/.test(x); })));
+  const pq = await p.evaluate(() => { const d = agComm.evenements(2027).find(e => e.id === 'paques').date; return [d.getMonth() + 1, d.getDate()]; });
+  t('Pâques 2027 : 28 mars', pq[0] === 3 && pq[1] === 28);
+  const pq2 = await p.evaluate(() => { const d = agComm.evenements(2026).find(e => e.id === 'paques').date; return [d.getMonth() + 1, d.getDate()]; });
+  t('Pâques 2026 : 5 avril', pq2[0] === 4 && pq2[1] === 5);
+  t('Ramadan, Korité, Tabaski marqués « date approximative »', await p.evaluate(() => ['ramadan', 'korite', 'tabaski'].every(k => { const e = agComm.evenements(2027).find(x => x.id === k); return e && e.approx && /approximative/.test(e.nom); })));
   await p.evaluate(() => agComm.calendrier());
+  await p.fill('#cmPn', 'Anniversaire de ma première séance'); await p.fill('#cmPd', '2026-09-18'); await p.locator('[data-act="padd"]').click();
+  t('ma date à moi ajoutée au calendrier', await p.evaluate(() => agComm.evenements(2027).some(e => /première séance/.test(e.nom) && e.date.getMonth() === 8 && e.date.getDate() === 18)));
+  await p.locator('[data-pdel="0"]').click();
+  t('ma date retirée', await p.evaluate(() => !agComm.evenements(2027).some(e => /première séance/.test(e.nom))));
   tx = await p.locator('#agComm').innerText();
   t('calendrier : événements à venir avec idée', /dans \d+ jours|demain|aujourd'hui/.test(tx) && /Faire le visuel/.test(tx));
   t('règle promo rappelée', /jamais en baissant tes tarifs|Pas de promo/.test(tx));
@@ -67,6 +76,15 @@ let shoots=[{id:1,client_id:1,date:_d(1)},{id:2,client_id:2,date:_d(1)},{id:3,cl
   t('clic : ouvre la fin de mois', /Mon message de merci/.test(await p.locator('#agComm').innerText()));
   await p.evaluate(() => { agCloseSheet('agComm'); agComm.carteAccueil(); });
   t('carte ne revient pas après ouverture (même mois)', !/Fin de décembre/.test(await p.evaluate(() => (document.getElementById('cmFinMoisDash') || { innerText: '' }).innerText)));
+  // Ton repris de « Mon contexte »
+  await p.evaluate(() => { localStorage.removeItem('hz_ton'); });
+  const p3 = await b.newPage(); await p3.addInitScript(() => { window.ST_MARQUE = { contexte: { r: { adresse: { p: ['Je tutoie'], t: '' }, registre: { p: ['Chaleureux', 'Simple et direct'], t: '' }, mots_refuses: { p: [], t: 'sublimer, magique' } } } }; });
+  await p3.goto('http://localhost:' + srv.address().port + '/'); await p3.waitForTimeout(300);
+  await p3.evaluate(() => { agComm.ouvrir(); document.querySelector('[data-go="ton"]').click(); });
+  const rep = await p3.evaluate(() => TON_HENZO());
+  t('« Mon contexte » repris : tutoiement, tons, mots refusés', rep.adresse === 'tu' && rep.tons.includes('chaleureux') && rep.tons.includes('simple') && /sublimer/.test(rep.jamais));
+  t('indiqué à l\'écran', /repris ce que tu avais déjà dit/.test(await p3.locator('#agComm').innerText()));
+  t('ton non marqué « fait » tant qu\'il n\'est pas enregistré (pas envoyé aux IA)', rep.fait === false);
   t('aucune erreur de page', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

@@ -67,6 +67,20 @@ let shoots=[{id:10,type:'Mariage',client_id:1,date:'2099-12-12T10:00:00',locatio
   t('IA en panne : rangement simple proposé', /sans l'IA/.test(await p.locator('#agVrac').innerText()));
   await p.locator('.cv-vr-back').click(); await p.fill('#vrTxt', '   '); await p.locator('.cv-vr-go').click();
   t('texte vide : rien ne se passe', await p.locator('#vrTxt').count() === 1);
+  // Matériel à emporter
+  const mat = await p.evaluate(() => agCouverture.materielPour({ type: 'Mariage', moments: [{ nom: 'Cérémonie à l\'église', heure: '10:00', items: [] }, { nom: 'Cocktail', heure: '17:00', items: [{ t: 'photo de groupe' }] }, { nom: 'Préparatifs', heure: '08:00', items: [] }], personnes: [] }).map(x => x.nom));
+  t('matériel : flash (soir), téléobjectif (église), grand angle (groupe), détails, journée longue', ['Flash externe', 'Téléobjectif (70-200 mm)', 'Objectif grand angle', 'Objectif macro ou 50 mm', 'Batteries supplémentaires'].every(n => mat.includes(n)));
+  t('matériel : pas de doublon', new Set(mat).size === mat.length);
+  t('matériel : rien si déroulé vide', (await p.evaluate(() => agCouverture.materielPour({ moments: [], personnes: [] }).length)) === 0);
+  await p.evaluate(() => { window.__pr = { id: 77, shoot_id: 10, items: [{ id: 'a', nom: 'Flash externe', qte: 1 }] }; window.prDeLaSeance = sid => Number(sid) === 10 ? window.__pr : undefined; window.prSauverItems = pp => { window._saved = pp.items.length; }; });
+  await p.evaluate(() => agCouverture.ouvrir(10)); await p.waitForTimeout(150);
+  await p.evaluate(() => { const f = agCouverture.feuille(10); f.moments.push({ id: 'zz', nom: 'Cocktail du soir', heure: '19:00', lieu: '', items: [] }); }); await p.evaluate(() => agCouverture.ouvrir(10)); await p.waitForTimeout(100);
+  await p.locator('.cv-mat').click(); await p.waitForTimeout(150);
+  const tm = await p.locator('#agMat').innerText();
+  t('matériel : écran avec « déjà dans la checklist »', /Matériel à emporter/.test(tm) && /déjà dans la checklist/.test(tm));
+  await p.locator('.cv-mt-ok').click(); await p.waitForTimeout(150);
+  t('matériel : ajouté à la checklist et enregistré', (await p.evaluate(() => window.__pr.items.length)) > 1 && (await p.evaluate(() => window._saved)) === (await p.evaluate(() => window.__pr.items.length)));
+  t('matériel : le doublon n\'est pas ajouté deux fois', (await p.evaluate(() => window.__pr.items.filter(i => i.nom === 'Flash externe').length)) === 1);
   t('aucune erreur de page', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

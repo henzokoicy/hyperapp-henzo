@@ -63,6 +63,9 @@ navigator.clipboard.writeText = async x => { window._copied = x; };
   t('historique : 1 communiqué', /J'annule ou je déplace/.test(await p.locator('#agComm').innerText()));
   await p.locator('[data-suppr="0"]').click();
   t('suppression', /Rien d'enregistré/.test(await p.locator('#agComm').innerText()));
+  // Le ton part dans toutes les demandes IA (visionPourIA)
+  const vp = await p.evaluate(() => { window.VISION_HENZO = () => ({ actif: true, regles: 'x' }); window.visionPourIA = () => 'VISION'; const t = TON_HENZO(); return t.bloc; });
+  t('bloc de ton prêt pour visionPourIA', /Ton de Henzo/.test(vp));
   t('aucune erreur de page', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();

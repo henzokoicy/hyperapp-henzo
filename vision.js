@@ -70,7 +70,7 @@ window.visionPourIA = function(){
     l('Objectifs à 12 mois', v.objectifs), l('Séances à pousser', v.offres), l('Principes', v.principes),
     l('Règles absolues', v.regles), v.promos && 'Promos : ' + v.promos, l('Idées de croissance', v.idees),
     l('Chiffres suivis', v.mesures), v.zone && 'Zone : ' + v.zone, v.comportement && 'Façon de conseiller : ' + v.comportement,
-    'Ton : professionnel et élégant, chaleureux sans familiarité. Français clair.'].filter(Boolean).join('\n');
+    (function(){ try { const t = window.TON_HENZO && window.TON_HENZO(); return t && t.fait ? t.bloc : ''; } catch(e){ return ''; } })() || 'Ton : professionnel et élégant, chaleureux sans familiarité. Français clair.'].filter(Boolean).join('\n');
 };
 
 window.visionOuvrir = function(){

@@ -493,3 +493,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Témoignages : avis gardés (visuel Citation via crOuvrir, copier), « Avis à demander » (séances des 45 derniers jours, message WhatsApp dans le ton, numéro préfixé 225), jamais redemandé.
 - Sauvegardes automatiques dans les préférences : silencieuses (fonction envoyerPrefs, pas de fenêtre d'erreur hors ligne), comm.js aussi.
 - Tests : tests/test_sante.js (29). Non vérifié : téléphone réel, vraies données de Henzo (la note dépend de ses chiffres réels).
+
+## 68. Ton partout, plus de dates, matériel du déroulé (comm.js v6, vision.js v2, couverture.js v7)
+- Ton partout : `visionPourIA()` (préfixe de chaque demande IA, ia.js) ajoute le bloc « Ton de Henzo » dès que « Mon ton de marque » est enregistré (sinon l'ancienne ligne de ton). L'écran du ton reprend d'abord ce qui existe dans « Mon contexte » (tu/vous, registre, mots refusés), une seule fois, et le dit.
+- Calendrier : + Pâques (calculé), Assomption, Journée nationale de la paix, Ramadan, Korité, Tabaski (dates approximatives 2026-2030 dans le code, marquées « à vérifier »), et « Mes dates à moi » (nom + date, chaque année). 18 dates au total.
+- Déroulé : bouton « Matériel à emporter pour ce déroulé » (onglet Moments) : propose selon les mots des moments (soir/salle = flash, église = téléobjectif, poses = réflecteur/portrait, vidéo, groupes = grand angle/escabeau, détails, drone, journée longue = batteries et disque). Ajoute à la checklist de la séance (preparation.js) sans doublon ; propose de la créer si elle n'existe pas.
+- Tests : test_comm (20), test_comm_mois (30), test_vrac (24). Non vérifié : téléphone réel, dates lunaires exactes.
+- Pas fait : alertes sur le téléphone (demande de modifier la fonction `notifier`, à valider avec Henzo).

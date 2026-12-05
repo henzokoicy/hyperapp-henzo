@@ -184,7 +184,7 @@ function blocModeles(){
 }
 function vueMoments(f){
   const ms = f.moments || [];
-  return '<button class="cv-vrac" style="width:100%;min-height:50px;border-radius:12px;border:1px dashed var(--accent);background:transparent;color:var(--accent);font-weight:700;font-size:14px;margin-bottom:10px">Tout vider en vrac : l\'app range pour moi</button>' + ms.map(m => '<div class="cv-mom" data-m="' + m.id + '"><div class="cv-mh">'
+  return '<button class="cv-vrac" style="width:100%;min-height:50px;border-radius:12px;border:1px dashed var(--accent);background:transparent;color:var(--accent);font-weight:700;font-size:14px;margin-bottom:10px">Tout vider en vrac : l\'app range pour moi</button><button class="cv-mat" style="width:100%;min-height:50px;border-radius:12px;border:1px solid var(--border);background:transparent;color:inherit;font-weight:700;font-size:14px;margin-bottom:10px">Matériel à emporter pour ce déroulé</button>' + ms.map(m => '<div class="cv-mom" data-m="' + m.id + '"><div class="cv-mh">'
       + (EDIT ? '<input class="cv-mn" value="' + E(m.nom) + '" style="flex:1;min-width:0"><input class="cv-mt" type="time" value="' + E(m.heure) + '" style="width:110px;flex:none"><button class="cv-del" data-act="delm" aria-label="Retirer ce moment">×</button>'
         : '<div>' + E(m.nom) + '</div><span>' + E([m.heure, m.lieu].filter(Boolean).join(' · ')) + '</span>')
       + '</div>'
@@ -423,6 +423,7 @@ function actions(ev){
     return;
   }
   if(cl && cl.contains('cv-vrac')){ return vrac(f); }
+  if(cl && cl.contains('cv-mat')){ return materielOuvrir(f); }
   if(cl && cl.contains('cv-edit')){ EDIT = !EDIT; return rendre(); }
   if(cl && cl.contains('cv-jour')){ SKIP = []; return rendreJour(); }
   if(cl && cl.contains('cv-tout')){ return rendre(); }
@@ -582,6 +583,51 @@ function vrac(f){
   VR = null; aff();
 }
 
+// ---------- Matériel à emporter, selon le déroulé ----------
+const MAT_REGLES = [
+  [/nuit|soir|cocktail|bal\b|danse|salle|intérieur|interieur|réception|reception|dîner|diner/i, 'la lumière sera faible', [['Flash externe', 1], ['Piles ou batterie de flash de rechange', 1], ['Objectif lumineux (35 ou 50 mm)', 1]]],
+  [/église|eglise|cérémonie|ceremonie|messe|mosquée|mosquee|mairie|culte/i, 'on ne peut pas s\'approcher', [['Téléobjectif (70-200 mm)', 1], ['Monopode ou trépied', 1]]],
+  [/extérieur|exterieur|plage|jardin|couple|portrait|pose|coucher|lever du soleil|shooting/i, 'photos de poses en lumière naturelle', [['Réflecteur', 1], ['Objectif portrait (50 ou 85 mm)', 1]]],
+  [/vidéo|video|film|teaser|reportage/i, 'il y a de la vidéo', [['Micro', 1], ['Stabilisateur', 1], ['Cartes mémoire rapides (vidéo)', 2]]],
+  [/dot|remise|famille|groupe|présentation|presentation|invités|invites/i, 'photos de groupe', [['Objectif grand angle', 1], ['Escabeau ou marchepied', 1]]],
+  [/drone/i, 'il y a un drone', [['Drone, batteries et hélices de rechange', 1]]],
+  [/préparatifs|preparatifs|maquillage|coiffure|habillage|robe|détails|details|alliance/i, 'photos de détails', [['Objectif macro ou 50 mm', 1], ['Cintre pour la robe ou la tenue', 1]]]
+];
+function materielPour(f){
+  const texte = (f.moments || []).map(m => m.nom + ' ' + (m.lieu || '') + ' ' + (m.items || []).map(x => x.t).join(' ')).join(' ') + ' ' + (f.type || '') + ' ' + (f.notes || '');
+  const out = [], vus = new Set(); const nm = x => String(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const ajout = (n, q, pourquoi) => { if(vus.has(nm(n))) return; vus.add(nm(n)); out.push({ nom: n, qte: q, pourquoi }); };
+  MAT_REGLES.forEach(([re, pq, L]) => { if(re.test(texte)) L.forEach(([n, q]) => ajout(n, q, pq)); });
+  const nbMoments = (f.moments || []).length, nbPers = (f.personnes || []).length;
+  if(nbMoments >= 8 || (f.moments || []).length && (f.moments || []).some(m => m.heure) && (() => { const h = (f.moments || []).map(m => m.heure).filter(Boolean).sort(); return h.length > 1 && (parseInt(h[h.length - 1]) - parseInt(h[0])) >= 6; })()){
+    ajout('Batteries supplémentaires', 2, 'journée longue'); ajout('Disque pour la double sauvegarde', 1, 'journée longue');
+  }
+  if(nbPers >= 10) ajout('Escabeau ou marchepied', 1, 'beaucoup de personnes à photographier');
+  return out;
+}
+async function materielOuvrir(f){
+  const sid = ID, prep = typeof window.prDeLaSeance === 'function' ? window.prDeLaSeance(sid) : null;
+  const L = materielPour(f), nm = x => String(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const deja = n => prep && (prep.items || []).some(i => nm(i.nom) === nm(n));
+  agSheet('agMat', '<div id="mtCorps"></div>');
+  const el = document.getElementById('mtCorps');
+  el.innerHTML = CSS + '<h3>Matériel à emporter</h3><div style="font-size:13px;color:var(--muted);margin-bottom:8px">Proposé d\'après ton déroulé. Coche ce qu\'il te faut.</div>'
+    + (L.length ? L.map((x, i) => '<label class="cv-it" style="cursor:pointer"><input type="checkbox" class="cv-mt-c" data-i="' + i + '" ' + (deja(x.nom) ? 'disabled' : 'checked') + ' style="width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)"><span class="cv-t">' + E(x.nom) + (x.qte > 1 ? ' x' + x.qte : '') + '<br><small style="color:var(--muted)">' + (deja(x.nom) ? 'déjà dans la checklist' : E(x.pourquoi)) + '</small></span></label>').join('')
+      : '<div class="cv-mom">Ajoute des moments à ton déroulé (cérémonie, cocktail, portraits...) et je te proposerai le matériel.</div>')
+    + (L.length ? (prep ? '<div class="cv-nav"><button class="p cv-mt-ok">Ajouter à la checklist</button></div>' : '<div style="font-size:13px;color:var(--muted);margin-top:10px">Cette séance n\'a pas encore de checklist.</div><div class="cv-nav"><button class="p cv-mt-new">Créer la checklist</button></div>') : '');
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if(!b) return;
+    if(b.classList.contains('cv-mt-new') && typeof window.prDepuisSeance === 'function'){ agCloseSheet('agMat'); agCloseSheet('agCouv'); window.prDepuisSeance(sid); return; }
+    if(b.classList.contains('cv-mt-ok')){
+      const p = window.prDeLaSeance(sid); if(!p) return;
+      const pris = [...el.querySelectorAll('.cv-mt-c')].filter(c => c.checked && !c.disabled).map(c => L[+c.dataset.i]);
+      pris.forEach(x => p.items.push({ id: uid(), nom: x.nom, qte: x.qte, pris: false, cat: 'Déroulé' }));
+      if(typeof window.prSauverItems === 'function') window.prSauverItems(p); else if(typeof dbUpdate === 'function') dbUpdate('preparations', p.id, { items: p.items, updated_at: new Date().toISOString() });
+      agCloseSheet('agMat'); if(typeof agToast === 'function') agToast(pris.length + ' élément' + (pris.length > 1 ? 's' : '') + ' ajouté' + (pris.length > 1 ? 's' : '') + ' à la checklist', 'ok');
+    }
+  };
+}
+
 function bouton(s){
   if(!s) return '';
   const f = DATA[s.id], b = bilan(f);
@@ -589,5 +635,5 @@ function bouton(s){
 }
 
 lire();
-window.agCouverture = { ranger: rangerLocal, rangerIA, appliquer, fusionner, ouvrir, bouton, modele, modeles: () => MODELES, feuille: id => DATA[id], bilan, suivantes: id => suivantes(feuille(id)) };
+window.agCouverture = { materielPour, ranger: rangerLocal, rangerIA, appliquer, fusionner, ouvrir, bouton, modele, modeles: () => MODELES, feuille: id => DATA[id], bilan, suivantes: id => suivantes(feuille(id)) };
 })();
