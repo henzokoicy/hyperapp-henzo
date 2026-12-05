@@ -467,3 +467,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Serveur : fonction `stockage_resume()` (lecture seule, compte connecté) + politique de suppression des fichiers client/couv de ses propres liens (`moodboard_delete_clientfiles`). Appliqué sur Supabase.
 - Test : tests/test_stockage.js (25, faux serveur). Non essayé : une vraie suppression sur le compte de Henzo.
 - Pas fait : calcul exact de la place des index de la base (on affiche la taille des données), forfait réel.
+
+## 64. Communication : ton de marque + kit anti-crise (comm.js v2, argent.js v157)
+- Menu « Image et création » > « Communication » (sheet). Aucune table, rien changé dans Supabase : données dans `user_preferences.ton_marque` et `communiques` (via crmSavePrefs) + copie locale (`hz_ton`, `hz_communiques`).
+- Mon ton de marque : tu/vous, tons (pastilles), phrase de fin, « ne jamais dire », 3 valeurs. `window.TON_HENZO()` (avec `.bloc` pour les IA).
+- Kit anti-crise : 9 situations filtrables par peur (mécontent/avis, retard/perdu, rumeur, imprévu). Étapes, à dire, à éviter, message prêt qui suit les cases et le ton. Copier, WhatsApp, reformuler avec l'IA (iaRelais + ton + règles de la Vision), enregistrer dans « Mes communiqués ».
+- Test : tests/test_comm.js (19). Non vérifié : rendu réel sur téléphone, vraie IA.
+- Étapes suivantes demandées par Henzo : visuel de fin de mois + calendrier de communication ; radar des risques, témoignages, note de santé.
