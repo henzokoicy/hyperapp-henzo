@@ -1720,7 +1720,7 @@ agSetupInstall();
 // Clients, relances, promos et tarifs (fichier crm.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=43'; document.body.appendChild(sc); })();
 // Moodboard : idees de seance (fichier mood.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'mood.js?v=6'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'mood.js?v=6'; sc.onload = () => { const s2 = document.createElement('script'); s2.src = 'mood-tenues.js?v=1'; document.body.appendChild(s2); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'marketing.js?v=17'; document.body.appendChild(sc); })();
 // Studio de publication et Ma marque (fichier studio.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'studio.js?v=12'; document.body.appendChild(sc); })();

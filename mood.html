@@ -70,6 +70,29 @@ input.f,textarea{width:100%;background:var(--card);border:1px solid var(--line);
 .srcq .bt button{border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:10px;padding:9px 12px;font:500 13px Inter,sans-serif;cursor:pointer}
 .srcq .skip{background:none;border:0;color:var(--muted);font:500 13px Inter,sans-serif;margin-top:10px;cursor:pointer;text-decoration:underline}
 .srcq .row{display:flex;gap:8px;margin-top:10px}.srcq .row input{flex:1}
+.fds{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;margin:6px 0 10px}
+.fd{flex:none;width:86px;text-align:center;font-size:12px;color:var(--muted);background:none;border:0;padding:0;cursor:pointer;font-family:inherit}
+.fd i{display:block;width:64px;height:64px;border-radius:50%;margin:0 auto 6px;border:3px solid var(--line);background-size:cover;background-position:center}
+.fd.on i{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
+.fd.on{color:var(--txt);font-weight:700}
+.note{padding:12px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:13.5px;line-height:1.5;color:var(--muted);margin:10px 0}
+.note b{color:var(--txt)}
+.tn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:14px;margin:12px 0}
+.tn h3{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.tn h3 button{background:none;border:0;color:var(--muted);font-size:13px;cursor:pointer;text-decoration:underline;font-family:inherit}
+.tn .ph2{display:flex;gap:10px;align-items:center;margin:10px 0}
+.tn .ph2 img{width:64px;height:64px;object-fit:cover;border-radius:10px}
+.tn .ph2 button,.tn .alt button,.add{border:1px dashed var(--violet);background:none;color:var(--txt);font:600 13px Inter,sans-serif;padding:10px 12px;border-radius:10px;cursor:pointer}
+.add{display:block;width:100%;margin-top:8px}
+.add:disabled{opacity:.45}
+.tn .lb{font-size:12px;color:var(--muted);margin:12px 0 4px}
+.tn .pz{display:flex;gap:6px;overflow-x:auto}.tn .pz img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:2px solid transparent;flex:none;cursor:pointer}.tn .pz img.on{border-color:var(--accent)}
+.etat{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.5;background:var(--card2)}
+.etat.v{background:color-mix(in srgb,#34c759 16%,var(--card2));border:1px solid color-mix(in srgb,#34c759 50%,transparent)}
+.etat.a{background:color-mix(in srgb,#f5a524 14%,var(--card2));border:1px solid color-mix(in srgb,#f5a524 50%,transparent)}
+.etat .alt{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.etat .alt button{border-style:solid}
+.etat .alt button.go{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.accord{margin:12px 0;padding:14px;border-radius:12px;text-align:center;font-weight:700;background:color-mix(in srgb,#34c759 18%,var(--card));border:1px solid #34c759}
 </style>
 <link href="charte-pages.css?v=5" rel="stylesheet">
 <script>try{if(matchMedia("(prefers-color-scheme: light)").matches)document.documentElement.setAttribute("data-clair","1")}catch(e){}</script>
@@ -79,10 +102,11 @@ input.f,textarea{width:100%;background:var(--card);border:1px solid var(--line);
 <div class="bar" id="bar" style="display:none"><div class="bar-in"><div class="c" id="barC"></div><button class="btn" id="barB"></button></div></div>
 <div class="full" id="full" onclick="this.classList.remove('show')"><img id="fullImg" alt=""></div>
 <input type="file" id="files" accept="image/*" multiple style="display:none" onchange="ajouter(this.files);this.value=''">
+<input type="file" id="filesT" accept="image/*" style="display:none" onchange="photoChoisie(this.files);this.value=''">
 <script>
 var SUPABASE_URL = 'https://lzxvktkryxizclkdetaa.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
-var S = { tok: '', b: null, step: 1, picks: {}, notes: {}, mine: [], ref: null, sent: false, nom: '', msg: '', busy: false, srcAsk: false, srcAutre: false }, sb;
+var S = { tenues: [], tenueMsg: '', savedT: false, tok: '', b: null, step: 1, picks: {}, notes: {}, mine: [], ref: null, sent: false, nom: '', msg: '', busy: false, srcAsk: false, srcAutre: false }, sb;
 // "Comment avez-vous connu Henzo Studio ?" (facultatif, demande une seule fois)
 var SOURCES = [['Facebook', 'Facebook'], ['Instagram', 'Instagram'], ['TikTok', 'TikTok'], ['Statut WhatsApp', 'Statut WhatsApp'], ['Google Maps', 'Google Maps'],
   ['Bouche à oreille / un ami', 'Un ami, la famille'], ['Recommandé par un client', 'Un client m\'a recommandé'], ['Déjà client', 'Je suis déjà client'], ['Affiche / flyer', 'Une affiche, un flyer'], ['Autre', 'Autre']];
@@ -116,12 +140,13 @@ async function init(){
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     var r = await sb.rpc('mood_public', { p_token: S.tok });
     if(r.error || !r.data){ document.getElementById('app').innerHTML = '<div class="empty">Ce lien n\'est plus actif. Demandez un nouveau lien à Henzo Studio.</div>'; return; }
-    S.b = r.data;
+    S.b = r.data; S.b.fonds = S.b.fonds || []; S.tenues = (S.b.tenues || []).map(function(t){ return Object.assign({}, t, { poses: t.poses || [] }); });
     (S.b.images || []).forEach(function(i){
       if(i.mine) S.mine.push({ id: i.id, url: i.url, note: i.cnote || '', ref: i.ref });
       else if(i.pick){ S.picks[i.id] = true; if(i.cnote) S.notes[i.id] = i.cnote; }
     });
   } catch(e){ document.getElementById('app').innerHTML = '<div class="empty">Impossible de charger. Vérifiez votre connexion.</div>'; return; }
+  S.savedIds = {}; S.tenues.forEach(function(t){ S.savedIds[t.id] = true; });
   notif({ type: 'mood_open', token: S.tok });
   S.srcAsk = !srcAsked();
   render();
@@ -134,12 +159,89 @@ function render(){
     '<p class="intro">' + (b.type ? esc(b.type) + '. ' : '') + (b.notes ? esc(b.notes) : 'Dites-moi ce que vous aimez pour que votre séance vous ressemble.') + '</p>' +
     srcHtml() + '<div class="steps"><button class="' + (S.step === 1 ? 'on' : '') + '" onclick="go(1)"><b>' + np + '</b>1. Coups de cœur</button>' +
     '<button class="' + (S.step === 2 ? 'on' : '') + '" onclick="go(2)"><b>' + nm + '</b>2. Mes idées</button>' +
-    '<button class="' + (S.step === 3 ? 'on' : '') + '" onclick="go(3)"><b>' + (np + nm ? '✓' : '-') + '</b>3. Envoyer</button></div>';
-  if(S.step === 1) h += step1(); else if(S.step === 2) h += step2(); else h += step3();
+    (aTenues() ? '<button class="' + (S.step === 4 ? 'on' : '') + '" onclick="go(4)"><b>' + S.tenues.length + '</b>3. Tenues</button>' : '') +
+    '<button class="' + (S.step === 3 ? 'on' : '') + '" onclick="go(3)"><b>' + (np + nm || S.tenues.length ? '✓' : '-') + '</b>' + (aTenues() ? '4' : '3') + '. Envoyer</button></div>';
+  if(S.step === 1) h += step1(); else if(S.step === 2) h += step2(); else if(S.step === 4 && aTenues()) h += stepT(); else h += step3();
   h += '<div class="foot">Henzo Studio · Ahougnansou, en face du Restaurant Le Rosier · Bouaké</div>';
   document.getElementById('app').innerHTML = h;
   bar();
 }
+function aTenues(){ return (S.b.fonds && S.b.fonds.length) || Number(S.b.tenues_max) > 0 || S.tenues.length > 0; }
+function maxT(){ var m = Number(S.b.tenues_max) || 0; return m > 0 ? m : 6; }
+function fondDe(id){ return (S.b.fonds || []).filter(function(f){ return f.id === id; })[0]; }
+function pastille(f, on, fn){
+  var st = f.url ? 'background-image:url(' + esc(f.url) + ');background-color:' + esc(f.couleur || '#ccc') : 'background:' + esc(f.couleur || '#ccc');
+  return '<button class="fd' + (on ? ' on' : '') + '" onclick="' + fn + '"><i style="' + st + '"></i>' + esc(f.nom || 'Fond') + '</button>';
+}
+function etatHtml(t, k){
+  if(t.etat === 'valide') return '<div class="etat v"><b>Validé par Henzo</b>' + (fondDe(t.fond) ? ' : fond ' + esc(fondDe(t.fond).nom) : '') + (t.msg ? '<br>' + esc(t.msg) : '') + '</div>';
+  if(t.etat === 'autre'){
+    var f = fondDe(t.fond_propose);
+    var h = '<div class="etat a"><b>Henzo vous propose un autre fond' + (f ? ' : ' + esc(f.nom) : '') + '</b>' + (t.msg ? '<br>« ' + esc(t.msg) + ' »' : '');
+    if(t.reponse === 'discuter') h += '<br><i>Vous avez demandé à en discuter' + (t.reponse_msg ? ' : ' + esc(t.reponse_msg) : '') + '. Henzo vous répond.</i>';
+    return h + '<div class="alt"><button class="go" onclick="repondre(' + k + ',\'accepte\')">J\'accepte ce fond</button><button onclick="repondre(' + k + ',\'discuter\')">Je veux en discuter</button></div></div>';
+  }
+  return '<div class="etat">En attente de la validation de Henzo. C\'est lui qui vérifie que le fond va bien avec la tenue.</div>';
+}
+function stepT(){
+  var fonds = S.b.fonds || [], mx = maxT(), h = '<h2>Vos tenues et le fond</h2><p class="sub">Choisissez le fond de chaque tenue pour qu\'il n\'y ait aucune surprise le jour de la séance.</p>';
+  if(S.b.accord) h += '<div class="accord">Accord conclu le ' + new Date(S.b.accord).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' : tenues et fonds validés</div>';
+  h += '<div class="note"><b>À savoir :</b> la couleur du fond et l\'harmonie avec votre tenue sont validées par Henzo, c\'est lui qui décide ce qui rendra le mieux en photo. Il peut vous proposer un autre fond. Une fois d\'accord, on ne change plus le jour J.<br>Vous pouvez prévoir jusqu\'à <b>' + mx + ' tenue' + (mx > 1 ? 's' : '') + '</b>. Ce n\'est pas obligatoire de toutes les utiliser : une seule suffit, avec plusieurs poses.</div>';
+  if(fonds.length) h += '<h2 style="font-size:16px">Les fonds du studio</h2><div class="fds">' + fonds.map(function(f){ return pastille(f, false, f.url ? 'zoom(\'' + esc(f.url) + '\')' : ''); }).join('') + '</div>';
+  h += S.tenues.map(function(t, k){
+    var imgs = henzoImgs();
+    return '<div class="tn"><h3><span>Tenue ' + (k + 1) + '</span><button onclick="retirerT(' + k + ')">Retirer</button></h3>' +
+      '<input class="f" placeholder="Nom de la tenue (ex : robe blanche)" value="' + esc(t.nom || '') + '" oninput="S.tenues[' + k + '].nom=this.value;majEtat(' + k + ')">' +
+      '<div class="ph2">' + (t.photo_url ? '<img src="' + esc(t.photo_url) + '" alt="" onclick="zoom(\'' + esc(t.photo_url) + '\')">' : '') + '<button onclick="photoT(' + k + ')">' + (t.photo_url ? 'Changer la photo' : '+ Photo de la tenue') + '</button></div>' +
+      (fonds.length ? '<div class="lb">Fond souhaité pour cette tenue</div><div class="fds">' + fonds.map(function(f){ return pastille(f, t.fond === f.id, 'choisirFond(' + k + ',\'' + esc(f.id) + '\')'); }).join('') + '</div>' : '') +
+      (imgs.length ? '<div class="lb">Poses voulues avec cette tenue (facultatif)</div><div class="pz">' + imgs.slice(0, 40).map(function(i){ return '<img src="' + esc(i.url) + '" class="' + (t.poses.indexOf(i.id) >= 0 ? 'on' : '') + '" onclick="basculePose(' + k + ',' + i.id + ')" alt="">'; }).join('') + '</div>' : '') +
+      (t.id && S.savedIds && S.savedIds[t.id] ? etatHtml(t, k) : '') + '</div>';
+  }).join('');
+  h += '<button class="add" ' + (S.tenues.length >= mx ? 'disabled' : '') + ' onclick="ajouterT()">+ Ajouter une tenue' + (S.tenues.length >= mx ? ' (maximum atteint)' : '') + '</button>';
+  h += '<button class="btn" style="width:100%;margin-top:14px" onclick="envoyerT()" ' + (S.busy ? 'disabled' : '') + '>Enregistrer mes tenues et mes fonds</button><div class="err" id="errT"></div>';
+  return h;
+}
+function majEtat(){}
+function ajouterT(){ if(S.tenues.length >= maxT()) return; S.tenues.push({ id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nom: '', fond: null, poses: [], etat: 'client' }); render(); }
+function retirerT(k){ if(!confirm('Retirer cette tenue ?')) return; S.tenues.splice(k, 1); render(); }
+function choisirFond(k, id){ var t = S.tenues[k]; t.fond = t.fond === id ? null : id; if(t.etat !== 'client'){ /* le client change : la décision de Henzo repart de zéro */ t.etat = 'client'; t.msg = null; t.fond_propose = null; t.reponse = null; } var y = window.scrollY; render(); window.scrollTo(0, y); }
+function basculePose(k, id){ var p = S.tenues[k].poses, i = p.indexOf(id); if(i >= 0) p.splice(i, 1); else if(p.length < 6) p.push(id); var y = window.scrollY; render(); window.scrollTo(0, y); }
+function photoT(k){ S.photoK = k; document.getElementById('filesT').click(); }
+async function photoChoisie(files){
+  var f = files && files[0], k = S.photoK; if(!f || k == null || !S.tenues[k]) return;
+  S.busy = true; bar();
+  try {
+    var blob = await compress(f), path = 'client/' + S.tok + '/tenue-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.jpg';
+    var up = await sb.storage.from('moodboard').upload(path, blob, { contentType: 'image/jpeg' });
+    if(up.error) throw up.error;
+    S.tenues[k].photo_path = path; S.tenues[k].photo_url = SUPABASE_URL + '/storage/v1/object/public/moodboard/' + path;
+  } catch(e){ var er = document.getElementById('errT'); if(er) er.textContent = 'La photo n\'a pas pu être envoyée, réessayez.'; }
+  S.busy = false; render();
+}
+async function envoyerT(){
+  var er = document.getElementById('errT'); if(er) er.textContent = '';
+  S.busy = true; bar();
+  try {
+    var r = await sb.rpc('mood_tenues_envoyer', { p_token: S.tok, p_nom: S.nom.trim(), p_tenues: S.tenues.map(function(t){ return { id: t.id, nom: t.nom, fond: t.fond || null, photo_path: t.photo_path || null, poses: t.poses || [] }; }) });
+    if(r.error) throw new Error(r.error.message);
+    var p = await sb.rpc('mood_public', { p_token: S.tok });
+    if(p.data){ S.b.tenues = p.data.tenues || []; S.b.accord = p.data.accord; S.tenues = (S.b.tenues).map(function(t){ return Object.assign({}, t, { poses: t.poses || [] }); }); }
+    S.savedIds = {}; S.tenues.forEach(function(t){ S.savedIds[t.id] = true; });
+    S.busy = false; render(); agToastT('Enregistré. Henzo vérifie les fonds.');
+  } catch(e){ S.busy = false; bar(); var e2 = document.getElementById('errT'); if(e2) e2.textContent = /Trop de tenues/.test(e.message) ? 'Trop de tenues pour ce moodboard.' : 'Erreur, réessayez.'; }
+}
+async function repondre(k, rep){
+  var t = S.tenues[k], msg = '';
+  if(rep === 'discuter'){ msg = prompt('Dites à Henzo pourquoi (facultatif) :') || ''; }
+  try {
+    var r = await sb.rpc('mood_tenue_repondre', { p_token: S.tok, p_id: t.id, p_reponse: rep, p_msg: msg });
+    if(r.error) throw r.error;
+    var p = await sb.rpc('mood_public', { p_token: S.tok });
+    if(p.data){ S.b.tenues = p.data.tenues || []; S.b.accord = p.data.accord; S.tenues = S.b.tenues.map(function(x){ return Object.assign({}, x, { poses: x.poses || [] }); }); }
+    render();
+  } catch(e){ var er = document.getElementById('errT'); if(er) er.textContent = 'Erreur, réessayez.'; }
+}
+function agToastT(m){ var d = document.createElement('div'); d.textContent = m; d.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);padding:12px 18px;border-radius:12px;font-weight:700;z-index:60'; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 2600); }
 function step1(){
   var imgs = henzoImgs();
   var h = '<h2>Les photos qui vous plaisent</h2><p class="sub">Touchez le cœur. Ajoutez un mot si vous voulez (« même pose mais assise », « j\'aime ces couleurs »). Vous pouvez aussi proposer votre propre photo à côté.</p>';
@@ -164,6 +266,7 @@ function step3(){
   return '<h2>Tout est prêt ?</h2><p class="sub">Vérifiez puis envoyez. Vous pourrez revenir sur ce lien pour modifier.</p>' +
     '<div class="sum"><div><b>' + np + '</b><span>coup' + (np > 1 ? 's' : '') + ' de cœur</span></div><div><b>' + nm + '</b><span>photo' + (nm > 1 ? 's' : '') + ' ajoutée' + (nm > 1 ? 's' : '') + '</span></div></div>' +
     (mini ? '<div class="mini">' + mini + '</div>' : '') +
+    (S.tenues.length ? '<div class="sum" style="grid-template-columns:1fr"><div><b>' + S.tenues.length + '</b><span>tenue' + (S.tenues.length > 1 ? 's' : '') + ' avec leur fond</span></div></div>' : '') +
     '<label>Votre prénom</label><input class="f" value="' + esc(S.nom) + '" oninput="S.nom=this.value" autocomplete="given-name">' +
     '<label>Un message pour Henzo ? (facultatif)</label><textarea rows="4" oninput="S.msg=this.value" placeholder="Couleurs de tenue, nombre de personnes, ce que vous voulez absolument...">' + esc(S.msg) + '</textarea>' +
     '<div class="err" id="err"></div>';
@@ -171,9 +274,10 @@ function step3(){
 function bar(){
   var np = Object.keys(S.picks).length, nm = S.mine.length, c = document.getElementById('barC'), b = document.getElementById('barB');
   document.getElementById('bar').style.display = S.sent ? 'none' : '';
-  c.innerHTML = '<b>' + np + '</b> coup' + (np > 1 ? 's' : '') + ' de cœur · <b>' + nm + '</b> idée' + (nm > 1 ? 's' : '');
+  c.innerHTML = '<b>' + np + '</b> coup' + (np > 1 ? 's' : '') + ' de cœur · <b>' + nm + '</b> idée' + (nm > 1 ? 's' : '') + (aTenues() ? ' · <b>' + S.tenues.length + '</b> tenue' + (S.tenues.length > 1 ? 's' : '') : '');
   if(S.step === 1){ b.textContent = 'Suivant : mes idées'; b.onclick = function(){ go(2); }; b.disabled = false; }
-  else if(S.step === 2){ b.textContent = 'Suivant : envoyer'; b.onclick = function(){ go(3); }; b.disabled = S.busy; }
+  else if(S.step === 2){ b.textContent = aTenues() ? 'Suivant : mes tenues' : 'Suivant : envoyer'; b.onclick = function(){ go(aTenues() ? 4 : 3); }; b.disabled = S.busy; }
+  else if(S.step === 4){ b.textContent = 'Suivant : envoyer'; b.onclick = function(){ go(3); }; b.disabled = S.busy; }
   else { b.textContent = S.busy ? 'Envoi...' : 'Envoyer à Henzo'; b.onclick = envoyer; b.disabled = S.busy; }
 }
 function pick(id){ if(S.picks[id]) delete S.picks[id]; else S.picks[id] = true; var y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -217,10 +321,11 @@ async function retirer(k){
 async function noter(k){ var m = S.mine[k]; if(m) try { await sb.rpc('mood_note_image', { p_token: S.tok, p_id: m.id, p_note: m.note }); } catch(e){} }
 async function envoyer(){
   var ids = Object.keys(S.picks), err = document.getElementById('err'); if(err) err.textContent = '';
-  if(!ids.length && !S.mine.length && !S.msg.trim()){ if(err) err.textContent = 'Choisissez au moins une photo, ajoutez une idée ou écrivez un message.'; return; }
+  if(!ids.length && !S.mine.length && !S.msg.trim() && !S.tenues.length){ if(err) err.textContent = 'Choisissez au moins une photo, ajoutez une idée ou écrivez un message.'; return; }
   S.busy = true; bar();
   try {
     for(var k = 0; k < S.mine.length; k++) await noter(k);
+    if(S.tenues.length && aTenues()){ var rt = await sb.rpc('mood_tenues_envoyer', { p_token: S.tok, p_nom: S.nom.trim(), p_tenues: S.tenues.map(function(t){ return { id: t.id, nom: t.nom, fond: t.fond || null, photo_path: t.photo_path || null, poses: t.poses || [] }; }) }); if(rt.error) throw new Error(rt.error.message); }
     var r = await sb.rpc('mood_choisir', { p_token: S.tok, p_picks: ids.map(function(id){ return { id: Number(id), note: (S.notes[id] || '').trim() }; }), p_nom: S.nom.trim(), p_message: S.msg.trim() });
     if(r.error) throw new Error(r.error.message);
     try { localStorage.setItem('mb_nom', S.nom.trim()); } catch(e){}
