@@ -157,6 +157,7 @@ async function charger(force){
   try { const r = await sb.from('app_backups').select('id,created_at').order('created_at', { ascending: false }).limit(1); if(!r.error) CH.derniere = r.data && r.data[0] ? r.data[0].created_at : null; } catch(e){}
   try { const r = await sb.from('reservations').select('id,status,created_at'); if(!r.error) CH.resas = r.data || []; } catch(e){}
   try { const r = await sb.from('devis').select('id,status'); if(!r.error) CH.devis = r.data || []; } catch(e){}
+  if(CH.contrats === undefined) CH.contrats = null;   // lecture impossible : on ne vérifie pas les contrats, et on ne réessaie pas en boucle
   CH.t = Date.now(); CH.enCours = false;
 }
 function contexte(){
@@ -282,7 +283,7 @@ function carteAccueil(){
   try {
     const el = document.getElementById('agDashMini'); if(!el) return;
     const old = document.getElementById('snDash'); if(old) old.remove();
-    if(CH.contrats === undefined){ charger().then(() => { try { carteAccueil(); } catch(e){} }); return; }
+    if(CH.contrats === undefined){ if(!CH.enCours) charger().then(() => { try { carteAccueil(); } catch(e){} }); return; }
     const urg = risques(contexte()).filter(x => x.niveau === 'urgent');
     if(!urg.length) return;
     const d = document.createElement('div'); d.id = 'snDash'; d.className = 'crm-fete'; d.onclick = () => ouvrir('radar');

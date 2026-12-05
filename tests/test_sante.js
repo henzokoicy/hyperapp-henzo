@@ -28,6 +28,7 @@ function qb(rows){ const q={ select(){return q}, order(){return q}, limit(){retu
 const TAB = { contrats:[{id:1,shoot_id:2,statut:'signe'}], app_backups:[{id:1,created_at:iso(-20)}], reservations:[{id:1,status:'nouvelle',created_at:iso(-5)}], devis:[] };
 const sb = { auth:{ getUser: async()=>({data:{user:{id:'u1'}}}) }, from: t => t==='user_settings' ? ({select(){return this},eq(){return this},maybeSingle:async()=>({data:{id:1,user_preferences:{}}}),update(o){return {eq:async()=>{window._prefs.push(o.user_preferences);return {error:null}}}}}) : qb(TAB[t]||[]) };
 </script><script src="/sante.js"></script>`;
+const PAGE_BAD = PAGE.replace("from: t => t==='user_settings'", "from: t => { throw new Error('boom'); }, _x: t => t==='user_settings'");
 (async () => {
   const srv = http.createServer((q, r) => { if(q.url.startsWith('/sante.js')){ r.setHeader('content-type','text/javascript'); r.end(fs.readFileSync(ROOT+'/sante.js')); } else { r.setHeader('content-type','text/html'); r.end(PAGE); } }).listen(0);
   const b = await chromium.launch(); const p = await b.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -85,6 +86,13 @@ const sb = { auth:{ getUser: async()=>({data:{user:{id:'u1'}}}) }, from: t => t=
   const carte = await p.evaluate(async () => { agSante.carteAccueil(); await new Promise(r => setTimeout(r, 100)); const d = document.getElementById('snDash'); return d ? d.innerText : ''; });
   t('carte Accueil : alertes urgentes', /alerte/.test(carte));
   t('hook Accueil branché', await p.evaluate(() => { const n = window._dash || 0; agRenderDashMini(); return (window._dash || 0) > n; }));
+  // Lecture impossible (erreur serveur) : pas de boucle, l'app reste vivante
+  const p2 = await b.newPage(); await p2.addInitScript(() => { window.__bad = true; });
+  await p2.route('**/', r => r.fulfill({ contentType: 'text/html', body: PAGE_BAD }));
+  await p2.goto('http://localhost:' + srv.address().port + '/'); await p2.waitForTimeout(300);
+  await p2.evaluate(() => agSante.carteAccueil()); await p2.waitForTimeout(500);
+  t('erreur de lecture : pas de boucle infinie, page répond', await Promise.race([p2.evaluate(() => 1 + 1), new Promise(r => setTimeout(() => r(0), 3000))]) === 2);
+  t('erreur de lecture : pas de fausse alerte contrat', await p2.evaluate(() => agSante.risques(agSante._ctx()).every(x => !/^ct/.test(x.id))));
   t('aucune erreur de page', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close(); console.log(ok + ' OK, ' + ko + ' ECHEC');
 })();
