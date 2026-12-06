@@ -23,6 +23,7 @@ window.supabase = { createClient: () => ({
   const base = 'http://localhost:' + srv.address().port;
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   const ouvrir = async (pre) => { const p = await ctx.newPage(); p._errs = []; p.on('pageerror', e => p._errs.push(e.message));
+    await p.addInitScript(() => { window._fetches = []; const of = window.fetch; window.fetch = function(u, o){ window._fetches.push([String(u), o && o.body ? String(o.body) : '']); return Promise.resolve(new Response('{}')); }; });
     await p.route(/^https?:\/\/(?!localhost)/, r => r.request().url().includes('supabase-js') ? r.fulfill({ contentType: 'text/javascript', body: STUB + (pre || '') }) : r.fulfill({ status: 204, body: '' }));
     await p.goto(base + '/mood.html?t=tok1'); await p.waitForTimeout(500); return p; };
 
@@ -52,6 +53,7 @@ window.supabase = { createClient: () => ({
   await p.locator('button', { hasText: 'Enregistrer mes tenues' }).click(); await p.waitForTimeout(300);
   const env = await p.evaluate(() => window._calls.filter(c => c[0] === 'mood_tenues_envoyer').pop());
   t('envoi : 2 tenues avec nom, fond, pose', env && env[1].p_tenues.length === 2 && env[1].p_tenues[0].nom === 'Robe blanche' && env[1].p_tenues[0].fond === 'f1' && env[1].p_tenues[0].poses.length === 1 && env[1].p_tenues[1].fond === 'f3');
+  t('notification envoyée à Henzo (tenues)', await p.evaluate(() => (window._fetches || []).some(f => /notifier-mood/.test(f[0]) && /mood_tenues/.test(f[1]))));
   t('envoi : photo de tenue transmise', env[1].p_tenues[0].photo_path === 'client/tok1/tenue-1.jpg');
   t('en attente de validation affiché', /En attente de la validation de Henzo/.test(await p.locator('#app').innerText()));
   // Henzo propose un autre fond pour la tenue 1, valide la 2
@@ -64,6 +66,7 @@ window.supabase = { createClient: () => ({
   await p.locator('button', { hasText: "J'accepte ce fond" }).click(); await p.waitForTimeout(300);
   const rep = await p.evaluate(() => window._calls.filter(c => c[0] === 'mood_tenue_repondre').pop());
   t('réponse « j\'accepte » envoyée', rep && rep[1].p_reponse === 'accepte');
+  t('notification envoyée à Henzo (réponse)', await p.evaluate(() => (window._fetches || []).some(f => /notifier-mood/.test(f[0]) && /mood_rep/.test(f[1]))));
   t('accord conclu affiché', /Accord conclu/.test(await p.locator('#app').innerText()));
   t('plus d\'erreur JS (client)', p._errs.length === 0); if(p._errs.length) console.log(p._errs);
   await p.close();

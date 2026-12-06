@@ -131,6 +131,7 @@ var heart = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.
 var plus = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function notif(o){ try { fetch(SUPABASE_URL + '/functions/v1/notifier', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify(o), keepalive: true }).catch(function(){}); } catch(e){} }
+function notifMood(o){ try { fetch(SUPABASE_URL + '/functions/v1/notifier-mood', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify(o), keepalive: true }).catch(function(){}); } catch(e){} }
 function henzoImgs(){ return (S.b.images || []).filter(function(i){ return !i.mine; }); }
 function imgById(id){ return (S.b.images || []).filter(function(i){ return i.id === id; })[0]; }
 async function init(){
@@ -228,6 +229,7 @@ async function envoyerT(){
     if(p.data){ S.b.tenues = p.data.tenues || []; S.b.accord = p.data.accord; S.tenues = (S.b.tenues).map(function(t){ return Object.assign({}, t, { poses: t.poses || [] }); }); }
     S.savedIds = {}; S.tenues.forEach(function(t){ S.savedIds[t.id] = true; });
     S.busy = false; render(); agToastT('Enregistré. Henzo vérifie les fonds.');
+    notifMood({ type: 'mood_tenues', token: S.tok, nom: S.nom.trim() });
   } catch(e){ S.busy = false; bar(); var e2 = document.getElementById('errT'); if(e2) e2.textContent = /Trop de tenues/.test(e.message) ? 'Trop de tenues pour ce moodboard.' : 'Erreur, réessayez.'; }
 }
 async function repondre(k, rep){
@@ -238,7 +240,7 @@ async function repondre(k, rep){
     if(r.error) throw r.error;
     var p = await sb.rpc('mood_public', { p_token: S.tok });
     if(p.data){ S.b.tenues = p.data.tenues || []; S.b.accord = p.data.accord; S.tenues = S.b.tenues.map(function(x){ return Object.assign({}, x, { poses: x.poses || [] }); }); }
-    render();
+    render(); notifMood({ type: 'mood_rep', token: S.tok, nom: S.nom.trim() });
   } catch(e){ var er = document.getElementById('errT'); if(er) er.textContent = 'Erreur, réessayez.'; }
 }
 function agToastT(m){ var d = document.createElement('div'); d.textContent = m; d.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);padding:12px 18px;border-radius:12px;font-weight:700;z-index:60'; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 2600); }
