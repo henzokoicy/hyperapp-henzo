@@ -21,6 +21,7 @@ const EQ_ROLES = [
   { k: 'client', n: 'Client', p: 'Clients' },
   { k: 'modele', n: 'Modèle', p: 'Modèles' },
   { k: 'ami', n: 'Ami / proche', p: 'Amis et proches' },
+  { k: 'photographe', n: 'Photographe', p: 'Photographes' },
   { k: 'maquilleuse', n: 'Maquilleuse', p: 'Maquilleuses' },
   { k: 'coiffeuse', n: 'Coiffeuse', p: 'Coiffeuses' },
   { k: 'assistant', n: 'Assistant', p: 'Assistants' },
@@ -819,15 +820,22 @@ function eqShootRender(){
     const cand = eqPeople().filter(c => eqActif(c) && !deja.has(c.id) && rs.includes(eqRoleKey(c))).slice(0, 3);
     if(cand.length) nouv.push({ i, e, cand });
   });
-  tb.innerHTML = `<div class="eq-team">
-    <div class="eq-team-h"><b>Équipe sur cette séance</b><button type="button" onclick="eqTeamAddOpen()">+ Ajouter</button></div>
-    ${team.length ? team.map((m, i) => { const p = eqPerson(m.personne_id); const viaCharge = exps.filter(e => Number(e.personne_id) === Number(m.personne_id)).reduce((a, e) => a + (Number(e.amount) || 0), 0); return `
+  const phi = team.findIndex(m => m.role === 'photographe');
+  const ligne = (m, i) => { const p = eqPerson(m.personne_id); const viaCharge = exps.filter(e => Number(e.personne_id) === Number(m.personne_id)).reduce((a, e) => a + (Number(e.amount) || 0), 0); return `
       <div class="eq-team-row">
         <div class="eq-team-n"><b>${eqE(p ? p.name : 'Personne supprimée')}</b>
           <select onchange="EQ.sh.equipe[${i}].role=this.value;eqShootRender()">${roles.map(r => `<option value="${r.k}" ${r.k === (m.role || eqRoleKey(p)) ? 'selected' : ''}>${eqE(eqRoleLabel(r.k))}</option>`).join('')}</select></div>
         ${viaCharge ? `<span class="eq-team-paid">Payé ${eqF(viaCharge)} (charge)</span>` : `<input type="number" inputmode="decimal" placeholder="Montant (facultatif)" value="${Number(m.montant) > 0 ? Number(m.montant) : ''}" oninput="EQ.sh.equipe[${i}].montant=Number(this.value)||0">`}
         <button type="button" class="eq-x" title="Retirer" onclick="eqTeamRemove(${i})">×</button>
-      </div>`; }).join('') : '<div class="eq-team-empty">Maquilleuse, assistant, vidéaste... Ajoute qui a travaillé avec toi.</div>'}
+      </div>`; };
+  tb.innerHTML = `<div class="eq-team">
+    <div class="eq-team-h"><b>Qui travaille sur cette séance ?</b></div>
+    <div class="eq-photo"><div class="eq-team-n"><b>Photographe</b></div>
+      ${phi >= 0 ? ligne(team[phi], phi) : `<select onchange="eqPhotoPick(this.value)" aria-label="Qui est le photographe ?"><option value="">Moi, je fais la séance</option>${eqPeople().filter(c => eqRoleKey(c) === 'photographe' && eqActif(c)).map(c => `<option value="${c.id}">${eqE(c.name)}</option>`).join('')}<option value="__new__">+ Ajouter un autre photographe</option></select>`}
+    </div>
+    ${team.map((m, i) => i === phi ? '' : ligne(m, i)).join('')}
+    ${team.length || phi >= 0 ? '' : '<div class="eq-team-empty">Assistant, maquilleuse, vidéaste... Ajoute seulement ceux qui travaillent avec toi. S\'il n\'y a personne, laisse vide.</div>'}
+    <div class="eq-chips">${[['assistant', '+ Assistant'], ['maquilleuse', '+ Maquilleuse'], ['videaste', '+ Vidéaste'], ['', '+ Autre personne']].map(r => `<button type="button" onclick="eqTeamAddOpen('${r[0]}')">${r[1]}</button>`).join('')}</div>
     ${nouv.map(x => `<div class="eq-sugg" style="flex-wrap:wrap"><span>Qui a fait ${eqE(lbl(x.e))}${Number(x.e.amount) > 0 ? ' (' + eqF(x.e.amount) + ')' : ''} ?</span>${x.cand.map(p => `<button type="button" onclick="eqAjouterEtRelier(${x.i},${p.id})">${eqE(eqFirst(p))}</button>`).join('')}</div>`).join('')}
     ${sugg.map(x => `<div class="eq-sugg"><span>Relier la charge ${eqE(lbl(x.e))}${Number(x.e.amount) > 0 ? ' (' + eqF(x.e.amount) + ')' : ''} à ${eqE(eqFirst(x.p))} ?</span><button type="button" onclick="eqLinkCharge(${x.i},${x.p.id})">Relier</button></div>`).join('')}
     ${team.length && exps.length ? `<div class="eq-links"><span class="eq-links-h">Charges payées à quelqu'un de l'équipe</span>${exps.map((e, i) => `<div class="eq-link"><span>${eqE(lbl(e))}${Number(e.amount) > 0 ? ' · ' + eqF(e.amount) : ''}</span>
@@ -861,21 +869,32 @@ function eqTeamRemove(i){
   (typeof currentShootExpenses !== 'undefined' ? currentShootExpenses : []).forEach(e => { if(Number(e.personne_id) === Number(m.personne_id)) delete e.personne_id; });
   eqShootRender();
 }
-function eqTeamAdd(pid){
+function eqTeamAdd(pid, role){
   const p = eqPerson(pid); if(!p) return;
   agCloseSheet('eqTeamAdd');
-  if(!(EQ.sh.equipe || []).some(m => Number(m.personne_id) === p.id)) EQ.sh.equipe.push({ personne_id: p.id, role: eqRoleKey(p) === 'client' ? 'autre' : eqRoleKey(p) });
+  const r = role || (eqRoleKey(p) === 'client' ? 'autre' : eqRoleKey(p));
+  if(r === 'photographe') EQ.sh.equipe = (EQ.sh.equipe || []).filter(m => m.role !== 'photographe' || Number(m.personne_id) === p.id);   // un seul photographe
+  const ex = (EQ.sh.equipe || []).find(m => Number(m.personne_id) === p.id);
+  if(ex){ if(role) ex.role = role; } else EQ.sh.equipe.push({ personne_id: p.id, role: r });
   eqShootRender();
 }
-function eqTeamAddOpen(){
+// Photographe de la séance : « Moi » (rien à enregistrer), une personne de l'équipe, ou un nouveau photographe
+function eqPhotoPick(v){
+  if(v === '__new__'){ eqEdit(null, { after: 'team', role: 'photographe' }); return; }
+  if(v) eqTeamAdd(Number(v), 'photographe'); else eqShootRender();
+}
+function eqTeamAddOpen(role){
+  role = role || '';
   const deja = new Set((EQ.sh.equipe || []).map(m => Number(m.personne_id)));
-  const ppl = eqPeople().filter(c => !deja.has(c.id)).sort((a, b) => eqActif(b) - eqActif(a) || eqRoleKey(a).localeCompare(eqRoleKey(b)) || a.name.localeCompare(b.name));
-  agSheet('eqTeamAdd', `<h3>Ajouter à l'équipe</h3>
+  const sens = c => (role && eqRoleKey(c) === role ? 0 : 1);
+  const ppl = eqPeople().filter(c => !deja.has(c.id)).sort((a, b) => sens(a) - sens(b) || eqActif(b) - eqActif(a) || eqRoleKey(a).localeCompare(eqRoleKey(b)) || a.name.localeCompare(b.name));
+  const titre = role ? 'Ajouter : ' + eqRoleLabel(role).toLowerCase() : 'Ajouter à l\'équipe';
+  agSheet('eqTeamAdd', `<h3>${eqE(titre)}</h3>
     ${ppl.length > 6 ? `<input placeholder="Rechercher" oninput="const q=this.value.toLowerCase();document.querySelectorAll('#eqTeamAddList .crm-row').forEach(r=>r.style.display=r.dataset.n.includes(q)?'':'none')" style="margin-bottom:10px">` : ''}
-    <div class="ag-list" id="eqTeamAddList">${ppl.length ? ppl.map(c => { const s = eqStats(c); return `<div class="crm-row ${eqActif(c) ? '' : 'off'}" data-n="${eqE((c.name + ' ' + eqRoleLabel(c)).toLowerCase())}" onclick="eqTeamAdd(${c.id})">
+    <div class="ag-list" id="eqTeamAddList">${ppl.length ? ppl.map(c => { const s = eqStats(c); return `<div class="crm-row ${eqActif(c) ? '' : 'off'}" data-n="${eqE((c.name + ' ' + eqRoleLabel(c)).toLowerCase())}" onclick="eqTeamAdd(${c.id}${role ? ",'" + role + "'" : ''})">
       <div class="crm-av">${eqE(eqInitials(c))}</div><div class="d"><b>${eqE(c.name)}</b><span><i class="crm-tag eq-rtag">${eqE(eqRoleLabel(c))}</i>${s.avg != null ? 'note ' + eqNote(s.avg) + '/5 · ' : ''}${s.count} séance${s.count > 1 ? 's' : ''}</span></div>${eqI('plus', 16)}</div>`; }).join('')
       : '<div class="ag-empty">Personne dans ton équipe pour le moment.</div>'}</div>
-    <button class="btn-secondary" style="width:100%;margin-top:4px" onclick="agCloseSheet('eqTeamAdd');eqEdit(null,{after:'team'})">+ Nouvelle personne</button>`);
+    <button class="btn-secondary" style="width:100%;margin-top:4px" onclick="agCloseSheet('eqTeamAdd');eqEdit(null,{after:'team'${role ? ",role:'" + role + "'" : ''}})">+ Nouvelle personne${role ? ' : ' + eqE(eqRoleLabel(role).toLowerCase()) : ''}</button>`);
 }
 // Ce que saveShoot (modules.js) enregistre en plus
 function eqShootPatch(){
@@ -1627,6 +1646,8 @@ function eqStyle(){
 .eq-tg div{flex:1;min-width:0}.eq-tg b{display:block;font-size:13px;color:var(--text)}.eq-tg span{display:block;font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.35}
 .eq-tg input{position:absolute;opacity:0;width:1px !important;height:1px;margin:0}
 .eq-tg i{flex-shrink:0;width:40px;height:23px;border-radius:12px;background:var(--card3,#333);position:relative;transition:background .15s}
+.eq-photo{padding:8px 0;border-bottom:1px solid var(--border,#333);margin-bottom:6px}.eq-photo select{width:100%;margin-top:6px;min-height:44px}
+.eq-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.eq-chips button{width:auto;min-height:38px;padding:0 12px;border-radius:19px;border:1px dashed var(--accent);background:transparent;color:var(--accent);font-weight:700;font-size:13px}
 .eq-tg i:after{content:'';position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:left .15s}
 .eq-tg input:checked+i{background:var(--accent)}.eq-tg input:checked+i:after{left:20px}
 .eq-tg input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}
