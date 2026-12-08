@@ -809,11 +809,15 @@ function eqShootRender(){
   const lbl = e => (typeof chargeLabel === 'function' ? chargeLabel(e) : (e.customLabel || e.type));
   // Suggestions : charge Makeup pas encore reliee et une maquilleuse dans l'equipe
   const sugg = [];
+  const nouv = [];   // charge pas reliee et personne de l'equipe (pas encore sur la seance) qui a ce role
   exps.forEach((e, i) => {
     if(e.personne_id) return;
-    const rs = EQ_CHARGE_ROLES[e.type]; if(!rs) return;
+    const rs = eqRolesDeCharge(e); if(!rs) return;
     const t = team.find(m => rs.includes(m.role || eqRoleKey(eqPerson(m.personne_id))));
-    if(t && eqPerson(t.personne_id)) sugg.push({ i, e, p: eqPerson(t.personne_id) });
+    if(t && eqPerson(t.personne_id)){ sugg.push({ i, e, p: eqPerson(t.personne_id) }); return; }
+    const deja = new Set(team.map(m => Number(m.personne_id)));
+    const cand = eqPeople().filter(c => eqActif(c) && !deja.has(c.id) && rs.includes(eqRoleKey(c))).slice(0, 3);
+    if(cand.length) nouv.push({ i, e, cand });
   });
   tb.innerHTML = `<div class="eq-team">
     <div class="eq-team-h"><b>Équipe sur cette séance</b><button type="button" onclick="eqTeamAddOpen()">+ Ajouter</button></div>
@@ -824,11 +828,26 @@ function eqShootRender(){
         ${viaCharge ? `<span class="eq-team-paid">Payé ${eqF(viaCharge)} (charge)</span>` : `<input type="number" inputmode="decimal" placeholder="Montant (facultatif)" value="${Number(m.montant) > 0 ? Number(m.montant) : ''}" oninput="EQ.sh.equipe[${i}].montant=Number(this.value)||0">`}
         <button type="button" class="eq-x" title="Retirer" onclick="eqTeamRemove(${i})">×</button>
       </div>`; }).join('') : '<div class="eq-team-empty">Maquilleuse, assistant, vidéaste... Ajoute qui a travaillé avec toi.</div>'}
+    ${nouv.map(x => `<div class="eq-sugg" style="flex-wrap:wrap"><span>Qui a fait ${eqE(lbl(x.e))}${Number(x.e.amount) > 0 ? ' (' + eqF(x.e.amount) + ')' : ''} ?</span>${x.cand.map(p => `<button type="button" onclick="eqAjouterEtRelier(${x.i},${p.id})">${eqE(eqFirst(p))}</button>`).join('')}</div>`).join('')}
     ${sugg.map(x => `<div class="eq-sugg"><span>Relier la charge ${eqE(lbl(x.e))}${Number(x.e.amount) > 0 ? ' (' + eqF(x.e.amount) + ')' : ''} à ${eqE(eqFirst(x.p))} ?</span><button type="button" onclick="eqLinkCharge(${x.i},${x.p.id})">Relier</button></div>`).join('')}
     ${team.length && exps.length ? `<div class="eq-links"><span class="eq-links-h">Charges payées à quelqu'un de l'équipe</span>${exps.map((e, i) => `<div class="eq-link"><span>${eqE(lbl(e))}${Number(e.amount) > 0 ? ' · ' + eqF(e.amount) : ''}</span>
       <select onchange="eqLinkCharge(${i},this.value)"><option value="">Personne</option>${team.map(m => { const p = eqPerson(m.personne_id); return p ? `<option value="${p.id}" ${Number(e.personne_id) === p.id ? 'selected' : ''}>${eqE(p.name)}</option>` : ''; }).join('')}</select></div>`).join('')}</div>` : ''}
     ${team.length && !exps.length ? '<div class="eq-team-empty">Pour que ce que tu leur paies compte dans tes dépenses, ajoute une charge (Makeup, Assistant...) et relie-la.</div>' : ''}
   </div>`;
+}
+// Roles de l'equipe qui correspondent a une charge : par son type (Makeup...) ou par le nom ecrit (« Maquilleuse »)
+function eqRolesDeCharge(e){
+  if(EQ_CHARGE_ROLES[e.type]) return EQ_CHARGE_ROLES[e.type];
+  const n = eqNorm(e.customLabel || '');
+  if(/maquill|makeup|coiff/.test(n)) return EQ_CHARGE_ROLES['Makeup'];
+  if(/assistant/.test(n)) return EQ_CHARGE_ROLES['Assistant'];
+  return null;
+}
+// Une charge payee a quelqu'un de l'equipe pas encore sur la seance : on l'ajoute a la seance ET on relie la charge
+function eqAjouterEtRelier(i, pid){
+  const p = eqPerson(pid); if(!p) return;
+  if(!(EQ.sh.equipe || []).some(m => Number(m.personne_id) === p.id)) EQ.sh.equipe.push({ personne_id: p.id, role: eqRoleKey(p) === 'client' ? 'autre' : eqRoleKey(p) });
+  eqLinkCharge(i, p.id);
 }
 function eqLinkCharge(i, pid){
   const exps = typeof currentShootExpenses !== 'undefined' ? currentShootExpenses : [];
