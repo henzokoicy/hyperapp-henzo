@@ -524,10 +524,60 @@ function pxForm(id, pre){
   if((t ? t.kind : pre.kind) === 'option') return pxOptForm(id, pre);
   return pxPackForm(id, pre);
 }
+// ---------- Photos d'une option (tenues...) : le client les voit en petites miniatures sous l'option ----------
+// Rangées dans le dossier public « moodboard » (sous ton identifiant), adresses gardées dans details.galerie de l'option.
+const PX_OG_MAX = 20;
+function pxCompress(file, max){
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const r = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible')), 'image/jpeg', 0.8);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Photo illisible')); };
+    img.src = url;
+  });
+}
+function pxOgRender(){
+  const box = document.getElementById('pxOG'); if(!box || !PX.og) return;
+  const L = PX.og.items;
+  box.innerHTML = L.map((p, k) => `<div class="px-ogi"><img src="${agEsc(p.prev || p.u)}" alt=""><button class="px-ogx" title="Retirer" onclick="pxOgDel(${k})">&times;</button></div>`).join('')
+    + (L.length ? `<div class="px-ogn">${L.length} / ${PX_OG_MAX} photos</div>` : '');
+  const add = document.getElementById('pxOGAdd'); if(add) add.style.display = L.length >= PX_OG_MAX ? 'none' : '';
+}
+async function pxOgAdd(files){
+  const list = Array.from(files || []).slice(0, Math.max(0, PX_OG_MAX - PX.og.items.length));
+  if(files && files.length > list.length) agToast('Maximum ' + PX_OG_MAX + ' photos');
+  for(const f of list){
+    try { const blob = await pxCompress(f, 640); PX.og.items.push({ blob, prev: URL.createObjectURL(blob) }); pxOgRender(); }
+    catch(e){ agToast('Une photo est illisible'); }
+  }
+}
+function pxOgDel(k){
+  const p = PX.og.items.splice(k, 1)[0];
+  if(p && p.p) PX.og.removed.push(p.p);
+  if(p && p.prev) URL.revokeObjectURL(p.prev);
+  pxOgRender();
+}
+// Envoie les nouvelles photos et rend la liste finale {u, p}
+async function pxOgEnvoyer(){
+  const uid = await pxUid(), out = [];
+  for(const p of PX.og.items){
+    if(!p.blob){ out.push({ u: p.u, p: p.p }); continue; }
+    const path = `${uid}/tenues/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const { error } = await sb.storage.from('moodboard').upload(path, p.blob, { contentType: 'image/jpeg' });
+    if(error) throw new Error(error.message);
+    out.push({ u: sb.storage.from('moodboard').getPublicUrl(path).data.publicUrl, p: path });
+  }
+  return out;
+}
 function pxOptForm(id, pre){
   pre = pre || {};
   PX.optCopie = pre.copieDe || null;   // option créée comme « autre prix » d'une option existante
   const t = id ? CRM.tarifs.find(x => x.id === id) : null;
+  PX.og = { items: ((t && t.details && Array.isArray(t.details.galerie)) ? t.details.galerie : []).filter(g => g && g.u).map(g => ({ u: g.u, p: g.p || null })), removed: [] };
   const val = k => t ? (t[k] == null ? '' : t[k]) : (pre[k] != null ? pre[k] : '');
   agSheet('pxOpt', `
     <h3>${t ? "Modifier l'option" : 'Nouvelle option commune'}</h3>
@@ -535,6 +585,10 @@ function pxOptForm(id, pre){
     <div class="crm-2"><div><label>Prix (FCFA)</label><input id="pxOPrice" type="number" inputmode="decimal" value="${val('price')}"></div>
       <div><label>Compté</label><select id="pxOUnit">${Object.entries(PX_UNITS).map(([k, n]) => `<option value="${k}" ${(val('unit') || 'fixe') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
     <label>Détail (facultatif)</label><input id="pxOInc" value="${agEsc(val('includes'))}" placeholder="Ex : livrée sous 48 h">
+    <label>Photos pour le client (facultatif)</label>
+    <p class="ag-hint" style="margin:-4px 0 8px">Ajoute des photos de tenues ou d'exemples (jusqu'à ${PX_OG_MAX}). Le client les voit en petit sous l'option, même sans la choisir, et peut les agrandir.</p>
+    <div id="pxOG" class="px-og"></div>
+    <label class="btn-secondary px-ogadd" id="pxOGAdd">${agIcon('plus', 15)} Ajouter des photos<input type="file" accept="image/*" multiple hidden onchange="pxOgAdd(this.files);this.value=''"></label>
     <label>Ce que ça te coûte (FCFA)</label><input id="pxOCost" type="number" inputmode="decimal" value="${val('cost')}" placeholder="Papier, encre, maquilleuse...">
     <label>Temps passé (minutes)</label>
     <div class="crm-2 px-3"><div><span class="px-mini">Séance</span><input id="pxODur" type="number" value="${val('duration_min')}"></div><div><span class="px-mini">Retouche</span><input id="pxOEdit" type="number" value="${val('edit_min')}"></div><div><span class="px-mini">Trajet</span><input id="pxOTravel" type="number" value="${val('travel_min')}"></div></div>
@@ -546,6 +600,7 @@ function pxOptForm(id, pre){
     ${PX.optCopie ? `<p class="ag-hint">Même option avec un autre prix. Elle sera ajoutée automatiquement dans les mêmes collections.</p>` : ''}
     <button class="btn-primary" onclick="pxOptSave(${t ? t.id : 'null'},'${agEsc(pre.back || '')}')">Enregistrer</button>
     ${t ? `<button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="pxOptDelete(${t.id},'${agEsc(pre.back || '')}')">Supprimer</button>` : ''}`);
+  pxOgRender();
 }
 function pxOptVariante(id){
   const t = CRM.tarifs.find(x => x.id === id); if(!t) return;
@@ -563,7 +618,11 @@ async function pxOptSave(id, back){
     includes: v('pxOInc') || null, duration_min: parseInt(v('pxODur')) || null, edit_min: parseInt(v('pxOEdit')) || null, travel_min: parseInt(v('pxOTravel')) || null,
     active: document.getElementById('pxOAct').checked, public: document.getElementById('pxOPub').checked, collection_id: null };
   if(!data.name){ alert('Donne un nom'); return; }
+  const bt = document.querySelector('#pxOpt .btn-primary'); if(bt){ bt.disabled = true; bt.textContent = 'Envoi des photos...'; }
   try {
+    const galerie = await pxOgEnvoyer(), old = id ? CRM.tarifs.find(x => x.id === id) : null, det = Object.assign({}, old && old.details && typeof old.details === 'object' ? old.details : {});
+    if(galerie.length) det.galerie = galerie; else delete det.galerie;
+    data.details = Object.keys(det).length ? det : null;
     if(id){
       const { data: r, error } = await sb.from('tarifs').update(data).eq('id', id).select().single();
       if(error) throw error; Object.assign(CRM.tarifs.find(x => x.id === id), r || data);
@@ -574,7 +633,8 @@ async function pxOptSave(id, back){
       if(PX.optCopie){ for(const c of PX.cols.filter(x => (x.options || []).map(Number).includes(PX.optCopie))) await pxUpd('tarif_collections', c.id, { options: [...(c.options || []).map(Number), r.id] }); PX.optCopie = null; }
       if(back === 'col' && PX.cf){ PX.cf.on.add(r.id); PX.cf.order = [...PX.cf.order.filter(x => PX.cf.on.has(x) && x !== r.id), r.id, ...PX.cf.order.filter(x => !PX.cf.on.has(x))]; }
     }
-  } catch(e){ alert('Erreur : ' + (e.message || e)); return; }
+  } catch(e){ if(bt){ bt.disabled = false; bt.textContent = 'Enregistrer'; } alert('Erreur : ' + (e.message || e)); return; }
+  if(PX.og.removed.length){ try { await sb.storage.from('moodboard').remove(PX.og.removed); } catch(e){} }
   agCloseSheet('pxOpt'); agToast('Option enregistrée'); crmRenderTarifs(); pxOptBack(back);
 }
 async function pxOptDelete(id, back){

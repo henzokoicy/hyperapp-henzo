@@ -932,7 +932,7 @@ if(typeof agSheet === 'function'){
   };
 }
 // Tarifs, devis, conseiller IA et page publique (fichier prix.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'prix.js?v=12'; sc.onload = () => { const v = document.createElement('script'); v.src = 'tarifs-vente.js?v=1'; document.body.appendChild(v); }; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'prix.js?v=13'; sc.onload = () => { const v = document.createElement('script'); v.src = 'tarifs-vente.js?v=1'; document.body.appendChild(v); }; document.body.appendChild(sc); })();
 // Selection multiple, mise a jour auto, sauvegardes, reservations (fichier outils.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'outils.js?v=50'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'ia-champs.js?v=3'; document.body.appendChild(sc); })();

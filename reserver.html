@@ -75,6 +75,14 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .rdv-m{display:flex;flex-wrap:wrap;gap:8px}
 .rdv-m span{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:13.5px;padding:8px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 .rdv-m b{font-weight:600}.rdv-m small{font-size:12.5px;color:var(--muted)}
+.o{flex-wrap:wrap}
+.gal{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.gal img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--card2);cursor:zoom-in}
+#galLb{position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center}
+#galLb img{max-width:94vw;max-height:84vh;border-radius:12px;object-fit:contain}
+#galLb button{position:absolute;background:rgba(255,255,255,.14);border:0;color:#fff;font-size:30px;line-height:1;width:48px;height:48px;border-radius:50%;cursor:pointer}
+#galLb .gx{top:14px;right:14px}#galLb .gp{left:10px;top:50%;margin-top:-24px}#galLb .gn{right:10px;top:50%;margin-top:-24px}
+#galLb .gc{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#fff;font-size:13px}
 </style>
 <link href="charte-pages.css?v=6" rel="stylesheet">
 <style id="choix">
@@ -144,6 +152,27 @@ var SOURCES = [['Facebook', 'Facebook'], ['Instagram', 'Instagram'], ['TikTok', 
   ['Bouche à oreille / un ami', 'Un ami, la famille'], ['Recommandé par un client', 'Un client m\'a recommandé'], ['Déjà client', 'Je suis déjà client'], ['Affiche / flyer', 'Une affiche, un flyer'], ['Autre', 'Autre']];
 var sb;
 function notif(o){ try { fetch(SUPABASE_URL + '/functions/v1/notifier', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify(o), keepalive: true }).catch(function(){}); } catch(e){} }
+// ---------- Photos d'une option (tenues...) : petites miniatures toujours visibles, un tap pour agrandir ----------
+var _gal = {};
+function galHtml(o){
+  var g = o && o.details && Array.isArray(o.details.galerie) ? o.details.galerie.filter(function(p){ return p && p.u; }) : [];
+  if(!g.length) return '';
+  _gal[o.id] = g;
+  return '<div class="gal">' + g.map(function(p, i){ return '<img src="' + esc(p.u) + '" alt="" loading="lazy" onclick="event.stopPropagation();galOpen(' + o.id + ',' + i + ')">'; }).join('') + '</div>';
+}
+function galOpen(id, i){
+  var g = _gal[id]; if(!g) return;
+  var b = document.getElementById('galLb'); if(!b){ b = document.createElement('div'); b.id = 'galLb'; document.body.appendChild(b); }
+  b._g = g; b._i = i; galShow();
+}
+function galShow(){
+  var b = document.getElementById('galLb'); if(!b) return;
+  b.innerHTML = '<button class="gx" onclick="galClose()" aria-label="Fermer">&times;</button>' + (b._g.length > 1 ? '<button class="gp" onclick="galGo(-1)" aria-label="Précédente">&#8249;</button><button class="gn" onclick="galGo(1)" aria-label="Suivante">&#8250;</button>' : '') +
+    '<img src="' + esc(b._g[b._i].u) + '" alt="" onclick="galClose()"><div class="gc">' + (b._i + 1) + ' / ' + b._g.length + '</div>';
+  b.style.display = 'flex';
+}
+function galGo(d){ var b = document.getElementById('galLb'); b._i = (b._i + d + b._g.length) % b._g.length; galShow(); }
+function galClose(){ var b = document.getElementById('galLb'); if(b) b.style.display = 'none'; }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function F(n){ return new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) || 0)) + ' F'; }
 // Ce que le client vient de toucher (pour jouer l'animation une seule fois, sur le bon élément)
@@ -320,7 +349,7 @@ function render(){
     h += '<h2>Options (facultatif)</h2><div data-g="opts">';
     S.o.forEach(function(x){
       var n = S.qty[x.id] || 0;
-      h += '<div class="o' + (n ? ' on' : '') + (J('o', x.id) && n ? ' just' : '') + '"><div class="d"><b>' + esc(x.name) + '</b><span>+' + F(x.price) + (UNITS[x.unit] ? ' ' + UNITS[x.unit] : '') + '</span>' + (n ? '<em class="tt">Ajouté : ' + F(Number(x.price) * n) + '</em>' : '') + '</div><div class="st"><button aria-label="Moins" onclick="qty(' + x.id + ',-1)">-</button><b class="' + (J('o', x.id) ? 'bump' : '') + '">' + n + '</b><button aria-label="Plus" onclick="qty(' + x.id + ',1)">+</button></div></div>';
+      h += '<div class="o' + (n ? ' on' : '') + (J('o', x.id) && n ? ' just' : '') + '"><div class="d"><b>' + esc(x.name) + '</b><span>+' + F(x.price) + (UNITS[x.unit] ? ' ' + UNITS[x.unit] : '') + '</span>' + (n ? '<em class="tt">Ajouté : ' + F(Number(x.price) * n) + '</em>' : '') + '</div><div class="st"><button aria-label="Moins" onclick="qty(' + x.id + ',-1)">-</button><b class="' + (J('o', x.id) ? 'bump' : '') + '">' + n + '</b><button aria-label="Plus" onclick="qty(' + x.id + ',1)">+</button></div>' + galHtml(x) + '</div>';
     });
     h += '</div>';
   }

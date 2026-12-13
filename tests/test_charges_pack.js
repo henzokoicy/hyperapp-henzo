@@ -19,13 +19,14 @@ let clients=[
 ];
 const DB={tarifs:[{id:7,kind:'formule',name:'SOLO',price:15000,cost:0,collection_id:null,details:{photos:'3',livraison:'3 jours'},active:true,public:true}], prefs:null, upd:[], ins:[]};
 const sb={ auth:{getUser:async()=>({data:{user:{id:'u1'}}})},
- from(tb){ const q={ _tb:tb, select(){return q}, eq(){return q}, order(){return q}, not(){return q},
+ from(tb){ const q={ _tb:tb, select(){return q}, eq(c,v){ if(c==='id') q._id=v; return q}, order(){return q}, not(){return q},
    async maybeSingle(){ return {data: tb==='user_settings' ? (DB.prefs?{id:1,user_preferences:DB.prefs}:null) : null}; },
-   single(){ return Promise.resolve({data:q._row,error:null}); },
-   update(d){ DB.upd.push([tb,d]); if(tb==='user_settings') DB.prefs=d.user_preferences; q._row=Object.assign({},DB.tarifs[0],d); return q; },
+   single(){ if(q._patch) q._row=Object.assign({},DB.tarifs.find(x=>x.id===q._id)||DB.tarifs[0],q._patch); return Promise.resolve({data:q._row,error:null}); },
+   update(d){ DB.upd.push([tb,d]); if(tb==='user_settings') DB.prefs=d.user_preferences; q._patch=d; return q; },
    insert(d){ DB.ins.push([tb,d]); q._row=Object.assign({id:99},d); return q; },
    upsert(d){ DB.ups=d; DB.prefs=d.user_preferences; return Promise.resolve({}); },
    then(r){ r({data:[],error:null}); } }; return q; } };
+DB.up=[]; DB.rm=[]; sb.storage={ from(){ return { upload: async (path)=>{ DB.up.push(path); return {error:null}; }, getPublicUrl: (path)=>({data:{publicUrl:'https://x.test/'+path}}), remove: async (l)=>{ DB.rm.push(...l); return {}; } }; } };
 const CRM={tarifs:DB.tarifs,info:{charges:26000,seances:2},loaded:true}; async function crmLoad(){}
 </script>
 <script src="/prix.js"></script></body>`;
@@ -96,6 +97,41 @@ const CRM={tarifs:DB.tarifs,info:{charges:26000,seances:2},loaded:true}; async f
   await p.evaluate(() => { document.getElementById('pxOName').value = 'Autre'; document.getElementById('pxOPrice').value = '500'; pxOptSave(null, ''); });
   await p.waitForTimeout(300);
   t('Une option créée ensuite normalement ne se glisse pas dans les collections', await p.evaluate(() => PX.cols.every(c => !c.options.map(Number).includes(99) || c.id !== 3)));
+  // ----- Photos d'une option -----
+  await p.evaluate(() => { DB.ins.length = 0; DB.up.length = 0; pxOptForm(20); });
+  t('Bloc « Photos pour le client » dans l\'option', /Photos pour le client/.test(await p.locator('#pxOpt').innerText()));
+  const png = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, 300, 200); return c.toDataURL('image/png').split(',')[1]; });
+  const fich = n => Array.from({ length: n }, (_, i) => ({ name: 'tenue' + i + '.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }));
+  await p.locator('#pxOGAdd input').setInputFiles(fich(3));
+  await p.waitForFunction(() => document.querySelectorAll('#pxOG .px-ogi').length === 3);
+  t('3 miniatures affichées avec le compteur', /3 \/ 20/.test(await p.locator('#pxOG').innerText()));
+  await p.locator('#pxOG .px-ogx').nth(1).click();
+  t('Retirer une photo la fait disparaître', await p.locator('#pxOG .px-ogi').count() === 2);
+  await p.locator('#pxOGAdd input').setInputFiles(fich(25));
+  await p.waitForFunction(() => document.querySelectorAll('#pxOG .px-ogi').length >= 20);
+  t('Maximum 20 photos', await p.locator('#pxOG .px-ogi').count() === 20);
+  t('Au maximum, le bouton Ajouter disparaît', !(await p.locator('#pxOGAdd').isVisible()));
+  for (let k = 0; k < 17; k++) await p.locator('#pxOG .px-ogx').first().click();
+  await p.evaluate(() => pxOptSave(20, ''));
+  await p.waitForTimeout(500);
+  const gal = await p.evaluate(() => CRM.tarifs.find(x => x.id === 20).details);
+  t('3 photos envoyées dans le dossier public', (await p.evaluate(() => DB.up.length)) === 3);
+  t('Les adresses sont gardées dans details.galerie', gal && gal.galerie && gal.galerie.length === 3 && /^https:\/\/x\.test\/.+\/tenues\//.test(gal.galerie[0].u));
+  await p.evaluate(() => pxOptForm(20));
+  await p.waitForFunction(() => document.querySelectorAll('#pxOG .px-ogi').length === 3);
+  await p.locator('#pxOG .px-ogx').first().click();
+  await p.evaluate(() => pxOptSave(20, ''));
+  await p.waitForTimeout(400);
+  t('Photo retirée puis enregistrée : effacée du stockage', await p.evaluate(() => DB.rm.length) === 1);
+  // Pages publiques
+  for (const f of ['reserver.html', 'tarifs.html']) {
+    const src = fs.readFileSync(ROOT + '/' + f, 'utf8');
+    const m = src.match(/var _gal = \{\};[\s\S]*?function galClose\(\)[^\n]*\n/);
+    t(f + ' : le code des miniatures est présent', !!m && /galHtml\((x|o)\)/.test(src));
+    const html = await p.evaluate(code => { window.esc = s => String(s); (0, eval)(code); return galHtml({ id: 5, details: { galerie: [{ u: 'a.jpg' }, { u: 'b.jpg' }] } }) + '|' + galHtml({ id: 6, details: {} }); }, m[0]);
+    const [h1, h2] = html.split('|');
+    t(f + ' : 2 miniatures pour une option avec photos, rien sans photo', (h1.match(/<img/g) || []).length === 2 && h2 === '');
+  }
   await p.screenshot({ path: '/tmp/claude-0/charges.png' });
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close();
