@@ -259,13 +259,13 @@ function detLines(t){
   if(!d) return [t.duration_min ? t.duration_min + ' min' : '', t.photo_count ? t.photo_count + ' photos' : '', t.includes || ''].filter(Boolean);
   var out = [], ph = d.photos != null ? String(d.photos).trim() : '';
   if(ph) out.push(/^\d+$/.test(ph) ? ph + ' photo' + (Number(ph) > 1 ? 's' : '') + ' retouchée' + (Number(ph) > 1 ? 's' : '') : (/photo/i.test(ph) ? ph : 'Photos : ' + ph));
+  if(typeof d.video === 'string' && d.video) out.push('Vidéo');
+  if(d.maquillage === true || (typeof d.maquillage === 'string' && d.maquillage)) out.push('Maquillage inclus');
   var tn = d.tenues != null ? String(d.tenues).trim() : '', du = d.duree != null ? String(d.duree).trim() : '';
   if(tn) out.push(/^\d+$/.test(tn) ? tn + ' tenue' + (Number(tn) > 1 ? 's' : '') : (/tenue/i.test(tn) ? tn : 'Tenues : ' + tn));
   if(du) out.push(/^\d+$/.test(du) ? 'Séance de ' + du + ' min' : (/s[ée]ance|dur[ée]e/i.test(du) ? du : 'Séance de ' + du));
-  if(d.livraison) out.push('Livraison ' + (/^\d/.test(String(d.livraison)) ? 'en ' : ': ') + d.livraison);
-  if(typeof d.video === 'string' && d.video) out.push('Vidéo');
-  if(d.maquillage === true || (typeof d.maquillage === 'string' && d.maquillage)) out.push('Maquillage inclus');
   if(typeof d.album === 'string' && d.album || d.album === true) out.push('Album');
+  if(d.livraison) out.push('Livraison ' + (/^\d/.test(String(d.livraison)) ? 'en ' : ': ') + d.livraison);
   return out;
 }
 function calc(){

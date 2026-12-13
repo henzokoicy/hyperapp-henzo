@@ -15,18 +15,18 @@ const PX_UNITS = { fixe: 'Prix fixe', personne: 'par personne', tirage: 'par tir
 // Infos d'un pack, dans l'ordre d'affichage. tri = selecteur inclus / non inclus / ne pas afficher
 const PX_DET = [
   { k: 'photos', n: 'Photos retouchées', ph: 'Ex : 3, ou Plus de 120 (HD), ou Illimitées (HD)' },
+  { k: 'video', n: 'Vidéo', tri: 1, yes: 'Vidéo incluse', no: 'Sans vidéo', ph: 'Ex : 1 vidéo Réel TikTok (moins de 3 min)' },
+  { k: 'maquillage', n: 'Maquillage', tri: 1, yes: 'Maquillage professionnel inclus', no: 'Sans maquillage', ph: 'Laisse vide : "Maquillage professionnel inclus"' },
   { k: 'tenues', n: 'Tenues', ph: 'Ex : 2' },
   { k: 'duree', n: 'Durée de la séance', ph: 'Ex : 1 h' },
-  { k: 'livraison', n: 'Livraison', ph: 'Ex : 3 jours' },
-  { k: 'photos_imprimees', n: 'Photos imprimées', tri: 1, yes: 'Photos imprimées incluses', no: 'Sans photos imprimées', ph: 'Ex : 40 (10x15)' },
-  { k: 'maquillage', n: 'Maquillage', tri: 1, yes: 'Maquillage professionnel inclus', no: 'Sans maquillage', ph: 'Laisse vide : "Maquillage professionnel inclus"' },
-  { k: 'video', n: 'Vidéo', tri: 1, yes: 'Vidéo incluse', no: 'Sans vidéo', ph: 'Ex : 1 vidéo Réel TikTok (moins de 3 min)' },
   { k: 'heures', n: 'Heures de présence', ph: 'Ex : 4 h' },
   { k: 'equipe', n: 'Équipe', ph: 'Ex : 1 photographe + 1 vidéaste' },
+  { k: 'photos_imprimees', n: 'Photos imprimées', tri: 1, yes: 'Photos imprimées incluses', no: 'Sans photos imprimées', ph: 'Ex : 40 (10x15)' },
   { k: 'tirages', n: 'Tirages', tri: 1, yes: 'Tirages inclus', no: 'Sans tirage', ph: 'Ex : 2 tirages A4 plastifiés offerts' },
   { k: 'album', n: 'Album', tri: 1, yes: 'Album photo inclus', no: 'Sans album', ph: 'Ex : Album photo offert (60 photos)' },
   { k: 'cadre', n: 'Cadre', tri: 1, yes: 'Cadre photo offert', no: 'Sans cadre', ph: 'Ex : Cadre photo en bois offert' },
-  { k: 'usb', n: 'Clé USB', tri: 1, yes: 'Clé USB incluse', no: 'Sans clé USB', ph: 'Ex : Clé USB Premium 32 Go' }
+  { k: 'usb', n: 'Clé USB', tri: 1, yes: 'Clé USB incluse', no: 'Sans clé USB', ph: 'Ex : Clé USB Premium 32 Go' },
+  { k: 'livraison', n: 'Livraison', ph: 'Ex : 3 jours' }
 ];
 
 async function pxLoad(){
@@ -91,14 +91,16 @@ function pxDetLines(t){
     if(t.includes) out.push({ t: String(t.includes), ok: true });
     return out;
   }
-  PX_DET.forEach(f => {
+  const ligneDe = f => {
     const v = d[f.k];
     if(v == null || v === '') return;
     if(v === false){ out.push({ t: f.no || 'Sans ' + f.n.toLowerCase(), ok: false }); return; }
     if(v === true){ out.push({ t: f.yes || f.n + ' inclus', ok: true }); return; }
     const s = String(v).trim(); if(s) out.push({ t: pxDetText(f.k, s), ok: true });
-  });
+  };
+  PX_DET.filter(f => f.k !== 'livraison').forEach(ligneDe);
   (Array.isArray(d.lignes) ? d.lignes : []).forEach(l => { if(l && String(l.t || '').trim()) out.push({ t: String(l.t).trim(), ok: l.ok !== false }); });
+  PX_DET.filter(f => f.k === 'livraison').forEach(ligneDe); // la livraison est toujours la dernière ligne
   return out;
 }
 // Coche / croix dessinees (les symboles texte ne s'affichent pas sur tous les telephones)
@@ -607,11 +609,12 @@ function pxPackForm(id, pre){
       <div><label>Collection</label><select id="pxPCol" onchange="pxPfPrev()"><option value="">Sans collection</option>${cols.map(x => `<option value="${x.id}" ${x.id === cid ? 'selected' : ''}>${agEsc(x.nom)}</option>`).join('')}</select></div></div>
     <div class="px-prev-w"><span class="px-mini">Aperçu (comme sur le PDF)</span><div id="pxPrev"></div></div>
     <h4 class="crm-h4">Ce qui est inclus</h4>
-    <div class="px-dfs">${PX_DET.map(field).join('')}</div>
+    <div class="px-dfs">${PX_DET.filter(f => f.k !== 'livraison').map(field).join('')}</div>
     <h4 class="crm-h4">Lignes libres</h4>
     <p class="ag-hint" style="margin:-4px 0 8px">Ce que tu veux ajouter, cochées (incluses) ou barrées (non incluses).</p>
     <div id="pxLines"></div>
     <button class="btn-secondary" onclick="pxLnAdd()">${agIcon('plus', 15)} Ajouter une ligne</button>
+    <div class="px-dfs">${PX_DET.filter(f => f.k === 'livraison').map(field).join('')}</div>
     <label class="ag-check"><input type="checkbox" id="pxPStar" ${c && t && c.vedette_id === t.id ? 'checked' : ''} onchange="pxPfPrev()"> Mettre en avant ("Le plus choisi")</label>
     <h4 class="crm-h4">Tes chiffres</h4>
     <label>Ce que ça te coûte (FCFA)</label><input id="pxPCost" type="number" inputmode="decimal" value="${val('cost')}" placeholder="Maquillage, transport, papier, encre..." oninput="pxCalcUi()">

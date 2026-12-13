@@ -277,10 +277,20 @@ var tick = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="
 
 // ---------- Infos d'un pack (meme logique que l'app, prix.js) ----------
 var DET = [
-  ['photos'], ['tenues'], ['duree'], ['livraison'], ['photos_imprimees', 'Photos imprimées incluses', 'Sans photos imprimées'],
-  ['maquillage', 'Maquillage professionnel inclus', 'Sans maquillage'], ['video', 'Vidéo incluse', 'Sans vidéo'], ['heures'], ['equipe'],
-  ['tirages', 'Tirages inclus', 'Sans tirage'], ['album', 'Album photo inclus', 'Sans album'], ['cadre', 'Cadre photo offert', 'Sans cadre'], ['usb', 'Clé USB incluse', 'Sans clé USB']
+  ['photos'],
+  ['video', 'Vidéo incluse', 'Sans vidéo'],
+  ['maquillage', 'Maquillage professionnel inclus', 'Sans maquillage'],
+  ['tenues'],
+  ['duree'],
+  ['heures'],
+  ['equipe'],
+  ['photos_imprimees', 'Photos imprimées incluses', 'Sans photos imprimées'],
+  ['tirages', 'Tirages inclus', 'Sans tirage'],
+  ['album', 'Album photo inclus', 'Sans album'],
+  ['cadre', 'Cadre photo offert', 'Sans cadre'],
+  ['usb', 'Clé USB incluse', 'Sans clé USB']
 ];
+var DET_LIV = ['livraison'];
 function low(v){ return v.length > 1 && v[1] === v[1].toLowerCase() ? v[0].toLowerCase() + v.slice(1) : v; }
 function detText(k, v){
   var n = /^\d+$/.test(v) ? Number(v) : null, s = n > 1 ? 's' : '';
@@ -300,14 +310,16 @@ function lines(t){
     if(t.includes) out.push({ t: String(t.includes), ok: true });
     return out;
   }
-  DET.forEach(function(f){
+  var une = function(f){
     var v = d[f[0]];
     if(v == null || v === '') return;
     if(v === false){ out.push({ t: f[2] || 'Non inclus', ok: false }); return; }
     if(v === true){ out.push({ t: f[1] || 'Inclus', ok: true }); return; }
     var x = String(v).trim(); if(x) out.push({ t: detText(f[0], x), ok: true });
-  });
+  };
+  DET.forEach(une);
   (Array.isArray(d.lignes) ? d.lignes : []).forEach(function(l){ if(l && String(l.t || '').trim()) out.push({ t: String(l.t).trim(), ok: l.ok !== false }); });
+  une(DET_LIV); // la livraison est toujours la dernière ligne
   return out;
 }
 function phoneTxt(p){
