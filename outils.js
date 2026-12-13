@@ -651,6 +651,16 @@ function otResaHtml(){
         <div class="m">${agF(Number(r.prix_estime) - Number(r.remise))}<span class="crm-st ${r.status === 'nouvelle' ? 'st-Actif' : ''}">${{ nouvelle: 'Nouvelle', acceptee: 'Acceptée', refusee: 'Refusée' }[r.status] || r.status}</span></div></div>`).join('')}</div>`;
 }
 function otFmtDate(s){ const d = new Date(s); return isNaN(d) ? s : d.toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+// Le client choisit ses tenues sur la page de réservation : elles arrivent dans le message sous la forme « Tenue choisie (option) : n°3 [img:adresse] ».
+function otTenuesDe(msg){
+  const imgs = [], texte = [];
+  String(msg || '').split('\n').forEach(l => {
+    const m = l.match(/^Tenue choisie \((.*)\) : (n°\d+) \[img:(https?:\/\/[^\]\s]+)\]\s*$/);
+    if(m) imgs.push({ u: m[3], l: m[2] + ' · ' + m[1] }); else if(l.trim()) texte.push(l);
+  });
+  return { imgs, texte: texte.join('\n') };
+}
+function otSansImg(m){ return String(m || '').replace(/ \[img:[^\]]*\]/g, ''); }
 function otOpenResa(id){
   const r = OT.resas.find(x => x.id === id); if(!r) return;
   const total = Number(r.prix_estime) - Number(r.remise);
@@ -665,7 +675,8 @@ function otOpenResa(id){
       <div><span>Prix</span><b>${agF(r.prix_estime)}</b></div>
       ${r.code ? `<div><span>Code ${agEsc(r.code)}</span><b>-${agF(r.remise)}</b></div>` : ''}
       <div><span>À payer</span><b>${agF(total)}</b></div>
-      ${r.message ? `<div><span>Message</span><b>${agEsc(r.message)}</b></div>` : ''}
+      ${otTenuesDe(r.message).imgs.length ? `<div><span>Tenues choisies</span><b>${otTenuesDe(r.message).imgs.map(x => `<a href="${agEsc(x.u)}" target="_blank" rel="noopener" style="display:inline-block;margin:2px 6px 2px 0;text-align:center;text-decoration:none"><img src="${agEsc(x.u)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;display:block"><small>${agEsc(x.l)}</small></a>`).join('')}</b></div>` : ''}
+      ${otTenuesDe(r.message).texte ? `<div><span>Message</span><b>${agEsc(otTenuesDe(r.message).texte)}</b></div>` : ''}
       ${r.source ? `<div><span>Nous a connu par</span><b>${agEsc(typeof crmSrcLabel === 'function' ? crmSrcLabel(r.source) : r.source)}</b></div>` : ''}
       ${r.parrain_code ? `<div><span>Recommandé par</span><b>${agEsc(((clients || []).find(x => String(x.code_parrain || '').toUpperCase() === String(r.parrain_code).toUpperCase()) || {}).name || 'code ' + r.parrain_code)}</b></div>` : ''}
     </div>
@@ -684,7 +695,7 @@ function otNegoResa(id){
   const r = OT.resas.find(x => x.id === id); if(!r || typeof coNegocier !== 'function') return;
   const c = typeof svClientDeResa === 'function' ? svClientDeResa(r) : null;
   const opts = (r.options || []).map(o => o.name + (o.qty > 1 ? ' x' + o.qty : '')).join(', ');
-  const travail = [r.formule || 'Séance', opts ? 'options : ' + opts : '', r.date_souhaitee ? 'le ' + otFmtDate(r.date_souhaitee) : '', r.message ? 'message : ' + r.message : ''].filter(Boolean).join(', ');
+  const travail = [r.formule || 'Séance', opts ? 'options : ' + opts : '', r.date_souhaitee ? 'le ' + otFmtDate(r.date_souhaitee) : '', r.message ? 'message : ' + otSansImg(r.message) : ''].filter(Boolean).join(', ');
   agCloseSheet('otResa');
   coNegocier({ reservation_id: r.id, client_id: c ? c.id : null, client_nom: c ? c.name : r.nom, travail, prix: Number(r.prix_estime) - Number(r.remise || 0) });
 }
@@ -721,7 +732,7 @@ async function otAcceptResa(id){
     if(Object.keys(patch).length){ const u = await dbUpdate('clients', c.id, patch); if(u) Object.assign(c, u); else Object.assign(c, patch); }
   }
   const notes = ['Réservation en ligne', r.formule ? 'Formule : ' + r.formule : '', (r.options || []).length ? 'Options : ' + r.options.map(o => o.name + (o.qty > 1 ? ' x' + o.qty : '')).join(', ') : '',
-    r.code ? `Code ${r.code} : -${agN(r.remise)} F (prix normal ${agN(r.prix_estime)} F)` : '', r.message ? 'Message : ' + r.message : ''].filter(Boolean).join('\n');
+    r.code ? `Code ${r.code} : -${agN(r.remise)} F (prix normal ${agN(r.prix_estime)} F)` : '', r.message ? 'Message : ' + otSansImg(r.message) : ''].filter(Boolean).join('\n');
   const s = await dbInsert('shoots', { client_id: c.id, type: r.formule || 'Séance', date, price, payment: 'impaye', notes, status: 'planifie', status_updated_at: new Date().toISOString(), shoot_expenses: [] });
   if(!s) return;
   shoots.unshift(s);

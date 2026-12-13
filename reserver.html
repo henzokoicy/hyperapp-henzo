@@ -9,6 +9,7 @@
 <link href="polices/polices.css?v=2" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="comment-reserver.js?v=1"></script>
+<script src="tenues-client.js?v=1"></script>
 <style>
 :root{--bg:#030b0a;--card:#0a1c1a;--card2:#0f2a27;--line:#173b37;--txt:#fff;--muted:#9cbdb8;--accent:#48A89A;--light:#CBEFEB;--deep:#00524D;--forest:#053931}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -75,14 +76,6 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .rdv-m{display:flex;flex-wrap:wrap;gap:8px}
 .rdv-m span{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:13.5px;padding:8px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 .rdv-m b{font-weight:600}.rdv-m small{font-size:12.5px;color:var(--muted)}
-.o{flex-wrap:wrap}
-.gal{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-.gal img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--card2);cursor:zoom-in}
-#galLb{position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center}
-#galLb img{max-width:94vw;max-height:84vh;border-radius:12px;object-fit:contain}
-#galLb button{position:absolute;background:rgba(255,255,255,.14);border:0;color:#fff;font-size:30px;line-height:1;width:48px;height:48px;border-radius:50%;cursor:pointer}
-#galLb .gx{top:14px;right:14px}#galLb .gp{left:10px;top:50%;margin-top:-24px}#galLb .gn{right:10px;top:50%;margin-top:-24px}
-#galLb .gc{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#fff;font-size:13px}
 </style>
 <link href="charte-pages.css?v=6" rel="stylesheet">
 <style id="choix">
@@ -145,6 +138,8 @@ input:focus,textarea:focus{border-color:var(--accent)}
 <script>
 var SUPABASE_URL = 'https://lzxvktkryxizclkdetaa.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
+TN.qtyOf = function(k){ return S.qty[k] || 0; };
+TN.rerender = function(){ var y = window.scrollY; render(); window.scrollTo(0, y); };
 var UNITS = { personne: 'par personne', tirage: 'par tirage', photo: 'par photo', heure: 'par heure', tenue: 'par tenue' };
 var S = { page: null, cols: [], col: null, all: [], allO: [], f: [], o: [], sel: null, qty: {}, promo: null, code: '', par: '', parNom: '', sent: null, form: { prenom: '', nom: '', genre: '', tel: '', sansWa: false, date: '', msg: '', source: '', autre: '' } };
 // Valeurs gardees telles quelles dans la base (memes noms que dans l'app)
@@ -152,27 +147,6 @@ var SOURCES = [['Facebook', 'Facebook'], ['Instagram', 'Instagram'], ['TikTok', 
   ['Bouche à oreille / un ami', 'Un ami, la famille'], ['Recommandé par un client', 'Un client m\'a recommandé'], ['Déjà client', 'Je suis déjà client'], ['Affiche / flyer', 'Une affiche, un flyer'], ['Autre', 'Autre']];
 var sb;
 function notif(o){ try { fetch(SUPABASE_URL + '/functions/v1/notifier', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify(o), keepalive: true }).catch(function(){}); } catch(e){} }
-// ---------- Photos d'une option (tenues...) : petites miniatures toujours visibles, un tap pour agrandir ----------
-var _gal = {};
-function galHtml(o){
-  var g = o && o.details && Array.isArray(o.details.galerie) ? o.details.galerie.filter(function(p){ return p && p.u; }) : [];
-  if(!g.length) return '';
-  _gal[o.id] = g;
-  return '<div class="gal">' + g.map(function(p, i){ return '<img src="' + esc(p.u) + '" alt="" loading="lazy" onclick="event.stopPropagation();galOpen(' + o.id + ',' + i + ')">'; }).join('') + '</div>';
-}
-function galOpen(id, i){
-  var g = _gal[id]; if(!g) return;
-  var b = document.getElementById('galLb'); if(!b){ b = document.createElement('div'); b.id = 'galLb'; document.body.appendChild(b); }
-  b._g = g; b._i = i; galShow();
-}
-function galShow(){
-  var b = document.getElementById('galLb'); if(!b) return;
-  b.innerHTML = '<button class="gx" onclick="galClose()" aria-label="Fermer">&times;</button>' + (b._g.length > 1 ? '<button class="gp" onclick="galGo(-1)" aria-label="Précédente">&#8249;</button><button class="gn" onclick="galGo(1)" aria-label="Suivante">&#8250;</button>' : '') +
-    '<img src="' + esc(b._g[b._i].u) + '" alt="" onclick="galClose()"><div class="gc">' + (b._i + 1) + ' / ' + b._g.length + '</div>';
-  b.style.display = 'flex';
-}
-function galGo(d){ var b = document.getElementById('galLb'); b._i = (b._i + d + b._g.length) % b._g.length; galShow(); }
-function galClose(){ var b = document.getElementById('galLb'); if(b) b.style.display = 'none'; }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function F(n){ return new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) || 0)) + ' F'; }
 // Ce que le client vient de toucher (pour jouer l'animation une seule fois, sur le bon élément)
@@ -212,6 +186,7 @@ async function init(){
     setLists();
     if(fp && S.f.indexOf(fp) >= 0) S.sel = fp.id;
     (q.get('o') || '').split(',').forEach(function(x){ var a = x.split('.'), id = Number(a[0]), n = Math.min(50, Math.max(0, parseInt(a[1]) || 0)); if(n && S.o.some(function(o){ return o.id === id; })) S.qty[id] = n; });
+    TN.depuisUrl(q.get('t'), function(id){ return String(Number(id)); });
     if(S.code){ var r = await sb.rpc('promo_info', { p_code: S.code }); S.promo = r.data || { invalid: true }; }
     if(S.par){
       try { var pi = await sb.rpc('parrain_info', { p_slug: slug, p_code: S.par }); S.parNom = (pi.data && pi.data.prenom) || ''; } catch(e){ S.parNom = ''; }
@@ -349,7 +324,7 @@ function render(){
     h += '<h2>Options (facultatif)</h2><div data-g="opts">';
     S.o.forEach(function(x){
       var n = S.qty[x.id] || 0;
-      h += '<div class="o' + (n ? ' on' : '') + (J('o', x.id) && n ? ' just' : '') + '"><div class="d"><b>' + esc(x.name) + '</b><span>+' + F(x.price) + (UNITS[x.unit] ? ' ' + UNITS[x.unit] : '') + '</span>' + (n ? '<em class="tt">Ajouté : ' + F(Number(x.price) * n) + '</em>' : '') + '</div><div class="st"><button aria-label="Moins" onclick="qty(' + x.id + ',-1)">-</button><b class="' + (J('o', x.id) ? 'bump' : '') + '">' + n + '</b><button aria-label="Plus" onclick="qty(' + x.id + ',1)">+</button></div>' + galHtml(x) + '</div>';
+      h += '<div class="o' + (n ? ' on' : '') + (J('o', x.id) && n ? ' just' : '') + '"><div class="d"><b>' + esc(x.name) + '</b><span>+' + F(x.price) + (UNITS[x.unit] ? ' ' + UNITS[x.unit] : '') + '</span>' + (n ? '<em class="tt">Ajouté : ' + F(Number(x.price) * n) + '</em>' : '') + '</div><div class="st"><button aria-label="Moins" onclick="qty(' + x.id + ',-1)">-</button><b class="' + (J('o', x.id) ? 'bump' : '') + '">' + n + '</b><button aria-label="Plus" onclick="qty(' + x.id + ',1)">+</button></div>' + TN.html(x, String(x.id)) + '</div>';
     });
     h += '</div>';
   }
@@ -388,7 +363,7 @@ async function envoyer(){
   try {
     var nomComplet = [fm.prenom.trim(), fm.nom.trim()].filter(Boolean).join(' ');
     var args = { p_slug: S.page.slug, p_nom: nomComplet, p_tel: fm.tel.trim(), p_formule_id: S.sel, p_options: opts,
-      p_date: fm.date ? new Date(fm.date).toISOString() : '', p_message: [curCol() ? 'Collection : ' + curCol().nom : '', fm.sansWa ? 'Numéro sans WhatsApp : appeler ou envoyer un SMS.' : '', fm.msg.trim()].filter(Boolean).join('\n'), p_code: S.promo && S.promo.valid ? S.code : '',
+      p_date: fm.date ? new Date(fm.date).toISOString() : '', p_message: [curCol() ? 'Collection : ' + curCol().nom : '', fm.sansWa ? 'Numéro sans WhatsApp : appeler ou envoyer un SMS.' : '', TN.lignes(function(k){ return S.qty[k] > 0; }, true).join('\n'), fm.msg.trim()].filter(Boolean).join('\n'), p_code: S.promo && S.promo.valid ? S.code : '',
       p_parrain: S.parNom ? S.par : '', p_source: srcValue() };
     // creer_reservation3 garde aussi le prénom et le genre ; si elle n'existe pas encore, on retombe sur l'ancienne (la demande part quand même)
     var r = await sb.rpc('creer_reservation3', Object.assign({}, args, { p_prenom: fm.prenom.trim(), p_genre: fm.genre || '' }));
@@ -399,7 +374,7 @@ async function envoyer(){
 }
 function renderOk(){
   var c = calc(), fm = S.form, f = S.f.filter(function(x){ return x.id === S.sel; })[0];
-  var msg = 'Bonjour Henzo Studio, je viens de réserver en ligne.\nNom : ' + [fm.prenom.trim(), fm.nom.trim()].filter(Boolean).join(' ') + (curCol() ? '\nCollection : ' + curCol().nom : '') + (f ? '\n' + (S.cols.length ? 'Pack' : 'Formule') + ' : ' + f.name : '') + (fm.date ? '\nDate souhaitée : ' + new Date(fm.date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '') + (c.rem ? '\nCode : ' + S.promo.code : '') + (S.parNom ? '\nRecommandé par : ' + S.parNom : '') + '\nTotal estimé : ' + F(c.tot - c.rem);
+  var msg = 'Bonjour Henzo Studio, je viens de réserver en ligne.\nNom : ' + [fm.prenom.trim(), fm.nom.trim()].filter(Boolean).join(' ') + (curCol() ? '\nCollection : ' + curCol().nom : '') + (f ? '\n' + (S.cols.length ? 'Pack' : 'Formule') + ' : ' + f.name : '') + (fm.date ? '\nDate souhaitée : ' + new Date(fm.date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '') + (c.rem ? '\nCode : ' + S.promo.code : '') + (S.parNom ? '\nRecommandé par : ' + S.parNom : '') + TN.lignes(function(k){ return S.qty[k] > 0; }, false).map(function(x){ return '\n' + x; }).join('') + '\nTotal estimé : ' + F(c.tot - c.rem);
   document.getElementById('app').innerHTML = '<div class="ok"><div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
     '<h1>Demande envoyée !</h1><p>Merci ' + esc(fm.prenom.trim() || fm.nom.split(' ')[0]) + '. Henzo Studio va vous confirmer la date sur WhatsApp' + (c.rem ? ', avec votre réduction déjà appliquée' : '') + '.</p>' +
     (S.page.phone ? '<a class="btn" style="display:block;text-decoration:none;text-align:center" href="https://wa.me/' + esc(S.page.phone) + '?text=' + encodeURIComponent(msg) + '" target="_blank">Prévenir Henzo sur WhatsApp</a>' : '') +

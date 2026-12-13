@@ -573,6 +573,96 @@ async function pxOgEnvoyer(){
   }
   return out;
 }
+// ---------- Partager les tenues d'une option : grille (WhatsApp), photos une par une, ou PDF ----------
+function pxTnImg(url){
+  return new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ko(new Error('Une photo ne se charge pas')); i.src = url; });
+}
+function pxTnCover(img, cv, x, y, w, h){
+  const r = Math.max(w / img.width, h / img.height), sw = w / r, sh = h / r;
+  cv.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+}
+function pxTnBadge(cv, n, x, y, s){
+  cv.fillStyle = 'rgba(0,0,0,.66)'; cv.beginPath(); cv.arc(x + s, y + s, s, 0, Math.PI * 2); cv.fill();
+  cv.fillStyle = '#fff'; cv.font = `bold ${Math.round(s * 1.05)}px sans-serif`; cv.textAlign = 'center'; cv.textBaseline = 'middle'; cv.fillText(String(n), x + s, y + s + s * 0.06);
+}
+function pxTnBlob(cv, q){ return new Promise((ok, ko) => cv.toBlob(b => b ? ok(b) : ko(new Error('Image impossible')), 'image/jpeg', q || 0.88)); }
+// Liste des tenues choisies pour le partage : [{ n (numéro 1...), img }]
+async function pxTnCharger(){
+  const T = PX.ts; if(!T) throw new Error('Rien à partager');
+  const out = [];
+  for(const i of Array.from(T.sel).sort((a, b) => a - b)) out.push({ n: i + 1, img: await pxTnImg(T.g[i].u) });
+  if(!out.length) throw new Error('Choisis au moins une tenue');
+  return out;
+}
+async function pxTnGrille(L, titre){
+  const cols = L.length <= 4 ? 2 : L.length <= 9 ? 3 : 4, W = 1080, M = 36, G = 14, cell = Math.floor((W - 2 * M - (cols - 1) * G) / cols), rows = Math.ceil(L.length / cols), top = 150;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = top + M + rows * (cell + G);
+  const x = cv.getContext('2d'); x.fillStyle = '#101214'; x.fillRect(0, 0, cv.width, cv.height);
+  x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = 'bold 54px sans-serif'; x.fillText(titre.slice(0, 34), M, 84);
+  x.fillStyle = 'rgba(255,255,255,.62)'; x.font = '30px sans-serif'; x.fillText('Dis-moi le numéro de la tenue qui te plaît', M, 128);
+  L.forEach((p, k) => {
+    const cx = M + (k % cols) * (cell + G), cy = top + Math.floor(k / cols) * (cell + G);
+    x.save(); x.beginPath(); x.roundRect ? x.roundRect(cx, cy, cell, cell, 18) : x.rect(cx, cy, cell, cell); x.clip(); pxTnCover(p.img, x, cx, cy, cell, cell); x.restore();
+    pxTnBadge(x, p.n, cx + 12, cy + cell - 12 - 26, 26);
+  });
+  return pxTnBlob(cv);
+}
+async function pxTnSeule(p){
+  const S = 900, cv = document.createElement('canvas'); cv.width = S; cv.height = S, x = cv.getContext('2d');
+  pxTnCover(p.img, x, 0, 0, S, S); pxTnBadge(x, p.n, 22, S - 22 - 40, 40);
+  return pxTnBlob(cv, 0.86);
+}
+async function pxTnPdf(L, titre){
+  const lib = window.jspdf && window.jspdf.jsPDF; if(!lib) throw new Error("Le module PDF n'est pas chargé. Recharge l'application.");
+  const T = typeof pdfTexte === 'function' ? pdfTexte : (s => String(s || '').replace(/[’]/g, "'").replace(/[–—]/g, '-').replace(/[^\n\t -~¡-ÿ]/g, ''));
+  const doc = new lib({ unit: 'mm', format: 'a4' }), W = 210, M = 14, cols = 3, G = 5, cell = (W - 2 * M - (cols - 1) * G) / cols, perPage = 12;
+  L.forEach((p, k) => {
+    if(k % perPage === 0){ if(k) doc.addPage(); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(20, 24, 28); doc.text(T(titre), M, 20); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(110, 116, 122); doc.text(T('Dis-moi le numéro de la tenue qui te plaît'), M, 26); }
+    const j = k % perPage, x = M + (j % cols) * (cell + G), y = 34 + Math.floor(j / cols) * (cell + G + 6);
+    const c = document.createElement('canvas'); c.width = c.height = 600; pxTnCover(p.img, c.getContext('2d'), 0, 0, 600, 600);
+    doc.addImage(c.toDataURL('image/jpeg', 0.85), 'JPEG', x, y, cell, cell);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(20, 24, 28); doc.text('Tenue ' + p.n, x, y + cell + 4.5);
+  });
+  return doc.output('blob');
+}
+function pxTnSortie(files, action, titre){
+  if(action === 'partager' && navigator.canShare && navigator.canShare({ files })) return navigator.share({ files, title: titre, text: titre });
+  files.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, i * 350));
+  agToast(files.length > 1 ? files.length + ' photos enregistrées' : 'Fichier enregistré');
+}
+async function pxTnPartager(format, action){
+  const T = PX.ts; if(!T) return;
+  const btns = document.querySelectorAll('#pxTn .px-tnb'); btns.forEach(b => b.disabled = true);
+  try {
+    const L = await pxTnCharger(), nom = T.nom.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'tenues';
+    let files;
+    if(format === 'grille') files = [new File([await pxTnGrille(L, T.nom)], nom + '.jpg', { type: 'image/jpeg' })];
+    else if(format === 'pdf') files = [new File([await pxTnPdf(L, T.nom)], nom + '.pdf', { type: 'application/pdf' })];
+    else { files = []; for(const p of L) files.push(new File([await pxTnSeule(p)], 'tenue-' + p.n + '.jpg', { type: 'image/jpeg' })); }
+    await pxTnSortie(files, action, T.nom);
+  } catch(e){ if(!(e && e.name === 'AbortError')) agToast('Impossible : ' + (e && e.message ? e.message : 'réessaie')); }
+  btns.forEach(b => b.disabled = false);
+}
+function pxTnToggle(i){ const T = PX.ts; if(!T) return; T.sel.has(i) ? T.sel.delete(i) : T.sel.add(i); pxTnRender(); }
+function pxTnRender(){
+  const T = PX.ts, box = document.getElementById('pxTnG'); if(!T || !box) return;
+  box.innerHTML = T.g.map((p, i) => `<div class="px-tni ${T.sel.has(i) ? 'sel' : ''}" onclick="pxTnToggle(${i})"><img src="${agEsc(p.u)}" alt=""><b>${i + 1}</b></div>`).join('');
+  const n = document.getElementById('pxTnN'); if(n) n.textContent = T.sel.size + ' / ' + T.g.length + ' tenues choisies';
+}
+function pxTnOuvrir(id){
+  const t = CRM.tarifs.find(x => x.id === id), g = t && t.details && Array.isArray(t.details.galerie) ? t.details.galerie.filter(p => p && p.u) : [];
+  if(!g.length){ agToast('Ajoute et enregistre des photos d\'abord'); return; }
+  PX.ts = { id, nom: t.name, g, sel: new Set(g.map((_, i) => i)) };
+  const row = (f, titre, d) => `<div class="px-tnr"><div><b>${titre}</b><span>${d}</span></div><div class="px-tnbs"><button class="btn-primary px-tnb" onclick="pxTnPartager('${f}','partager')">Partager</button><button class="btn-secondary px-tnb" onclick="pxTnPartager('${f}','enregistrer')">Enregistrer</button></div></div>`;
+  agSheet('pxTn', `<h3>Partager les tenues</h3>
+    <p class="ag-hint" style="margin:-4px 0 8px">${agEsc(t.name)}. Touche une photo pour l'enlever ou la remettre. Les numéros restent les mêmes : le client peut te dire « la tenue 5 ».</p>
+    <div id="pxTnG" class="px-tng"></div><div class="ag-hint" id="pxTnN"></div>
+    ${row('grille', 'Une image (grille propre)', 'Toutes les tenues sur une seule photo, parfait pour WhatsApp')}
+    ${row('pdf', 'Un PDF', 'Les tenues en pages, avec leur numéro')}
+    ${row('seules', 'Photos une par une', 'Chaque tenue en JPEG, avec son numéro')}
+    <p class="ag-hint">« Partager » ouvre la liste de ton téléphone : choisis WhatsApp. « Enregistrer » garde le fichier sur ton téléphone.</p>`);
+  pxTnRender();
+}
 function pxOptForm(id, pre){
   pre = pre || {};
   PX.optCopie = pre.copieDe || null;   // option créée comme « autre prix » d'une option existante
@@ -589,6 +679,7 @@ function pxOptForm(id, pre){
     <p class="ag-hint" style="margin:-4px 0 8px">Ajoute des photos de tenues ou d'exemples (jusqu'à ${PX_OG_MAX}). Le client les voit en petit sous l'option, même sans la choisir, et peut les agrandir.</p>
     <div id="pxOG" class="px-og"></div>
     <label class="btn-secondary px-ogadd" id="pxOGAdd">${agIcon('plus', 15)} Ajouter des photos<input type="file" accept="image/*" multiple hidden onchange="pxOgAdd(this.files);this.value=''"></label>
+    ${t && t.details && Array.isArray(t.details.galerie) && t.details.galerie.length ? `<button class="btn-secondary" onclick="pxTnOuvrir(${t.id})">${agIcon('image', 15)} Partager les tenues (WhatsApp, PDF, JPEG)</button>` : ''}
     <label>Ce que ça te coûte (FCFA)</label><input id="pxOCost" type="number" inputmode="decimal" value="${val('cost')}" placeholder="Papier, encre, maquilleuse...">
     <label>Temps passé (minutes)</label>
     <div class="crm-2 px-3"><div><span class="px-mini">Séance</span><input id="pxODur" type="number" value="${val('duration_min')}"></div><div><span class="px-mini">Retouche</span><input id="pxOEdit" type="number" value="${val('edit_min')}"></div><div><span class="px-mini">Trajet</span><input id="pxOTravel" type="number" value="${val('travel_min')}"></div></div>

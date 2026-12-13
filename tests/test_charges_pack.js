@@ -123,15 +123,52 @@ const CRM={tarifs:DB.tarifs,info:{charges:26000,seances:2},loaded:true}; async f
   await p.evaluate(() => pxOptSave(20, ''));
   await p.waitForTimeout(400);
   t('Photo retirée puis enregistrée : effacée du stockage', await p.evaluate(() => DB.rm.length) === 1);
-  // Pages publiques
+  // Pages publiques (le détail est testé dans test_tenues_client.js)
   for (const f of ['reserver.html', 'tarifs.html']) {
     const src = fs.readFileSync(ROOT + '/' + f, 'utf8');
-    const m = src.match(/var _gal = \{\};[\s\S]*?function galClose\(\)[^\n]*\n/);
-    t(f + ' : le code des miniatures est présent', !!m && /galHtml\((x|o)\)/.test(src));
-    const html = await p.evaluate(code => { window.esc = s => String(s); (0, eval)(code); return galHtml({ id: 5, details: { galerie: [{ u: 'a.jpg' }, { u: 'b.jpg' }] } }) + '|' + galHtml({ id: 6, details: {} }); }, m[0]);
-    const [h1, h2] = html.split('|');
-    t(f + ' : 2 miniatures pour une option avec photos, rien sans photo', (h1.match(/<img/g) || []).length === 2 && h2 === '');
+    t(f + ' : charge tenues-client.js avant le script de la page et affiche les tenues', src.indexOf('tenues-client.js') > 0 && src.indexOf('tenues-client.js') < src.indexOf('TN.qtyOf') && /TN\.html\(/.test(src));
   }
+  // ----- Partager les tenues -----
+  await p.evaluate(() => {
+    const mk = c => { const cv = document.createElement('canvas'); cv.width = 400; cv.height = 300; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 400, 300); return cv.toDataURL('image/png'); };
+    CRM.tarifs.find(x => x.id === 20).details = { galerie: ['#c33', '#3c3', '#33c', '#cc3', '#3cc'].map(c => ({ u: mk(c) })) };
+    window.__shared = []; Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', { value: async d => { window.__shared.push(d.files.map(f => f.name + ':' + f.type + ':' + f.size)); }, configurable: true });
+    pxOptForm(20);
+  });
+  t('Bouton « Partager les tenues » dans l\'option', /Partager les tenues/.test(await p.locator('#pxOpt').innerText()));
+  await p.click('text=Partager les tenues');
+  t('Feuille de partage : 5 tenues cochées avec numéros', await p.locator('#pxTnG .px-tni.sel').count() === 5 && /5 \/ 5/.test(await p.locator('#pxTnN').innerText()));
+  await p.locator('#pxTnG .px-tni').nth(1).click();
+  t('Décocher une tenue : 4 / 5', /4 \/ 5/.test(await p.locator('#pxTnN').innerText()));
+  await p.locator('.px-tnr').nth(0).locator('text=Partager').click();
+  await p.waitForFunction(() => window.__shared.length === 1, null, { timeout: 8000 });
+  const g1 = await p.evaluate(() => window.__shared[0]);
+  t('Grille : un seul fichier JPEG', g1.length === 1 && /\.jpg:image\/jpeg:\d{4,}/.test(g1[0]));
+  await p.locator('.px-tnr').nth(2).locator('text=Partager').click();
+  await p.waitForFunction(() => window.__shared.length === 2, null, { timeout: 8000 });
+  const g2 = await p.evaluate(() => window.__shared[1]);
+  t('Photos une par une : 4 fichiers, numéros d\'origine (1, 3, 4, 5)', g2.length === 4 && g2.map(x => x.split(':')[0]).join(',') === 'tenue-1.jpg,tenue-3.jpg,tenue-4.jpg,tenue-5.jpg');
+  const jp = '/tmp/claude-0/-home-user-hyperapp-henzo/9a273f57-9d85-56ae-92f4-a9aa1b9f7184/scratchpad/jp/node_modules/jspdf/dist/jspdf.umd.min.js';
+  if (fs.existsSync(jp)) {
+    await p.addScriptTag({ content: fs.readFileSync(jp, 'utf8') });
+    await p.locator('.px-tnr').nth(1).locator('text=Partager').click();
+    await p.waitForFunction(() => window.__shared.length === 3, null, { timeout: 8000 });
+    const g3 = await p.evaluate(() => window.__shared[2]);
+    t('PDF : un fichier PDF', g3.length === 1 && /\.pdf:application\/pdf:\d{3,}/.test(g3[0]));
+  }
+  // sans partage possible : le fichier est enregistré
+  await p.evaluate(() => { Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }); });
+  const dl = p.waitForEvent('download', { timeout: 8000 });
+  await p.locator('.px-tnr').nth(0).locator('text=Enregistrer').click();
+  t('Enregistrer : télécharge la grille', /\.jpg$/.test((await dl).suggestedFilename()));
+  // Réservation reçue : tenues choisies affichées
+  const out = fs.readFileSync(ROOT + '/outils.js', 'utf8'), i0 = out.indexOf('function otTenuesDe'), i1 = out.indexOf('function otOpenResa');
+  await p.evaluate(code => (0, eval)(code), out.slice(i0, i1));
+  const lu = await p.evaluate(() => otTenuesDe('Collection : Mariage\nTenue choisie (Tenues traditionnelles) : n°3 [img:https://x.test/a.jpg]\nTenue choisie (Tenues traditionnelles) : n°5 [img:https://x.test/b.jpg]\nMerci !'));
+  t('Réservation reçue : 2 tenues reconnues avec leur photo', lu.imgs.length === 2 && lu.imgs[0].l === 'n°3 · Tenues traditionnelles' && lu.imgs[1].u === 'https://x.test/b.jpg');
+  t('Réservation reçue : le message ne montre plus les adresses', lu.texte === 'Collection : Mariage\nMerci !');
+  t('Notes de séance : adresses retirées', await p.evaluate(() => otSansImg('Tenue choisie (A) : n°1 [img:https://x.test/a.jpg]')) === 'Tenue choisie (A) : n°1');
   await p.screenshot({ path: '/tmp/claude-0/charges.png' });
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close();

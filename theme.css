@@ -869,3 +869,14 @@ body:has(.ot-selbar):has(.ot-bas.show) #otTop{bottom:calc(264px + env(safe-area-
 .px-ogx{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#222;color:#fff;font-size:16px;line-height:1;padding:0;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .px-ogn{flex:1 0 100%;font-size:.8rem;opacity:.7}
 .px-ogadd{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;cursor:pointer}
+
+.px-tng{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.px-tni{position:relative;width:56px;height:56px;opacity:.38;cursor:pointer}
+.px-tni.sel{opacity:1}
+.px-tni img{width:100%;height:100%;object-fit:cover;border-radius:9px;border:2px solid transparent}
+.px-tni.sel img{border-color:var(--accent)}
+.px-tni b{position:absolute;left:3px;bottom:3px;min-width:16px;height:16px;border-radius:8px;background:rgba(0,0,0,.65);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 3px}
+.px-tnr{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid rgba(255,255,255,.1)}
+.px-tnr b{display:block}.px-tnr span{font-size:.85rem;opacity:.7}
+.px-tnbs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.px-tnbs button{margin:0}

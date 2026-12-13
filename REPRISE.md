@@ -552,3 +552,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Le total reste dans `tarifs.cost` (utilisé par marges, devis, coach). Le détail des lignes est PRIVÉ : `user_preferences.pack_charges[id_pack]` (+ copie localStorage `px_charges`), jamais dans `details` (lu par les pages publiques).
 - Attention : `tarifs.cost` lui-même est lisible par les pages publiques (select *). À traiter avec une vue ou une colonne privée (demande SQL).
 - Test : tests/test_charges_pack.js (18). Options (pxOCost) pas encore concernées.
+
+## 78. Photos de tenues sur les options + partage
+- Option (prix.js v14) : jusqu'à 20 photos (réduites à 640 px, envoyées dans le bucket public `moodboard` sous `<uid>/tenues/`), adresses dans `tarifs.details.galerie` [{u,p}]. Bouton « Ajouter un autre prix (ex : Couple) » = nouvelle option dans les mêmes collections.
+- Pages publiques (tenues-client.js, chargé en tête de tarifs.html et reserver.html) : miniatures toujours visibles, grisées tant que l'option n'est pas prise (+), puis « Choisissez votre tenue » (autant de choix que la quantité), loupe + grand format. Le choix voyage : `&t=idOption:0-2` dans le lien tarifs→réservation, et lignes `Tenue choisie (option) : n°3 [img:url]` dans p_message (aucun SQL). L'app les montre en miniatures dans la fiche réservation (outils.js `otTenuesDe`).
+- Partage depuis l'option : grille JPEG, PDF, photos une par une (numéros d'origine), via navigator.share (WhatsApp...) ou enregistrement.
+- Tests : tests/test_charges_pack.js (45), tests/test_tenues_client.js (21).
