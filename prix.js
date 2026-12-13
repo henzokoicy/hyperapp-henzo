@@ -15,10 +15,10 @@ const PX_UNITS = { fixe: 'Prix fixe', personne: 'par personne', tirage: 'par tir
 // Infos d'un pack, dans l'ordre d'affichage. tri = selecteur inclus / non inclus / ne pas afficher
 const PX_DET = [
   { k: 'photos', n: 'Photos retouchées', ph: 'Ex : 3, ou Plus de 120 (HD), ou Illimitées (HD)' },
-  { k: 'photos_imprimees', n: 'Photos imprimées', tri: 1, yes: 'Photos imprimées incluses', no: 'Sans photos imprimées', ph: 'Ex : 40 (10x15)' },
-  { k: 'livraison', n: 'Livraison', ph: 'Ex : 3 jours' },
-  { k: 'duree', n: 'Durée de la séance', ph: 'Ex : 1 h' },
   { k: 'tenues', n: 'Tenues', ph: 'Ex : 2' },
+  { k: 'duree', n: 'Durée de la séance', ph: 'Ex : 1 h' },
+  { k: 'livraison', n: 'Livraison', ph: 'Ex : 3 jours' },
+  { k: 'photos_imprimees', n: 'Photos imprimées', tri: 1, yes: 'Photos imprimées incluses', no: 'Sans photos imprimées', ph: 'Ex : 40 (10x15)' },
   { k: 'maquillage', n: 'Maquillage', tri: 1, yes: 'Maquillage professionnel inclus', no: 'Sans maquillage', ph: 'Laisse vide : "Maquillage professionnel inclus"' },
   { k: 'video', n: 'Vidéo', tri: 1, yes: 'Vidéo incluse', no: 'Sans vidéo', ph: 'Ex : 1 vidéo Réel TikTok (moins de 3 min)' },
   { k: 'heures', n: 'Heures de présence', ph: 'Ex : 4 h' },
