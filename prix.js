@@ -526,6 +526,7 @@ function pxForm(id, pre){
 }
 function pxOptForm(id, pre){
   pre = pre || {};
+  PX.optCopie = pre.copieDe || null;   // option créée comme « autre prix » d'une option existante
   const t = id ? CRM.tarifs.find(x => x.id === id) : null;
   const val = k => t ? (t[k] == null ? '' : t[k]) : (pre[k] != null ? pre[k] : '');
   agSheet('pxOpt', `
@@ -539,9 +540,18 @@ function pxOptForm(id, pre){
     <div class="crm-2 px-3"><div><span class="px-mini">Séance</span><input id="pxODur" type="number" value="${val('duration_min')}"></div><div><span class="px-mini">Retouche</span><input id="pxOEdit" type="number" value="${val('edit_min')}"></div><div><span class="px-mini">Trajet</span><input id="pxOTravel" type="number" value="${val('travel_min')}"></div></div>
     <label class="ag-check"><input type="checkbox" id="pxOAct" ${!t || t.active !== false ? 'checked' : ''}> Proposée en ce moment</label>
     <label class="ag-check"><input type="checkbox" id="pxOPub" ${!t || t.public !== false ? 'checked' : ''}> Visible sur ma page de tarifs</label>
-    ${t ? `<p class="ag-hint">Utilisée ${pxOptUse(t.id)}. Une modification change partout.</p>` : ''}
+    ${t ? `<p class="ag-hint">Utilisée ${pxOptUse(t.id)}. Une modification change partout.</p>
+    <button class="btn-secondary" onclick="pxOptVariante(${t.id})">${agIcon('plus', 15)} Ajouter un autre prix (ex : Couple)</button>
+    <p class="ag-hint">Chaque prix est une option à part (ex : « Tenues traditionnelles (Individuel) » et « (Couple) ») : le client choisit celle qui lui correspond.</p>` : ''}
+    ${PX.optCopie ? `<p class="ag-hint">Même option avec un autre prix. Elle sera ajoutée automatiquement dans les mêmes collections.</p>` : ''}
     <button class="btn-primary" onclick="pxOptSave(${t ? t.id : 'null'},'${agEsc(pre.back || '')}')">Enregistrer</button>
     ${t ? `<button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="pxOptDelete(${t.id},'${agEsc(pre.back || '')}')">Supprimer</button>` : ''}`);
+}
+function pxOptVariante(id){
+  const t = CRM.tarifs.find(x => x.id === id); if(!t) return;
+  const base = String(t.name || '').replace(/\s*\((individuel|individuelle|solo|seul|seule)\)\s*$/i, '').trim();
+  agCloseSheet('pxOpt');
+  pxOptForm(null, { name: base + ' (Couple)', unit: t.unit || 'fixe', includes: t.includes || '', copieDe: id });
 }
 function pxOptBack(back){
   if(back === 'opts') pxOptsSheet();
@@ -561,6 +571,7 @@ async function pxOptSave(id, back){
       const pos = pxOptions().reduce((m, o) => Math.max(m, Number(o.position) || 0), 99) + 1;
       const { data: r, error } = await sb.from('tarifs').insert({ ...data, user_id: await pxUid(), position: pos }).select().single();
       if(error) throw error; CRM.tarifs.push(r);
+      if(PX.optCopie){ for(const c of PX.cols.filter(x => (x.options || []).map(Number).includes(PX.optCopie))) await pxUpd('tarif_collections', c.id, { options: [...(c.options || []).map(Number), r.id] }); PX.optCopie = null; }
       if(back === 'col' && PX.cf){ PX.cf.on.add(r.id); PX.cf.order = [...PX.cf.order.filter(x => PX.cf.on.has(x) && x !== r.id), r.id, ...PX.cf.order.filter(x => !PX.cf.on.has(x))]; }
     }
   } catch(e){ alert('Erreur : ' + (e.message || e)); return; }

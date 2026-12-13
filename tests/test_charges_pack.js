@@ -74,6 +74,28 @@ const CRM={tarifs:DB.tarifs,info:{charges:26000,seances:2},loaded:true}; async f
   t('Rouvrir le pack : les lignes reviennent', await p.locator('#pxCharges .px-ch').count() === 2);
   await p.evaluate(() => { localStorage.clear(); DB.prefs = null; DB.tarifs[0].cost = 4000; pxPackForm(7); });
   t('Ancien pack avec un seul coût : une ligne « Charges »', await p.locator('#pxCharges .px-ch').count() === 1 && await p.locator('#pxCharges .px-ch-m').inputValue() === '4000');
+  // ----- Option avec un autre prix (ex : Couple) -----
+  await p.evaluate(() => {
+    DB.tarifs.push({ id: 20, kind: 'option', name: 'Tenues traditionnelles', price: 10000, cost: 0, unit: 'fixe', includes: 'Pour les couples', active: true, public: true });
+    PX.cols = [{ id: 1, nom: 'Mariage', options: [20] }, { id: 2, nom: 'Portrait', options: [20, 21] }, { id: 3, nom: 'Autre', options: [] }];
+    DB.ins.length = 0; pxOptForm(20);
+  });
+  t('Bouton « Ajouter un autre prix (ex : Couple) » dans une option', /autre prix/.test(await p.locator('#pxOpt').innerText()));
+  await p.click('text=Ajouter un autre prix');
+  t('Nouveau formulaire : nom proposé « (Couple) »', await p.locator('#pxOName').inputValue() === 'Tenues traditionnelles (Couple)');
+  t('Le prix est à remplir (vide)', await p.locator('#pxOPrice').inputValue() === '');
+  t('Le texte explique que les collections sont reprises', /mêmes collections/.test(await p.locator('#pxOpt').innerText()));
+  await p.fill('#pxOPrice', '15000');
+  await p.evaluate(() => pxOptSave(null, ''));
+  await p.waitForTimeout(300);
+  const ins = await p.evaluate(() => DB.ins.filter(i => i[0] === 'tarifs')[0][1]);
+  t('Nouvelle option enregistrée à 15000, type option', ins.kind === 'option' && ins.price === 15000 && ins.name === 'Tenues traditionnelles (Couple)');
+  const cols = await p.evaluate(() => PX.cols.map(c => c.options.map(Number)));
+  t('Ajoutée dans les mêmes collections que l\'original (1 et 2), pas dans 3', cols[0].includes(99) && cols[1].includes(99) && !cols[2].includes(99));
+  await p.evaluate(() => pxOptForm(null, {}));
+  await p.evaluate(() => { document.getElementById('pxOName').value = 'Autre'; document.getElementById('pxOPrice').value = '500'; pxOptSave(null, ''); });
+  await p.waitForTimeout(300);
+  t('Une option créée ensuite normalement ne se glisse pas dans les collections', await p.evaluate(() => PX.cols.every(c => !c.options.map(Number).includes(99) || c.id !== 3)));
   await p.screenshot({ path: '/tmp/claude-0/charges.png' });
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);
   await b.close(); srv.close();
