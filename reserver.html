@@ -164,7 +164,7 @@ async function init(){
     S.page = p.data;
     if(window.appliquerApparencePage) try { appliquerApparencePage(p.data.apparence); } catch(e){}
     // Seulement les tarifs proposes en ce moment et visibles sur la page (vide = oui, comme dans l'app)
-    var t = await sb.from('tarifs').select('*').eq('user_id', p.data.user_id).not('public', 'is', false).not('active', 'is', false).order('position', { ascending: true });
+    var t = await sb.from('tarifs').select('id,user_id,name,category,price,duration_min,photo_count,includes,active,position,created_at,kind,unit,description,public,collection_id,details,prix_barre').eq('user_id', p.data.user_id).not('public', 'is', false).not('active', 'is', false).order('position', { ascending: true });
     var rows = (t.data || []).filter(function(x){ return x.public !== false && x.active !== false; }).sort(byPos);
     S.all = rows.filter(function(x){ return (x.kind || 'formule') === 'formule'; });
     S.allO = rows.filter(function(x){ return x.kind === 'option'; });

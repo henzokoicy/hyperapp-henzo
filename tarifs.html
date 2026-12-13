@@ -404,7 +404,7 @@ async function init(){
     if(S.vente.capacite > 0){ try { var cr = await sb.rpc('creneaux_pris', { p_slug: S.slug }); S.pris = (cr && cr.data) || {}; } catch(e){ S.pris = null; } }
     if(window.appliquerApparencePage) try { appliquerApparencePage(p.data.apparence); } catch(e){}
     var r = await Promise.all([
-      sb.from('tarifs').select('*').eq('user_id', p.data.user_id).not('public', 'is', false).not('active', 'is', false).order('position', { ascending: true }),
+      sb.from('tarifs').select('id,user_id,name,category,price,duration_min,photo_count,includes,active,position,created_at,kind,unit,description,public,collection_id,details,prix_barre').eq('user_id', p.data.user_id).not('public', 'is', false).not('active', 'is', false).order('position', { ascending: true }),
       sb.from('tarif_collections').select('*').eq('user_id', p.data.user_id).order('position', { ascending: true })
     ]);
     // Seulement ce qui est propose et visible (vide = oui, comme dans l'app)
