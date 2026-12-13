@@ -851,3 +851,14 @@ body:has(.ot-selbar):has(.ot-bas.show) #otTop{bottom:calc(264px + env(safe-area-
 [data-theme="graphite"] .ag-side-it.on::before{background:var(--text-2) !important}
 [data-theme="graphite"] .ag-side-it.on .si{background:var(--card3) !important;color:var(--text) !important}
 [data-theme="graphite"] .tabs#mainTabs .tab-btn.active::after{background:var(--text);box-shadow:none}
+
+.px-ch{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.px-ch input{margin:0;min-width:0}
+.px-ch .px-ch-t{flex:1 1 auto}
+.px-ch .px-ch-m{flex:0 0 96px;width:96px}
+.px-ch .ag-ibtn{width:34px !important;flex:0 0 34px !important;height:38px}
+.px-ch-tot{font-size:.9rem;margin:0 0 10px}
+#pxChPers{margin:0 0 8px}
+.px-res{display:flex;flex-direction:column;gap:4px;font-size:.92rem;margin-top:4px}
+.px-res-n{margin-top:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12);font-size:1rem}
+.px-res-n.bad b{color:#ff7b7b}

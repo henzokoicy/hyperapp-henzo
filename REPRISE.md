@@ -546,3 +546,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Demande de Henzo : pendant la création d'une séance, choisir qui est le photographe, l'assistant et les autres ; rien d'obligatoire ; pouvoir ajouter une personne qui n'existe pas encore.
 - Le bloc « Équipe sur cette séance » devient « Qui travaille sur cette séance ? » : ligne Photographe (liste : « Moi, je fais la séance » par défaut = rien d'enregistré, les photographes de l'équipe actifs, « + Ajouter un autre photographe » qui ouvre la fiche nouvelle personne avec le rôle photographe) ; un seul photographe à la fois ; puces « + Assistant, + Maquilleuse, + Vidéaste, + Autre personne » qui ouvrent la liste de l'équipe avec les gens du bon rôle en premier et « + Nouvelle personne : <rôle> ». Rôle voulu forcé à l'ajout (une maquilleuse peut être ajoutée comme assistante). Nouveau rôle d'équipe `photographe` (Photographes dans les listes). Enregistré dans `equipe` de la séance comme avant (aucun changement de base).
 - Test : tests/test_equipe_charge.js (24). Pas vérifié : sur le vrai formulaire de séance du téléphone (style réel du bloc).
+
+## 77. Charges d'un pack (prix.js v11)
+- Dans « Tes chiffres » d'un pack : liste de charges (personne de l'équipe avec son tarif_habituel, ou autre charge), total, puis « Tu gagnes vraiment X (Y %) » avec détail et gain par heure.
+- Le total reste dans `tarifs.cost` (utilisé par marges, devis, coach). Le détail des lignes est PRIVÉ : `user_preferences.pack_charges[id_pack]` (+ copie localStorage `px_charges`), jamais dans `details` (lu par les pages publiques).
+- Attention : `tarifs.cost` lui-même est lisible par les pages publiques (select *). À traiter avec une vue ou une colonne privée (demande SQL).
+- Test : tests/test_charges_pack.js (18). Options (pxOCost) pas encore concernées.

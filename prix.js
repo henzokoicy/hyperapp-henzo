@@ -591,7 +591,8 @@ function pxPackForm(id, pre){
     const last = c ? pxPacks(c.id).slice(-1)[0] : null; // un nouveau pack reprend la livraison du precedent
     if(last && last.details && last.details.livraison) det.livraison = last.details.livraison;
   }
-  PX.pf = { lignes: (det.lignes || []).map(l => ({ t: l.t || '', ok: l.ok !== false })) };
+  PX.pf = { lignes: (det.lignes || []).map(l => ({ t: l.t || '', ok: l.ok !== false })), charges: pxChDe(t), chTouche: false };
+  pxChCharger(t);
   const tri = f => { const v = det[f.k]; return v === false ? 'no' : (v == null || v === '') ? 'hide' : 'yes'; };
   const field = f => {
     const v = det[f.k], txt = v === true || v === false || v == null ? '' : String(v);
@@ -617,7 +618,11 @@ function pxPackForm(id, pre){
     <div class="px-dfs">${PX_DET.filter(f => f.k === 'livraison').map(field).join('')}</div>
     <label class="ag-check"><input type="checkbox" id="pxPStar" ${c && t && c.vedette_id === t.id ? 'checked' : ''} onchange="pxPfPrev()"> Mettre en avant ("Le plus choisi")</label>
     <h4 class="crm-h4">Tes chiffres</h4>
-    <label>Ce que ça te coûte (FCFA)</label><input id="pxPCost" type="number" inputmode="decimal" value="${val('cost')}" placeholder="Maquillage, transport, papier, encre..." oninput="pxCalcUi()">
+    <label>Ce que ça te coûte</label>
+    <p class="ag-hint" style="margin:-4px 0 8px">Ajoute chaque dépense de ce pack : une personne de ton équipe (son tarif se met tout seul s'il est dans Équipe), ou une autre charge (transport, impression...).</p>
+    <div id="pxCharges"></div>
+    <select id="pxChPers" onchange="pxChPersAdd(this)"></select>
+    <button class="btn-secondary" onclick="pxChAdd()">${agIcon('plus', 15)} Ajouter une autre charge</button>
     <label>Temps passé (minutes)</label>
     <div class="crm-2 px-3"><div><span class="px-mini">Séance</span><input id="pxPDur" type="number" value="${val('duration_min')}" oninput="pxCalcUi()"></div><div><span class="px-mini">Retouche</span><input id="pxPEdit" type="number" value="${val('edit_min')}" oninput="pxCalcUi()"></div><div><span class="px-mini">Trajet</span><input id="pxPTravel" type="number" value="${val('travel_min')}" oninput="pxCalcUi()"></div></div>
     <div class="ag-hint" id="pxCalc" style="margin-top:10px"></div>
@@ -625,7 +630,7 @@ function pxPackForm(id, pre){
     <label class="ag-check"><input type="checkbox" id="pxPPub" ${!t || t.public !== false ? 'checked' : ''}> Visible sur ma page de tarifs</label>
     <button class="btn-primary" onclick="pxPackSave(${t ? t.id : 'null'})">Enregistrer</button>
     ${t ? `<button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="pxPackDelete(${t.id})">Supprimer ce pack</button>` : ''}`);
-  pxLnRender(); pxPfPrev(); pxCalcUi();
+  pxLnRender(); pxChRender(); pxPfPrev(); pxCalcUi();
 }
 function pxTri(btn){
   agPick(btn);
@@ -633,6 +638,75 @@ function pxTri(btn){
   if(inp) inp.style.display = btn.dataset.v === 'yes' ? '' : 'none';
   pxPfPrev();
 }
+
+// ---------- Charges d'un pack : une liste (personne de l'équipe ou autre charge), le total se calcule tout seul ----------
+// Gardées en privé dans les réglages de l'utilisateur (jamais dans le pack, qui est lu par la page publique de tarifs).
+function pxChLs(){ try { return JSON.parse(localStorage.getItem('px_charges') || '{}') || {}; } catch(e){ return {}; } }
+function pxChDe(t){
+  const l = t ? pxChLs()[t.id] : null;
+  if(Array.isArray(l)) return l.map(x => ({ t: String(x.t || ''), m: Number(x.m) || 0, p: x.p || null }));
+  return t && Number(t.cost) > 0 ? [{ t: 'Charges', m: Number(t.cost), p: null }] : [];
+}
+async function pxChCharger(t){
+  if(!t) return;
+  try {
+    const id = await pxUid();
+    const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', id).maybeSingle();
+    const m = data && data.user_preferences && data.user_preferences.pack_charges;
+    if(!m || typeof m !== 'object') return;
+    try { localStorage.setItem('px_charges', JSON.stringify(Object.assign({}, m, pxChLs()))); } catch(e){}
+    if(Array.isArray(m[t.id]) && PX.pf && !PX.pf.chTouche && document.getElementById('pxCharges')){ PX.pf.charges = pxChDe(t); pxChRender(); pxCalcUi(); }
+  } catch(e){}
+}
+async function pxChGarder(tid, charges){
+  const m = pxChLs(); m[tid] = charges;
+  try { localStorage.setItem('px_charges', JSON.stringify(m)); } catch(e){}
+  try {
+    const id = await pxUid();
+    const { data } = await sb.from('user_settings').select('id,user_preferences').eq('user_id', id).maybeSingle();
+    const old = (data && data.user_preferences) || {};
+    const prefs = Object.assign({}, old, { pack_charges: Object.assign({}, old.pack_charges || {}, { [tid]: charges }) });
+    if(data) await sb.from('user_settings').update({ user_preferences: prefs }).eq('id', data.id);
+    else await sb.from('user_settings').upsert({ user_id: id, user_preferences: prefs }, { onConflict: 'user_id' });
+  } catch(e){}
+}
+function pxChEquipe(){
+  try { return (typeof eqPeople === 'function' ? eqPeople() : (typeof clients !== 'undefined' && window.estClient ? clients.filter(c => !window.estClient(c)) : [])).filter(c => c && (typeof eqActif !== 'function' || eqActif(c))); } catch(e){ return []; }
+}
+function pxChTarif(c){ const i = c && c.equipe && typeof c.equipe === 'object' ? c.equipe : {}; return Number(i.tarif_habituel) || 0; }
+function pxChSync(){
+  if(!PX.pf) return;
+  document.querySelectorAll('#pxCharges .px-ch').forEach((r, k) => {
+    const i = r.querySelectorAll('input'); if(PX.pf.charges[k]){ PX.pf.charges[k].t = i[0].value; PX.pf.charges[k].m = parseFloat(i[1].value) || 0; }
+  });
+}
+function pxChRender(){
+  const box = document.getElementById('pxCharges'); if(!box || !PX.pf) return;
+  const L = PX.pf.charges;
+  box.innerHTML = L.map((c, k) => `<div class="px-ch"><input class="px-ch-t" value="${agEsc(c.t)}" placeholder="Ex : Transport, impression" oninput="PX.pf.chTouche=true;pxChSync();pxChTot();pxCalcUi()">
+    <input class="px-ch-m" type="number" inputmode="decimal" value="${c.m || ''}" placeholder="Prix" oninput="PX.pf.chTouche=true;pxChSync();pxChTot();pxCalcUi()">
+    <button class="ag-ibtn" title="Supprimer" onclick="pxChDel(${k})">${agIcon('trash', 14)}</button></div>`).join('')
+    + '<div class="px-ch-tot" id="pxChTot"></div>';
+  pxChTot();
+  const sel = document.getElementById('pxChPers'), eq = pxChEquipe();
+  if(sel){
+    sel.style.display = eq.length ? '' : 'none';
+    sel.innerHTML = '<option value="">Ajouter quelqu\'un de mon équipe...</option>' + eq.map(c => `<option value="${c.id}">${agEsc(c.name)}${typeof eqRoleLabel === 'function' ? ' (' + agEsc(eqRoleLabel(c)) + ')' : ''} : ${pxChTarif(c) ? agF(pxChTarif(c)) : 'prix à mettre'}</option>`).join('');
+  }
+}
+function pxChTot(){ const b = document.getElementById('pxChTot'); if(b) b.innerHTML = PX.pf.charges.length ? 'Total des charges : <b>' + agF(pxChTotal()) + '</b>' : ''; }
+function pxChAdd(){ pxChSync(); PX.pf.chTouche = true; PX.pf.charges.push({ t: '', m: 0, p: null }); pxChRender(); const i = document.querySelectorAll('#pxCharges .px-ch-t'); if(i.length) i[i.length - 1].focus(); pxCalcUi(); }
+function pxChDel(k){ pxChSync(); PX.pf.chTouche = true; PX.pf.charges.splice(k, 1); pxChRender(); pxCalcUi(); }
+function pxChPersAdd(sel){
+  const c = (typeof clients !== 'undefined' ? clients : []).find(x => String(x.id) === sel.value); if(!c) return;
+  pxChSync(); PX.pf.chTouche = true;
+  const r = typeof eqRoleLabel === 'function' ? eqRoleLabel(c) : '';
+  PX.pf.charges.push({ t: (r ? r + ' : ' : '') + c.name, m: pxChTarif(c), p: c.id });
+  pxChRender(); pxCalcUi();
+  if(!pxChTarif(c)){ const i = document.querySelectorAll('#pxCharges .px-ch-m'); if(i.length) i[i.length - 1].focus(); }
+}
+function pxChTotal(){ pxChSync(); return (PX.pf && PX.pf.charges || []).reduce((a, c) => a + (Number(c.m) || 0), 0); }
+
 function pxLnSync(){
   document.querySelectorAll('#pxLines .px-ln input').forEach((i, k) => { if(PX.pf.lignes[k]) PX.pf.lignes[k].t = i.value; });
 }
@@ -674,11 +748,13 @@ function pxPfPrev(){
 }
 function pxCalcUi(){
   const g = i => parseFloat((document.getElementById(i) || {}).value) || 0;
-  const price = g('pxPPrice'), cost = g('pxPCost'), m = g('pxPDur') + g('pxPEdit') + g('pxPTravel');
+  const price = g('pxPPrice'), cost = pxChTotal(), m = g('pxPDur') + g('pxPEdit') + g('pxPTravel');
   const share = pxShare(), net = price - cost - share;
   const box = document.getElementById('pxCalc'); if(!box) return;
   if(!price){ box.textContent = ''; return; }
-  box.innerHTML = `Tu gagnes vraiment <b>${agF(net)}</b>${share ? ` (après ${agF(share)} de charges fixes par séance)` : ''}${m ? `, soit <b>${agF(net / (m / 60))} par heure</b> de travail (${m} min au total)` : ''}.`;
+  const pct = price ? Math.round(net / price * 100) : 0;
+  box.innerHTML = `<div class="px-res"><div>Le client paie <b>${agF(price)}</b></div>${cost ? `<div>Tes charges pour ce pack : <b>- ${agF(cost)}</b></div>` : ''}${share ? `<div>Ta part de charges fixes : <b>- ${agF(share)}</b></div>` : ''}
+    <div class="px-res-n ${net < 0 ? 'bad' : ''}">Tu gagnes vraiment <b>${agF(net)}</b> (${pct} %)${m ? `, soit <b>${agF(net / (m / 60))} par heure</b> de travail (${m} min au total)` : ''}.</div></div>`;
 }
 async function pxPackSave(id){
   const v = k => ((document.getElementById(k) || {}).value || '').trim();
@@ -688,7 +764,7 @@ async function pxPackSave(id){
   const ph = r0.details.photos != null && /^\d+$/.test(String(r0.details.photos)) ? Number(r0.details.photos) : null;
   const data = {
     kind: 'formule', name: r0.name, price: r0.price, collection_id: cid, category: c ? c.nom : ((t && t.category) || null),
-    details: r0.details, photo_count: ph, unit: null, cost: parseFloat(v('pxPCost')) || 0,
+    details: r0.details, photo_count: ph, unit: null, cost: pxChTotal(),
     duration_min: parseInt(v('pxPDur')) || null, edit_min: parseInt(v('pxPEdit')) || null, travel_min: parseInt(v('pxPTravel')) || null,
     active: document.getElementById('pxPAct').checked, public: document.getElementById('pxPPub').checked
   };
@@ -709,6 +785,7 @@ async function pxPackSave(id){
     }
     if(c && star && c.vedette_id !== saved.id) await pxUpd('tarif_collections', c.id, { vedette_id: saved.id });
   } catch(e){ alert('Erreur : ' + (e.message || e)); return; }
+  await pxChGarder(saved.id, (PX.pf.charges || []).filter(c => String(c.t || '').trim() || Number(c.m)).map(c => ({ t: String(c.t || '').trim(), m: Number(c.m) || 0, p: c.p || null })));
   agCloseSheet('pxPack'); agToast('Pack enregistré');
   if(cid && PX.view === 'grille') PX.col = cid;
   crmRenderTarifs();
