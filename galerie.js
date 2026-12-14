@@ -401,6 +401,7 @@ async function galOpen(code){
     <div class="ag-btns" style="margin:-2px 0 10px">
       <button class="btn-ghost" onclick="galEnvoyerCode('${agEsc(code)}')">${agIcon('chat', 15)} Envoyer juste le code</button>
       <button class="btn-ghost" onclick="galApparence('${agEsc(code)}')">${agIcon('sparkles', 15)} Apparence</button>
+      <button class="btn-ghost" onclick="typeof gvMenu === 'function' ? gvMenu('${agEsc(code)}') : agToast('Module des visages en chargement...')">${agIcon('user', 15)} Visages</button>
     </div>
     <div class="ag-list ag-share">
       <div class="ag-share-row"><div><span>Code d'accès</span><b>${agEsc(g.code)}</b></div>
@@ -586,6 +587,8 @@ async function galUpload(code, files){
   setTimeout(() => { if(up) up.innerHTML = ''; }, 2500);
   document.getElementById('galFiles').value = '';
   galShowTab('photos');
+  // Après l'envoi : on repère les visages tout de suite (une seule fois), pour que le client retrouve ses photos facilement
+  if(done > 0 && typeof gvLancer === 'function') setTimeout(() => gvLancer(code), 2600);
 }
 async function galDelPhoto(code, f){
   if(!await agConfirm('Supprimer cette photo de la galerie ?')) return;
@@ -1104,3 +1107,6 @@ async function galTestPush(){
   try { await galApi('/api/admin/test-push', { method: 'POST' }); agToast('Notification envoyée, regarde ton téléphone'); }
   catch(e){ alert(e.message); }
 }
+
+// Reconnaissance des visages (fichier galerie-visages.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=1'; document.body.appendChild(sc); })();

@@ -1,0 +1,81 @@
+// Visages d'une galerie : repérage, regroupement par personne, plans, envoi au serveur (vrais visages d'exemple)
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..');
+const MIME = { '.js': 'text/javascript', '.json': 'application/json', '.html': 'text/html', '.jpg': 'image/jpeg' };
+const srv = http.createServer((q, r) => {
+  const u = decodeURIComponent(q.url.split('?')[0]);
+  if (u === '/') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<!doctype html><body></body>'); }
+  if (u.startsWith('/img/')) { const f = path.join(__dirname, 'fixtures_visages', u.slice(5)); return fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'Content-Type': 'image/jpeg' }); r.end(d); } }); }
+  const f = path.join(ROOT, u);
+  fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); r.end(d); } });
+});
+(async () => {
+  await new Promise(r => srv.listen(8743, r));
+  const br = await chromium.launch();
+  let ok = 0, ko = 0; const t = (n, c) => { if (c) ok++; else { ko++; console.log('ECHEC ' + n); } };
+  const pg = await (await br.newContext({ viewport: { width: 390, height: 800 } })).newPage();
+  const errs = []; pg.on('pageerror', e => errs.push(String(e)));
+  await pg.goto('http://localhost:8743/');
+  await pg.addScriptTag({ url: '/galerie-visages.js' });
+  await pg.evaluate(() => {
+    window.__put = null; window.__toasts = []; window.__sheets = [];
+    window.galPwd = 'mdp'; window.galApiBase = () => '';
+    window.agSheet = (id, h) => { window.__sheets.push(id); }; window.agCloseSheet = () => {}; window.agToast = m => window.__toasts.push(m);
+    window.agEsc = s => String(s); window.agIcon = () => '';
+    window.galApi = async (u, o) => {
+      if (/\/photos$/.test(u)) return { photos: ['s1.jpg', 's2.jpg', 's3.jpg', 's5.jpg', 's1.jpg'.replace('s1', 'copie')] };
+      if (/\/analyse$/.test(u) && o && o.method === 'PUT') { window.__put = o.json; return { ok: true }; }
+      if (/\/analyse$/.test(u)) return { personnes: [] };
+      return {};
+    };
+    const of = window.fetch; window.fetch = (u, o) => { u = String(u); const m = u.match(/image\/([^/?]+)$/); if (m) { const n = decodeURIComponent(m[1]); return of('/img/' + (n === 'copie.jpg' ? 's1.jpg' : n.replace(/^s/, 'sample'))); } return of(u, o); };
+  });
+  // 1) Détection sur de vraies photos
+  const r1 = await pg.evaluate(async () => {
+    await gvCharger();
+    const out = [];
+    for (const n of ['sample1', 'sample2', 'sample3', 'sample5']) { const b = await (await fetch('/img/' + n + '.jpg')).blob(); const a = await gvPhoto(await gvImage(b)); out.push({ n, faces: a.faces.length, plan: a.plan, o: a.o, nb: a.nb, d: a.faces[0] ? a.faces[0].desc.length : 0, v: a.faces[0] ? a.faces[0].v.length : 0 }); }
+    return out;
+  });
+  console.log(JSON.stringify(r1));
+  t('au moins 3 photos avec des visages', r1.filter(x => x.faces > 0).length >= 3);
+  t('empreinte de 128 nombres', r1.filter(x => x.faces).every(x => x.d === 128));
+  t('vignette JPEG créée et légère (< 14000 caractères)', r1.filter(x => x.faces).every(x => x.v > 100 && x.v < 14000));
+  t('plan valide', r1.every(x => ['gros', 'moyen', 'large', 'sans'].includes(x.plan)));
+  t('orientation valide', r1.every(x => ['h', 'v', 'c'].includes(x.o)));
+  t('photos en couleur : pas noir et blanc', r1.every(x => !x.nb));
+  // 2) Regroupement : la même photo deux fois = mêmes personnes
+  const r2 = await pg.evaluate(async () => {
+    const lire = async n => { const a = await gvPhoto(await gvImage(await (await fetch('/img/' + n + '.jpg')).blob())); return { fichier: n, faces: a.faces, plan: a.plan, o: a.o, nb: a.nb }; };
+    const a = await lire('sample1'), b = await lire('sample1');
+    const res = gvGrouper([a, { ...b, fichier: 'copie' }], []);
+    return { nFaces: a.faces.length, personnes: res.personnes.length, tout2: res.personnes.every(p => p.n === 2), f1: res.photos.sample1.f.length, f2: res.photos.copie.f.length, nom: res.personnes[0] && res.personnes[0].c.length };
+  });
+  console.log(JSON.stringify(r2));
+  t('même photo deux fois : autant de personnes que de visages', r2.nFaces > 0 && r2.personnes === r2.nFaces);
+  t('chaque personne est sur les 2 photos', r2.tout2);
+  t('les deux photos listent les mêmes personnes', r2.f1 === r2.f2 && r2.f1 === r2.nFaces);
+  // 3) Les noms déjà donnés sont gardés à la relance
+  const r3 = await pg.evaluate(async () => {
+    const lire = async n => { const a = await gvPhoto(await gvImage(await (await fetch('/img/' + n + '.jpg')).blob())); return { fichier: n, faces: a.faces, plan: a.plan, o: a.o, nb: a.nb }; };
+    const a = await lire('sample1'), b = await lire('sample1');
+    const p1 = gvGrouper([a, { ...b, fichier: 'copie' }], []);
+    p1.personnes[0].nom = 'Awa';
+    const p2 = gvGrouper([a, { ...b, fichier: 'copie' }], p1.personnes);
+    return p2.personnes.map(p => p.nom);
+  });
+  t('le nom donné est gardé après "Actualiser"', r3.includes('Awa'));
+  // 4) Lancement complet : lit chaque photo, analyse, envoie au serveur
+  await pg.evaluate(() => gvLancer('TEST-1', { sansNoms: true }));
+  const put = await pg.evaluate(() => window.__put);
+  t('résultat envoyé au serveur', !!put && put.v === 1);
+  t('5 photos dans le résultat', put && Object.keys(put.photos).length === 5);
+  t('format conforme au serveur (ids p1.., n, plan, o, nb)', put && Object.values(put.photos).every(i => i.f.every(x => /^p\d{1,3}$/.test(x)) && i.n >= 0 && i.n < 100 && ['gros', 'moyen', 'large', 'sans'].includes(i.plan) && ['v', 'h', 'c'].includes(i.o) && (i.nb === 0 || i.nb === 1)));
+  t('personnes avec vignette data:image/jpeg', put && put.personnes.every(p => /^data:image\/jpeg;base64,/.test(p.v) && p.v.length <= 14000 && p.c.length === 128));
+  t('fenêtre de progression ouverte', (await pg.evaluate(() => window.__sheets)).includes('gvProg'));
+  t('verrou libéré après la fin', await pg.evaluate(() => GV.enCours === false));
+  t('aucune erreur JS', errs.length === 0); if (errs.length) console.log(errs);
+  await br.close(); srv.close();
+  console.log(ok + ' OK, ' + ko + ' ECHEC');
+})();

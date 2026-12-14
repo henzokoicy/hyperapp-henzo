@@ -1,0 +1,223 @@
+// ============================================================
+// GALERIE-VISAGES.JS - Reconnaissance des visages d'une galerie client
+// ------------------------------------------------------------
+// Tout se passe sur TON appareil (aucun visage n'est envoyé à un service externe) :
+//  1. chaque photo est lue (version réduite) et ses visages sont repérés ;
+//  2. les mêmes personnes sont regroupées (un rond de visage par personne) ;
+//  3. chaque photo reçoit : qui est dessus, nombre de visages, plan (gros plan / moyen / large /
+//     sans visage), orientation, noir et blanc ;
+//  4. le résultat est envoyé au serveur de la galerie (fichier __analyse.json) : le client
+//     peut alors filtrer sa galerie par visage ou par type de photo.
+// Se lance tout seul après l'envoi de photos, et à la main : bouton « Visages » d'une galerie.
+// Modèles : dossier visages/ (face-api, licence MIT). Chargé par galerie.js.
+// ============================================================
+
+const GV = { pret: null, stop: false, enCours: false };
+const GV_DIR = 'visages/';
+const GV_MAX = 720;            // taille de travail d'une photo (px)
+const GV_SEUIL = 0.5;          // distance max entre deux visages de la même personne
+const GV_FUSION = 0.42;        // deux groupes très proches sont fusionnés
+
+function gvScript(src){
+  return new Promise((ok, ko) => {
+    if(window.faceapi) return ok();
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('Module des visages introuvable'));
+    document.head.appendChild(s);
+  });
+}
+async function gvCharger(){
+  if(GV.pret) return GV.pret;
+  GV.pret = (async () => {
+    await gvScript(GV_DIR + 'face-api.js?v=1');
+    const tf = faceapi.tf;
+    try { await tf.setBackend('webgl'); await tf.ready(); } catch(e){ /* repli plus bas */ }
+    if(tf.getBackend() !== 'webgl'){ await tf.setBackend('cpu'); await tf.ready(); }
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(GV_DIR + 'model'),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri(GV_DIR + 'model'),
+      faceapi.nets.faceRecognitionNet.loadFromUri(GV_DIR + 'model')
+    ]);
+  })().catch(e => { GV.pret = null; throw e; });
+  return GV.pret;
+}
+
+// ---------- Une photo ----------
+async function gvImage(blob){
+  const url = URL.createObjectURL(blob), img = new Image();
+  img.src = url;
+  try { await img.decode(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1500); }
+  return img;
+}
+function gvPlan(faces, H){
+  if(!faces.length) return 'sans';
+  const r = Math.max(...faces.map(f => f.h)) / H;
+  return r >= 0.30 ? 'gros' : r >= 0.11 ? 'moyen' : 'large';
+}
+function gvNoirBlanc(cv){
+  const p = document.createElement('canvas'); p.width = p.height = 32;
+  const x = p.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0, 32, 32);
+  const d = x.getImageData(0, 0, 32, 32).data; let s = 0;
+  for(let i = 0; i < d.length; i += 4){ const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); s += mx ? (mx - mn) / mx : 0; }
+  return s / (d.length / 4) < 0.08;
+}
+function gvVignette(cv, b){
+  const m = Math.max(b.width, b.height) * 0.35, side = Math.max(b.width, b.height) + 2 * m;
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  const c = document.createElement('canvas'); c.width = c.height = 72;
+  c.getContext('2d').drawImage(cv, cx - side / 2, cy - side / 2, side, side, 0, 0, 72, 72);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+// Résultat : { w, h, o (orientation), nb (noir et blanc), plan, faces: [{ desc, h, aire, score, v }] }
+async function gvPhoto(img){
+  const r = Math.min(1, GV_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * r)); cv.height = Math.max(1, Math.round(img.naturalHeight * r));
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  const dets = await faceapi.detectAllFaces(cv, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 })).withFaceLandmarks(true).withFaceDescriptors();
+  const faces = dets.map(d => {
+    const b = d.detection.box;
+    return { desc: Array.from(d.descriptor), h: b.height, aire: b.width * b.height, score: d.detection.score, v: b.width >= cv.width * 0.04 ? gvVignette(cv, b) : '' };
+  });
+  const W = img.naturalWidth, H = img.naturalHeight;
+  return { w: W, h: H, o: W > H * 1.05 ? 'h' : H > W * 1.05 ? 'v' : 'c', nb: gvNoirBlanc(cv), plan: gvPlan(faces, cv.height), faces };
+}
+
+// ---------- Regrouper les visages (une personne = un groupe) ----------
+function gvDist(a, b){ let s = 0; for(let i = 0; i < 128; i++){ const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); }
+// items : [{ fichier, faces }] ; anciens : personnes déjà connues (avec leur empreinte c et leur nom)
+function gvGrouper(items, anciens){
+  const tous = [];
+  items.forEach((it, p) => it.faces.forEach(f => tous.push({ p, f })));
+  tous.sort((a, b) => b.f.aire - a.f.aire);                     // les plus grands visages (les plus nets) d'abord
+  const G = [];
+  tous.forEach(x => {
+    let best = null, bd = 9;
+    G.forEach(g => { const d = gvDist(g.c, x.f.desc); if(d < bd){ bd = d; best = g; } });
+    if(best && bd < GV_SEUIL){ best.m.push(x); const n = best.m.length; for(let i = 0; i < 128; i++) best.c[i] += (x.f.desc[i] - best.c[i]) / n; }
+    else G.push({ c: x.f.desc.slice(), m: [x] });
+  });
+  for(let again = true; again;){                                 // fusion des groupes presque identiques
+    again = false;
+    for(let i = 0; i < G.length && !again; i++) for(let j = i + 1; j < G.length && !again; j++){
+      if(gvDist(G[i].c, G[j].c) < GV_FUSION){
+        const a = G[i], b = G[j], na = a.m.length, nb = b.m.length;
+        a.c = a.c.map((v, k) => (v * na + b.c[k] * nb) / (na + nb)); a.m = a.m.concat(b.m); G.splice(j, 1); again = true;
+      }
+    }
+  }
+  G.forEach(g => { g.photos = new Set(g.m.map(x => x.p)); });
+  const seuil = items.length <= 6 ? 1 : 2;                      // une personne vue sur une seule photo n'est pas utile (sauf petite galerie)
+  const gardes = G.filter(g => g.photos.size >= seuil).sort((a, b) => b.photos.size - a.photos.size).slice(0, 40);
+  const personnes = gardes.map((g, i) => {
+    const meilleur = g.m.filter(x => x.f.v).sort((a, b) => b.f.aire * b.f.score - a.f.aire * a.f.score)[0];
+    let nom = '', ancien = null, ad = 9;
+    (anciens || []).forEach(o => { if(o.c){ const d = gvDist(o.c, g.c); if(d < ad){ ad = d; ancien = o; } } });
+    if(ancien && ad < GV_SEUIL && ancien.nom) nom = ancien.nom;
+    return { id: 'p' + (i + 1), nom, n: g.photos.size, v: meilleur ? meilleur.f.v : '', c: g.c.map(x => Math.round(x * 1000) / 1000), _g: g };
+  });
+  const photos = {};
+  items.forEach((it, p) => {
+    photos[it.fichier] = { f: personnes.filter(x => x._g.photos.has(p)).map(x => x.id), n: it.faces.length, plan: it.plan, o: it.o, nb: it.nb ? 1 : 0 };
+  });
+  return { v: 1, personnes: personnes.map(({ _g, ...p }) => p), photos };
+}
+
+// ---------- Lancer l'analyse d'une galerie ----------
+function gvAttente(){ return new Promise(r => setTimeout(r, 0)); }
+async function gvLancer(code, opts){
+  opts = opts || {};
+  if(GV.enCours){ agToast('Une analyse est déjà en cours'); return; }
+  GV.enCours = true; GV.stop = false;
+  let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
+  const maj = (txt, pct) => { const t = document.getElementById('gvTxt'), b = document.getElementById('gvBar'); if(t) t.textContent = txt; if(b) b.style.width = pct + '%'; };
+  agSheet('gvProg', `<h3>Analyse des visages</h3>
+    <p class="ag-hint" style="margin:-4px 0 12px">Tout se fait sur ton appareil. Garde l'application ouverte : ça prend un peu de temps (environ une seconde par photo).</p>
+    <div style="height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden"><div id="gvBar" style="height:100%;width:0;background:var(--accent);transition:width .2s"></div></div>
+    <div class="ag-hint" id="gvTxt" style="margin-top:10px">Préparation...</div>
+    <button class="btn-secondary" style="width:100%;margin-top:14px" onclick="GV.stop=true">Arrêter</button>`);
+  try {
+    maj('Chargement du module des visages...', 2);
+    await gvCharger();
+    const q = '/api/admin/galeries/' + encodeURIComponent(code);
+    const liste = ((await galApi(q + '/photos')).photos || []).filter(f => /\.(jpe?g|png|webp)$/i.test(f));
+    if(!liste.length) throw new Error('Cette galerie n\'a pas encore de photos');
+    let anciens = []; try { anciens = (await galApi(q + '/analyse')).personnes || []; } catch(e){}
+    const items = []; let ratees = 0;
+    for(let i = 0; i < liste.length; i++){
+      if(GV.stop) throw Object.assign(new Error('Arrêté'), { arret: true });
+      maj(`Photo ${i + 1} sur ${liste.length}`, 5 + Math.round(i / liste.length * 88));
+      try {
+        const r = await fetch(galApiBase() + q + '/image/' + encodeURIComponent(liste[i]), { headers: { 'x-admin-password': galPwd } });
+        if(!r.ok) throw new Error('lecture ' + r.status);
+        const a = await gvPhoto(await gvImage(await r.blob()));
+        items.push({ fichier: liste[i], faces: a.faces, plan: a.plan, o: a.o, nb: a.nb });
+      } catch(e){ ratees++; items.push({ fichier: liste[i], faces: [], plan: 'sans', o: 'h', nb: false }); }
+      await gvAttente();
+    }
+    if(ratees > liste.length / 2) throw new Error('Impossible de lire les photos de cette galerie');
+    maj('Regroupement des personnes...', 95);
+    const res = gvGrouper(items, anciens);
+    maj('Envoi du résultat...', 98);
+    await galApi(q + '/analyse', { method: 'PUT', json: res });
+    agCloseSheet('gvProg');
+    agToast(res.personnes.length ? `${res.personnes.length} personne${res.personnes.length > 1 ? 's' : ''} reconnue${res.personnes.length > 1 ? 's' : ''}` : 'Analyse terminée : aucune personne ne revient sur plusieurs photos');
+    if(res.personnes.length && !opts.sansNoms) setTimeout(() => gvNommer(code), 350);
+  } catch(e){
+    agCloseSheet('gvProg');
+    if(!e.arret) alert('Analyse impossible : ' + (e.message || e)); else agToast('Analyse arrêtée');
+  } finally {
+    GV.enCours = false; try { if(wake) wake.release(); } catch(e){}
+  }
+}
+
+// ---------- Donner des noms aux personnes ----------
+async function gvNommer(code){
+  let a; try { a = await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/analyse'); } catch(e){ alert(e.message); return; }
+  if(!(a.personnes || []).length){ agToast('Aucune personne reconnue pour le moment'); return; }
+  GV.edit = { code, a };
+  agSheet('gvNoms', `<h3>Qui est qui ?</h3>
+    <p class="ag-hint" style="margin:-4px 0 10px">Donne un nom si tu veux (Les mariés, Maman, Le marié...). Le client le voit sous chaque rond de visage. Laisse vide pour ne rien afficher.</p>
+    ${a.personnes.map((p, i) => `<div class="gv-row"><div class="gv-v">${p.v ? `<img src="${agEsc(p.v)}" alt="">` : ''}</div>
+      <div style="flex:1;min-width:0"><input id="gvN${i}" value="${agEsc(p.nom || '')}" maxlength="40" placeholder="Nom (facultatif)"><span class="gv-n">${p.n} photo${p.n > 1 ? 's' : ''}</span></div>
+      <button class="ag-ibtn" title="Cacher cette personne" onclick="gvRetirer(${i})">${agIcon('trash', 14)}</button></div>`).join('')}
+    <button class="btn-primary" style="margin-top:12px" onclick="gvNomsSave()">Enregistrer</button>`);
+}
+function gvRetirer(i){
+  const e = GV.edit; if(!e) return;
+  e.a.personnes[i]._off = !e.a.personnes[i]._off;
+  const row = document.querySelectorAll('#gvNoms .gv-row')[i]; if(row) row.style.opacity = e.a.personnes[i]._off ? '.35' : '1';
+}
+async function gvNomsSave(){
+  const e = GV.edit; if(!e) return;
+  const a = e.a;
+  a.personnes.forEach((p, i) => { const inp = document.getElementById('gvN' + i); if(inp) p.nom = inp.value.trim(); });
+  const off = new Set(a.personnes.filter(p => p._off).map(p => p.id));
+  a.personnes = a.personnes.filter(p => !p._off).map(({ _off, ...p }) => p);
+  Object.values(a.photos).forEach(ph => { ph.f = ph.f.filter(id => !off.has(id)); });
+  try { await galApi('/api/admin/galeries/' + encodeURIComponent(e.code) + '/analyse', { method: 'PUT', json: a }); agCloseSheet('gvNoms'); agToast('Noms enregistrés'); }
+  catch(err){ alert(err.message); }
+}
+
+// ---------- Menu « Visages » d'une galerie ----------
+async function gvMenu(code){
+  let a = null; try { a = await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/analyse'); } catch(e){}
+  const n = a && a.personnes ? a.personnes.length : 0, vide = !a || a.vide;
+  agSheet('gvMenu', `<h3>Visages de la galerie</h3>
+    <p class="ag-hint" style="margin:-4px 0 10px">${vide ? 'Pas encore analysée : le client ne peut pas encore retrouver ses photos par visage ou par type de photo.' : `${n} personne${n > 1 ? 's' : ''} reconnue${n > 1 ? 's' : ''}. Dernière analyse : ${agEsc(a.date ? new Date(a.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '')}.`}</p>
+    ${n ? `<div class="gv-vs">${a.personnes.slice(0, 12).map(p => p.v ? `<img src="${agEsc(p.v)}" alt="">` : '').join('')}</div>` : ''}
+    <button class="btn-primary" onclick="agCloseSheet('gvMenu');gvLancer('${agEsc(code)}')">${agIcon('refresh', 15)} ${vide ? 'Analyser les visages' : 'Actualiser les visages'}</button>
+    ${n ? `<button class="btn-secondary" style="margin-top:8px" onclick="agCloseSheet('gvMenu');gvNommer('${agEsc(code)}')">${agIcon('edit', 15)} Donner des noms</button>` : ''}
+    ${vide ? '' : `<button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="gvSupprimer('${agEsc(code)}')">Supprimer l'analyse</button>`}
+    <p class="ag-hint">À refaire si tu ajoutes ou retires des photos. Les noms déjà donnés sont gardés quand la personne est reconnue.</p>`);
+}
+async function gvSupprimer(code){
+  if(!await agConfirm('Supprimer l\'analyse ? Le client ne verra plus les ronds de visages ni les filtres par type de photo.')) return;
+  try { await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/analyse', { method: 'DELETE' }); agCloseSheet('gvMenu'); agToast('Analyse supprimée'); }
+  catch(e){ alert(e.message); }
+}
+
+(function(){
+  const st = document.createElement('style');
+  st.textContent = '.gv-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}.gv-v{width:56px;height:56px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.1);flex:0 0 56px}.gv-v img{width:100%;height:100%;object-fit:cover;display:block}' +
+    '.gv-row input{margin:0}.gv-n{font-size:.8rem;opacity:.65}.gv-vs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}.gv-vs img{width:44px;height:44px;border-radius:50%;object-fit:cover}';
+  document.head.appendChild(st);
+})();
