@@ -588,3 +588,16 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Page client (galerie-clients, extras.js v2) : croix de fermeture ronde en haut à droite de la photo ouverte (avant : cachée au bout de la barre du bas), elle s'estompe à 40 % après 2,5 s mais ne disparaît jamais, et revient au toucher.
 - Tests : tests/test_galerie_apercu.js (17), tests/test_visages_client.js (38, galerie-clients).
 - Pas vérifié : rendu sur téléphone. À faire : nouveaux styles de galerie premium (épuré, cinéma, mur justifié, créatif, type Wix/Squarespace), meilleures photos (IA : netteté, visages, pose/sourire, regroupement par lieu), ordre d'affichage (étoiles + glisser).
+
+## 84. Styles de galerie premium (galerie-clients styles-galerie.css v1 + choix dans galerie.js)
+- 6 nouveaux affichages : Magazine (grandes photos, air, numéros), Mur justifié (lignes de même hauteur sans trous), Cinéma (une photo par écran, défilement accroché), Polaroïd (cartes blanches penchées), Album (pages doubles avec pli), Mur à la une (grandes photos mêlées aux petites). 6 nouvelles ambiances : Noir pur, Ardoise, Bleu nuit, Bordeaux, Lin, Blanc pur. Nouveaux réglages : style des lettres (moderne / classique / fine) et espace entre les photos (serré / normal / aéré). Total : 10 affichages, 12 ambiances.
+- Serveur galerie-clients : listes autorisées étendues (OPT_THEMES, OPT_AFFICHAGES, police, espace). L'aperçu en direct (galerie-apercu.js v2) montre tous les styles.
+- Tests : galerie-clients tests/test_styles_client.js (29), tests/test_galerie_apercu.js (28).
+- Pas vérifié : rendu sur téléphone, avec de vraies photos de Henzo. Pas fait : style façon « Wix » avec animations d'apparition, carrousel avec bandeau de miniatures.
+
+## 85. Trier les photos : meilleures, rafales, lieux (galerie-tri.js v1)
+- Bouton « Trier » dans une galerie. Analyse sur le téléphone (aucune photo envoyée à un service externe) : note 0-100 par photo = netteté (blocs les plus nets), lumière (sur le visage principal s'il y en a un), visages (yeux ouverts, sourire/émotion via le réseau d'expressions, visage de face, visage pas coupé), cadrage. Rafales = photos presque identiques voisines (empreinte visuelle + couleurs) : la meilleure est gardée. Lieux = même décor (couleurs) dans l'ordre de la galerie, jusqu'à 40, noms modifiables.
+- Écran de choix : photos classées de la mieux notée à la moins bien notée, étoiles proposées (25 %, jamais une perdante de rafale), Henzo ajoute/retire, onglet « Par lieu », puis « Mettre mes étoilées en haut » (ordre de la galerie) ou « Ranger par lieu ». L'ordre reste modifiable à la main ensuite.
+- Serveur : fichier `__tri.json` (routes GET/PUT/DELETE `/api/admin/galeries/:code/tri`, nettoyage nettoyerTri) ; le login envoie `tri` public (lieux seulement, pas les notes). Page client : filtre « Lieu » dans le panneau visages (visages.js v3).
+- Limites honnêtes : c'est une aide automatique (netteté, lumière, yeux, sourire), pas un vrai juge de la beauté ou de la pose ; un jugement « artistique » demanderait une IA externe (payante, photos envoyées) : à décider avec Henzo. Seuils (netteté, lieux) choisis à l'œil : à ajuster après essai sur ses vraies galeries.
+- Tests : tests/test_galerie_tri.js (24), galerie-clients tests/test_empreintes_serveur.js (11), tests/test_visages_client.js (42).
