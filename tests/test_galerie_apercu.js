@@ -58,8 +58,8 @@ const srv = http.createServer((q, r) => {
   // 1b) nouveaux styles premium : l'aperçu les montre tous
   await pg.evaluate(() => { agSheet('galNew', '<input id="galNom" value="X">' + galOptsHtml('gx', {})); galFilInit('gx'); });
   t('12 ambiances de couleurs proposées', await pg.$$eval('#gx_theme button', e => e.length) === 12);
-  t('10 styles d\'affichage proposés', await pg.$$eval('#gx_aff button', e => e.length) === 10);
-  for (const [aff, sel] of [['magazine', '.gap-mag'], ['justifie', '.gap-jus'], ['cinema', '.gap-cin'], ['polaroid', '.gap-pol'], ['album', '.gap-alb'], ['mur', '.gap-mur']]) {
+  t('11 styles d\'affichage proposés', await pg.$$eval('#gx_aff button', e => e.length) === 11);
+  for (const [aff, sel] of [['magazine', '.gap-mag'], ['justifie', '.gap-jus'], ['cinema', '.gap-cin'], ['polaroid', '.gap-pol'], ['album', '.gap-alb'], ['mur', '.gap-mur'], ['carrousel', '.gap-car']]) {
     await pg.click('#gx_aff button[data-v=' + aff + ']');
     await pg.waitForTimeout(80);
     t('aperçu du style ' + aff, await pg.$('#gx_apercu ' + sel) !== null);
@@ -72,7 +72,10 @@ const srv = http.createServer((q, r) => {
   await pg.click('#gx_esp button[data-v=aere]');
   await pg.waitForTimeout(80);
   const lu = await pg.evaluate(() => galOptsLire('gx'));
-  t('réglages lus : thème, police, espace, affichage', lu.theme === 'lin' && lu.police === 'classique' && lu.espace === 'aere' && lu.affichage === 'mur');
+  t('réglages lus : thème, police, espace, affichage', lu.theme === 'lin' && lu.police === 'classique' && lu.espace === 'aere' && lu.affichage === 'carrousel');
+  t('3 apparitions proposées', await pg.$$eval('#gx_anim button', e => e.length) === 3);
+  await pg.click('#gx_anim button[data-v=zoom]');
+  t('animation choisie lue', (await pg.evaluate(() => galOptsLire('gx'))).animation === 'zoom');
   t('police classique visible dans l\'aperçu', await pg.$eval('#gx_apercu .gap-tel', e => e.classList.contains('serif')));
   await pg.evaluate(() => document.getElementById('galNew').remove());
   // 2) modification : vraies photos + couverture libre sur TOUTES les photos

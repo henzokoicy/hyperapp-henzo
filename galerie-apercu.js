@@ -47,6 +47,7 @@ function galApercuMaj(p){
     cinema: `<div class="gap-cin">${Array.from({ length: 2 }, (_, i) => `<div class="gap-t" style="aspect-ratio:3/4">${tuile(i)}</div>`).join('')}</div>`,
     polaroid: `<div class="gap-pol">${Array.from({ length: 4 }, (_, i) => `<div class="gap-pc" style="transform:rotate(${[-2, 2, 1.5, -2.5][i]}deg)"><div class="gap-t" style="aspect-ratio:1">${tuile(i)}</div></div>`).join('')}</div>`,
     album: `<div class="gap-alb">${Array.from({ length: 4 }, (_, i) => `<div class="gap-pg"><div class="gap-t" style="aspect-ratio:3/4;width:72%">${tuile(i)}</div></div>`).join('')}</div>`,
+    carrousel: `<div class="gap-car"><div class="gap-cs">${Array.from({ length: 2 }, (_, i) => `<div class="gap-t" style="aspect-ratio:3/4">${tuile(i)}</div>`).join('')}</div><div class="gap-cm">${Array.from({ length: 6 }, (_, i) => `<div class="gap-t ${i === 0 ? 'on' : ''}">${tuile(i)}</div>`).join('')}</div></div>`,
     mur: `<div class="gap-mur">${Array.from({ length: 7 }, (_, i) => `<div class="gap-t ${i === 0 ? 'gd' : ''}">${tuile(i)}</div>`).join('')}</div>`
   })[o.affichage] || '';
   box.innerHTML = `<div class="gap-tel ${o.police === 'classique' ? 'serif' : ''}" style="background:${bg};color:${fg};--gl:${ligne};--gp:${o.espace === 'serre' ? 1 : o.espace === 'aere' ? 8 : 3}px">
@@ -105,6 +106,7 @@ async function galSetCover(code, fichier){
 .gap-cin{display:flex;flex-direction:column;gap:0}.gap-cin .gap-t{border-radius:0;aspect-ratio:3/4}
 .gap-pol{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.gap-pc{background:#fff;padding:5px 5px 16px;box-shadow:0 3px 8px rgba(0,0,0,.3)}
 .gap-alb{display:grid;grid-template-columns:1fr 1fr;margin:8px;background:rgba(128,128,128,.18);border-radius:3px}.gap-pg{display:flex;align-items:center;justify-content:center;padding:8px 0;aspect-ratio:3/4}
+.gap-car{padding:3px}.gap-cs{display:flex;gap:var(--gp);overflow:hidden}.gap-cs .gap-t{flex:0 0 82%}.gap-cm{display:flex;gap:3px;margin-top:5px}.gap-cm .gap-t{flex:1;aspect-ratio:1;opacity:.5}.gap-cm .on{opacity:1}
 .gap-mur{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:62px;gap:var(--gp);padding:3px;grid-auto-flow:dense}.gap-mur .gap-t{border-radius:2px}.gap-mur .gd{grid-column:span 2;grid-row:span 2}
 .gap-mos{columns:3;column-gap:3px;padding:3px}.gap-mos .gap-t{margin-bottom:3px;break-inside:avoid}
 .gap-gri{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px}

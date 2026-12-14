@@ -88,6 +88,24 @@ const srv = http.createServer((q, r) => {
   t('personnes avec vignette data:image/jpeg', put && put.personnes.every(p => /^data:image\/jpeg;base64,/.test(p.v) && p.v.length <= 14000 && p.c.length === 128));
   t('fenêtre de progression ouverte', (await pg.evaluate(() => window.__sheets)).includes('gvProg'));
   t('verrou libéré après la fin', await pg.evaluate(() => GV.enCours === false));
+  // Fusion de deux personnes
+  await pg.evaluate(() => {
+    window.__put = null;
+    window.agSheet = (id, h) => { document.body.innerHTML = '<div id="' + id + '">' + h + '</div>'; };
+    window.galApi = async (u, o) => {
+      if (/\/analyse$/.test(u) && o && o.method === 'PUT') { window.__put = o.json; return { ok: true }; }
+      return { personnes: [{ id: 1, nom: 'Marie', n: 2 }, { id: 2, nom: '', n: 2 }, { id: 3, nom: '', n: 1 }], photos: { 'a.jpg': { f: [1, 2] }, 'b.jpg': { f: [2] }, 'c.jpg': { f: [1, 3] } } };
+    };
+  });
+  await pg.evaluate(() => gvNommer('x'));
+  t('fusion : un choix « même personne » par ligne', await pg.$$eval('#gvNoms select', e => e.length) === 3);
+  await pg.selectOption('#gvM1', '0');
+  await pg.evaluate(() => gvNomsSave());
+  const pu = await pg.evaluate(() => window.__put);
+  t('fusion : 2 personnes restent sur 3', pu && pu.personnes.length === 2 && pu.personnes[0].nom === 'Marie');
+  t('fusion : photo b.jpg attribuée à la personne gardée', pu && JSON.stringify(pu.photos['b.jpg'].f) === '[1]');
+  t('fusion : pas de doublon sur a.jpg', pu && JSON.stringify(pu.photos['a.jpg'].f) === '[1]');
+  t('fusion : nombre de photos recalculé (3)', pu && pu.personnes[0].n === 3);
   t('aucune erreur JS', errs.length === 0); if (errs.length) console.log(errs);
   await br.close(); srv.close();
   console.log(ok + ' OK, ' + ko + ' ECHEC');

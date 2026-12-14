@@ -601,3 +601,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Serveur : fichier `__tri.json` (routes GET/PUT/DELETE `/api/admin/galeries/:code/tri`, nettoyage nettoyerTri) ; le login envoie `tri` public (lieux seulement, pas les notes). Page client : filtre « Lieu » dans le panneau visages (visages.js v3).
 - Limites honnêtes : c'est une aide automatique (netteté, lumière, yeux, sourire), pas un vrai juge de la beauté ou de la pose ; un jugement « artistique » demanderait une IA externe (payante, photos envoyées) : à décider avec Henzo. Seuils (netteté, lieux) choisis à l'œil : à ajuster après essai sur ses vraies galeries.
 - Tests : tests/test_galerie_tri.js (24), galerie-clients tests/test_empreintes_serveur.js (11), tests/test_visages_client.js (42).
+
+## 86. Carrousel, apparition des photos, fusion de personnes
+- Nouveau style « Carrousel » (galerie.js `GAL_AFF`, aperçu `.gap-car`) : photos qui glissent + bande de miniatures (client : `extras.js` `miniatures()`, CSS `styles-galerie.css`).
+- Nouvelle option « Apparition des photos » (aucune / douce / zoom) : `animation` dans les réglages, whitelist `OPT_ANIMS` côté serveur, `data-anim` sur la page client, révélation par IntersectionObserver (`extras.js` `revelations()`), désactivée si mouvement réduit.
+- « Qui est qui ? » : menu « Même personne que… » par ligne, fusion des identifiants dans `ph.f` et recalcul de `n` (`galerie-visages.js` v3).
+- Versions : galerie-apercu v3, galerie-visages v3, galerie.js v18, argent.js v176. Client : styles-galerie.css v2, extras.js v3.
+- Non vérifié : rendu réel sur téléphone, Render en ligne.

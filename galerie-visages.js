@@ -181,7 +181,8 @@ async function gvNommer(code){
   agSheet('gvNoms', `<h3>Qui est qui ?</h3>
     <p class="ag-hint" style="margin:-4px 0 10px">Donne un nom si tu veux (Les mariés, Maman...). Facultatif : sans nom, le client voit « Personne 1 », « Personne 2 »...</p>
     ${a.personnes.map((p, i) => `<div class="gv-row"><div class="gv-v">${p.v ? `<img src="${agEsc(p.v)}" alt="">` : ''}</div>
-      <div style="flex:1;min-width:0"><input id="gvN${i}" value="${agEsc(p.nom || '')}" maxlength="40" placeholder="Nom (facultatif)"><span class="gv-n">${p.n} photo${p.n > 1 ? 's' : ''}</span></div>
+      <div style="flex:1;min-width:0"><input id="gvN${i}" value="${agEsc(p.nom || '')}" maxlength="40" placeholder="Nom (facultatif)"><span class="gv-n">${p.n} photo${p.n > 1 ? 's' : ''}</span>
+        <select id="gvM${i}" class="gv-fus" title="Si c'est la même personne qu'une autre"><option value="">Personne différente</option>${a.personnes.map((q, j) => j === i ? '' : `<option value="${j}">Même personne que ${agEsc(q.nom || 'Personne ' + (j + 1))}</option>`).join('')}</select></div>
       <button class="ag-ibtn" title="Cacher cette personne" onclick="gvRetirer(${i})">${agIcon('trash', 14)}</button></div>`).join('')}
     <button class="btn-primary" style="margin-top:12px" onclick="gvNomsSave()">Enregistrer</button>`);
 }
@@ -194,6 +195,15 @@ async function gvNomsSave(){
   const e = GV.edit; if(!e) return;
   const a = e.a;
   a.personnes.forEach((p, i) => { const inp = document.getElementById('gvN' + i); if(inp) p.nom = inp.value.trim(); });
+  // Fusion : « même personne que… » (on suit la chaîne jusqu'à la personne gardée)
+  const cible = i => { let k = i, g = 0; while(g++ < 10){ const v = document.getElementById('gvM' + k)?.value; if(v === '' || v == null) break; k = +v; } return k; };
+  const remap = {};
+  a.personnes.forEach((p, i) => { const k = cible(i); if(k !== i) remap[p.id] = a.personnes[k].id; });
+  if(Object.keys(remap).length){
+    Object.values(a.photos).forEach(ph => { ph.f = [...new Set(ph.f.map(id => remap[id] !== undefined ? remap[id] : id))]; });
+    a.personnes = a.personnes.filter(p => remap[p.id] === undefined);
+    a.personnes.forEach(p => { p.n = Object.values(a.photos).filter(ph => ph.f.includes(p.id)).length; });
+  }
   const off = new Set(a.personnes.filter(p => p._off).map(p => p.id));
   a.personnes = a.personnes.filter(p => !p._off).map(({ _off, ...p }) => p);
   Object.values(a.photos).forEach(ph => { ph.f = ph.f.filter(id => !off.has(id)); });
@@ -222,6 +232,6 @@ async function gvSupprimer(code){
 (function(){
   const st = document.createElement('style');
   st.textContent = '.gv-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}.gv-v{width:56px;height:56px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.1);flex:0 0 56px}.gv-v img{width:100%;height:100%;object-fit:cover;display:block}' +
-    '.gv-row input{margin:0}.gv-n{font-size:.8rem;opacity:.65}.gv-vs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}.gv-vs img{width:44px;height:44px;border-radius:50%;object-fit:cover}';
+    '.gv-row input{margin:0}.gv-n{font-size:.8rem;opacity:.65}.gv-fus{margin:6px 0 0;font-size:.85rem;padding:6px}.gv-vs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}.gv-vs img{width:44px;height:44px;border-radius:50%;object-fit:cover}';
   document.head.appendChild(st);
 })();
