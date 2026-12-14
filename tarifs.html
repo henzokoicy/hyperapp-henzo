@@ -33,6 +33,10 @@ h1{font-size:30px;font-weight:800;line-height:1.15;margin:16px 0 8px}
 h3{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--light);margin:24px 0 12px;opacity:.85}
 .f{position:relative;display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:18px;margin-bottom:12px;cursor:pointer;transition:border-color .15s,background .15s}
 .f.star{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.vr{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}.vr button{flex:1 1 0;min-width:110px;min-height:44px;border:1.5px solid var(--line);background:var(--card);color:var(--muted);border-radius:14px;padding:8px 12px;font:inherit;text-align:left;cursor:pointer}
+.vr button b{display:block;font-size:13px;color:var(--txt)}.vr button span{display:block;font-size:12px;margin-top:1px}
+.vr button.on{border-color:var(--accent);background:linear-gradient(160deg,color-mix(in srgb,var(--deep) 55%,transparent),var(--card))}
+.vc{margin:6px 0 12px}.vlab{font-size:12px;color:var(--muted);margin-bottom:6px}
 .f.on{border-color:var(--accent);background:linear-gradient(160deg,color-mix(in srgb,var(--deep) 55%,transparent),var(--card))}
 .tag{position:absolute;top:-10px;right:16px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--accent);color:var(--on-accent,#fff)}
 .f-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
@@ -269,7 +273,7 @@ var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
 TN.qtyOf = function(k){ return S.qty[k] || 0; };
 TN.rerender = function(){ var y = window.scrollY; render(); window.scrollTo(0, y); if(typeof total === 'function') total(); };
 var UNITS = { personne: 'par personne', tirage: 'par tirage', photo: 'par photo', heure: 'par heure', tenue: 'par tenue' };
-var S = { page: null, cols: [], packs: [], opts: [], cur: null, only: false, sel: null, qty: {}, par: '', slug: '', legacy: false };
+var S = { page: null, cols: [], packs: [], opts: [], cur: null, only: false, sel: null, qty: {}, par: '', slug: '', legacy: false, vc: {}, vp: {} };
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function N(n){ return new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) || 0)).replace(/ | /g, ' '); }
 function F(n){ return N(n) + ' F'; }
@@ -330,7 +334,67 @@ function phoneTxt(p){
   if(d.indexOf('225') === 0 && d.length === 13) return '+225 ' + d.slice(3).replace(/(\d{2})(?=\d)/g, '$1 ');
   return '+' + d;
 }
-function packsOf(c){ return S.packs.filter(function(t){ return (S.legacy ? 0 : t.collection_id) === c.id; }); }
+// ---------- Variantes d'un pack (ex : Au studio / Hors studio) ----------
+// Chaque variante est un vrai pack (son prix, son contenu). details.variante = { g: groupe, nom }.
+function vInfo(t){ var d = t && t.details; return d && typeof d === 'object' && d.variante && typeof d.variante === 'object' ? d.variante : null; }
+function vGroupe(t){ var v = vInfo(t); return v && v.g ? String(v.g) : ''; }
+function vNom(t){ var v = vInfo(t); return v && v.nom ? String(v.nom) : ''; }
+function packsAll(c){ return S.packs.filter(function(t){ return (S.legacy ? 0 : t.collection_id) === c.id; }); }
+function vListe(c, g){ return packsAll(c).filter(function(t){ return vGroupe(t) === g; }); }
+function vMontre(c, g){
+  var L = vListe(c, g); if(L.length < 2) return L[0] || null;
+  var pick = S.vp[g] ? L.filter(function(t){ return t.id === S.vp[g]; })[0] : null;
+  if(!pick && S.vc[c.id]) pick = L.filter(function(t){ return vNom(t).toLowerCase() === S.vc[c.id].toLowerCase(); })[0];
+  return pick || L[0];
+}
+function packsOf(c){ return packsAllMontrees(c); }
+function packsAllMontrees(c){
+  var res = [], vu = {};
+  packsAll(c).forEach(function(t){
+    var g = vGroupe(t);
+    if(!g){ res.push(t); return; }
+    if(vu[g]) return; vu[g] = 1;
+    res.push(vMontre(c, g));
+  });
+  return res;
+}
+// Noms des variantes proposees dans une collection (ex : Au studio, Hors studio), dans l'ordre
+function vNoms(c){
+  var gs = {}, out = [];
+  packsAll(c).forEach(function(t){ var g = vGroupe(t); if(g) (gs[g] = gs[g] || []).push(t); });
+  Object.keys(gs).forEach(function(g){ if(gs[g].length > 1) gs[g].forEach(function(t){ var n = vNom(t); if(n && out.map(function(x){ return x.toLowerCase(); }).indexOf(n.toLowerCase()) < 0) out.push(n); }); });
+  return out;
+}
+function vBase(t){
+  var g = vGroupe(t); if(!g) return t.name;
+  var o = S.packs.filter(function(x){ return String(x.id) === g; })[0];
+  if(o) return o.name;
+  var n = vNom(t); return n ? String(t.name).replace(new RegExp('\\s*[-\u2013]\\s*' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i'), '') : t.name;
+}
+// Nom complet pour le message et le panier (l'original porte aussi le nom de sa variante)
+function nomPack(t){ var g = vGroupe(t); if(g && String(t.id) === g && vNom(t)) return t.name + ' - ' + vNom(t); return t.name; }
+function vPick(g, id, cid){ var y = window.scrollY; S.vp[g] = id; var p = S.packs.filter(function(x){ return x.id === S.sel; })[0]; if(p && vGroupe(p) === g) S.sel = id; buzz(); render(); window.scrollTo(0, y); }
+function vCol(cid, nom){
+  var y = window.scrollY, c = colById(cid); if(!c) return;
+  S.vc[cid] = nom;
+  packsAll(c).forEach(function(t){ var g = vGroupe(t); if(g) delete S.vp[g]; });
+  var p = S.packs.filter(function(x){ return x.id === S.sel; })[0];
+  if(p && vGroupe(p)){ var m = vMontre(c, vGroupe(p)); if(m) S.sel = m.id; }
+  buzz(); render(); window.scrollTo(0, y);
+}
+function vPastilles(c, t){
+  var g = vGroupe(t), L = g ? vListe(c, g) : []; if(L.length < 2) return '';
+  return '<div class="vr" role="group" aria-label="Variantes">' + L.map(function(x){
+    return '<button type="button" class="' + (x.id === t.id ? 'on' : '') + '" onclick="vPick(\'' + g + '\',' + x.id + ',' + c.id + ')"><b>' + esc(vNom(x) || x.name) + '</b><span>' + F(x.price) + '</span></button>';
+  }).join('') + '</div>';
+}
+function vInterrupteur(c){
+  var N = vNoms(c); if(N.length < 2) return '';
+  var cur = S.vc[c.id] || N[0];
+  return '<div class="vc"><div class="vlab">Choisissez</div><div class="vr">' + N.map(function(n){
+    return '<button type="button" class="' + (n.toLowerCase() === cur.toLowerCase() ? 'on' : '') + '" onclick="vCol(' + c.id + ',' + JSON.stringify(n).replace(/"/g, '&quot;') + ')"><b>' + esc(n) + '</b></button>';
+  }).join('') + '</div></div>';
+}
 function optsOf(c){
   if(S.legacy) return S.opts;
   return (c.options || []).map(function(id){ return S.opts.filter(function(o){ return o.id === Number(id); })[0]; }).filter(Boolean);
@@ -460,7 +524,7 @@ function creneauxHtml(){
     '<div class="cren">' + L.map(function(x){ return '<span class="' + (x.r === 0 ? 'zero' : x.r <= 3 ? 'peu' : '') + '">' + moisNom(x.m) + ' : ' + (x.r === 0 ? 'complet' : x.r + ' libre' + (x.r > 1 ? 's' : '')) + '</span>'; }).join('') + '</div></div></div>';
 }
 // Ce qu'on gagne en prenant le pack d'au-dessus
-function packsTries(c){ var ps = packsOf(c).slice(); return S.vente.premium ? ps.sort(function(a, b){ return Number(b.price) - Number(a.price); }) : ps; }
+function packsTries(c, tout){ var ps = (tout ? packsAll(c) : packsOf(c)).slice(); return S.vente.premium ? ps.sort(function(a, b){ return Number(b.price) - Number(a.price); }) : ps; }
 function packSup(t, c){ var ps = packsOf(c).filter(function(x){ return Number(x.price) > Number(t.price); }).sort(function(a, b){ return Number(a.price) - Number(b.price); }); return ps[0] || null; }
 function enPlus(t, u){
   var a = lines(t).filter(function(l){ return l.ok; }).map(function(l){ return l.t.toLowerCase(); });
@@ -471,22 +535,23 @@ function upHtml(t, c){
   var u = packSup(t, c); if(!u) return '';
   var L = enPlus(t, u), b = bonusDe(c); if(b && b.pack_id === u.id) L.unshift('Bonus offert : ' + b.texte);
   if(!L.length) return '';
-  return '<div class="up"><b>Pour seulement +' + F(Number(u.price) - Number(t.price)) + ', passez au ' + esc(u.name) + '</b><ul>' + L.slice(0, 4).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
-    '<button type="button" onclick="pick(' + u.id + ',' + c.id + ')">Choisir ' + esc(u.name) + '</button></div>';
+  return '<div class="up"><b>Pour seulement +' + F(Number(u.price) - Number(t.price)) + ', passez au ' + esc(nomPack(u)) + '</b><ul>' + L.slice(0, 4).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+    '<button type="button" onclick="pick(' + u.id + ',' + c.id + ')">Choisir ' + esc(nomPack(u)) + '</button></div>';
 }
 
 // ---------- Ecran ----------
 function packCard(t, c){
   var on = S.sel === t.id, star = c.vedette_id === t.id, ls = lines(t), pb = barre(t), b = bonusDe(c);
-  return '<button class="f' + (on ? ' on' : '') + (on && J('pack', t.id) ? ' just' : '') + (star ? ' star' : '') + '" onclick="pick(' + t.id + ',' + c.id + ')">' + (star ? '<i class="tag">Le plus choisi</i>' : '') +
-    '<div class="f-h"><div style="display:flex;gap:12px"><span class="chk">' + (on ? tick : '') + '</span><div><b>' + esc(t.name) + '</b>' + (pb && S.vente.economies ? '<br><span class="eco">Vous économisez ' + F(pb - Number(t.price)) + '</span>' : '') + '</div></div><span class="f-p">' + (pb ? '<del>' + F(pb) + '</del>' : '') + F(t.price) + '</span></div>' +
+  var vg = vGroupe(t), vn = vg ? vListe(c, vg).length : 0, titre = vn > 1 ? vBase(t) : t.name;
+  return vPastilles(c, t) + '<button class="f' + (on ? ' on' : '') + (on && J('pack', t.id) ? ' just' : '') + (star ? ' star' : '') + (vn > 1 ? ' vf' : '') + '" onclick="pick(' + t.id + ',' + c.id + ')">' + (star ? '<i class="tag">Le plus choisi</i>' : '') +
+    '<div class="f-h"><div style="display:flex;gap:12px"><span class="chk">' + (on ? tick : '') + '</span><div><b>' + esc(titre) + '</b>' + (pb && S.vente.economies ? '<br><span class="eco">Vous économisez ' + F(pb - Number(t.price)) + '</span>' : '') + '</div></div><span class="f-p">' + (pb ? '<del>' + F(pb) + '</del>' : '') + F(t.price) + '</span></div>' +
     (ls.length ? '<ul class="ls">' + ls.map(function(l){ return '<li class="' + (l.ok ? 'ok' : 'no') + '"><s>' + (l.ok ? OK : NO) + '</s>' + esc(l.t) + '</li>'; }).join('') + '</ul>' : '') +
     (b && b.pack_id === t.id ? '<div class="bonus">' + GIFT + '<span><b>Bonus offert :</b> ' + esc(b.texte) + '</span></div>' : '') + '</button>' + (on ? upHtml(t, c) : '');
 }
 function J(g, id){ return S.just && S.just.g === g && String(S.just.id) === String(id); }
 function chip(t){ return t ? '<span class="stp">' + tick + esc(t) + '</span>' : ''; }
 function buzz(){ try { if(navigator.vibrate) navigator.vibrate(12); } catch(e){} }
-function prixMin(c){ var ps = packsOf(c); return ps.length ? Math.min.apply(null, ps.map(function(t){ return Number(t.price) || 0; })) : 0; }
+function prixMin(c){ var ps = packsAll(c); return ps.length ? Math.min.apply(null, ps.map(function(t){ return Number(t.price) || 0; })) : 0; }
 // k = numero de la premiere etape (1. Votre pack, 2. Vos options...) ; 0 = pas de numero (page « Tout voir »)
 function colHtml(c, withTitle, k){
   var ps = packsOf(c), os = optsOf(c), h = '<section class="col" id="col-' + c.id + '">';
@@ -494,9 +559,10 @@ function colHtml(c, withTitle, k){
   var of = offreDe(c);
   if(of) h += '<div class="ban offre">' + CLOCK + '<div><b>' + esc(of.texte) + '</b>' + (of.fin ? '<br>Jusqu\'au ' + new Date(of.fin + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + (joursAvant(of.fin) <= 7 ? ' · ' + (joursAvant(of.fin) <= 0 ? 'dernier jour' : 'plus que ' + joursAvant(of.fin) + ' jour' + (joursAvant(of.fin) > 1 ? 's' : '')) : '') : '') + '</div></div>';
   ps = packsTries(c);
+  var vint = vInterrupteur(c);
   var kk = k || 0, selP = ps.filter(function(t){ return t.id === S.sel; })[0];
-  h += '<h3>' + (kk ? kk + '. Votre pack' : (S.legacy ? 'Formules' : 'Les packs')) + chip(selP ? selP.name : '') + '</h3>';
-  h += ps.length ? '<div data-g="packs">' + ps.map(function(t){ return packCard(t, c); }).join('') + '</div>' : '<div class="empty" style="padding:20px">Les packs arrivent bientôt.</div>';
+  h += '<h3>' + (kk ? kk + '. Votre pack' : (S.legacy ? 'Formules' : 'Les packs')) + chip(selP ? nomPack(selP) : '') + '</h3>';
+  h += vint + (ps.length ? '<div data-g="packs">' + ps.map(function(t){ return packCard(t, c); }).join('') + '</div>' : '<div class="empty" style="padding:20px">Les packs arrivent bientôt.</div>');
   if(os.length){
     var nOpt = os.filter(function(o){ return S.qty[c.id + ':' + o.id]; }).length;
     h += '<h3>' + (kk ? (kk + 1) + '. Vos options (facultatif)' : 'Options') + chip(nOpt ? nOpt + ' choisie' + (nOpt > 1 ? 's' : '') : '') + '</h3>' + os.map(function(o){
@@ -590,7 +656,7 @@ function cartCol(){
 }
 function cart(){
   var c = cartCol(), l = [], p = S.packs.filter(function(x){ return x.id === S.sel; })[0];
-  if(p) l.push({ id: p.id, n: p.name, p: Number(p.price), q: 1 });
+  if(p) l.push({ id: p.id, n: nomPack(p), p: Number(p.price), q: 1 });
   if(c) optsOf(c).forEach(function(o){ var n = S.qty[c.id + ':' + o.id] || 0; if(n) l.push({ id: o.id, n: o.name, p: Number(o.price), q: n, o: true }); });
   var t = l.reduce(function(a, x){ return a + x.p * x.q; }, 0);
   return { c: c, pack: p, l: l, t: t, acc: c && Number(c.acompte) ? Math.round(t * Number(c.acompte) / 100) : 0 };
@@ -620,7 +686,7 @@ function reserver(){
   var r = cart();
   var msg = 'Bonjour ' + brand() + ', j\'ai vu vos tarifs.' + (r.l.length ?
     '\nJe souhaite réserver :' + (r.c && !S.legacy ? '\nCollection : ' + r.c.nom : '') +
-    (r.pack ? '\nPack : ' + r.pack.name + ' (' + F(r.pack.price) + ')' : '') +
+    (r.pack ? '\nPack : ' + nomPack(r.pack) + ' (' + F(r.pack.price) + ')' : '') +
     (r.l.some(function(x){ return x.o; }) ? '\nOptions :\n' + r.l.filter(function(x){ return x.o; }).map(function(x){ return '- ' + x.n + (x.q > 1 ? ' x' + x.q : '') + ' : ' + F(x.p * x.q); }).join('\n') : '') +
     TN.lignes(function(k){ return r.c && k.indexOf(r.c.id + ':') === 0 && S.qty[k] > 0; }, true).map(function(x){ return '\n' + x.replace(/ \[img:(.*)\]$/, ' : $1'); }).join('') + '\nTotal estimé : ' + F(r.t) + (r.acc ? '\nAcompte (' + Number(r.c.acompte) + ' %) : ' + F(r.acc) : '')
     : '\nJ\'aimerais avoir plus d\'informations.') + (S.par ? '\nCode de parrainage : ' + S.par : '') + '\n\nMon nom :\nDate souhaitée :';
@@ -644,11 +710,11 @@ function pdfCols(n, ps){
   return 3;
 }
 function pdfPage(c){
-  var ps = packsTries(c), os = optsOf(c), P = S.page, n = pdfCols(ps.length, ps);
+  var ps = packsTries(c, true), os = optsOf(c), P = S.page, n = pdfCols(ps.length, ps);
   var h = '<section class="pg' + (n === 'rows' ? ' rows-p' : '') + '">' + pdfHead() + '<div class="pt"><h1>' + esc(S.legacy ? (P.title || 'Nos tarifs') : c.nom) + '</h1>' + (c.sous_titre ? '<div class="pst">' + esc(c.sous_titre) + '</div>' : '') + (c.intro ? '<div class="pi">' + esc(c.intro) + '</div>' : '') + '</div>';
   h += '<div class="pk ' + (n === 'rows' ? 'rows c1' : 'c' + n) + '">' + ps.map(function(t){
     var star = c.vedette_id === t.id, ls = lines(t), pb = barre(t), bo = bonusDe(c), V = S.vente || venteDe(null);
-    return '<div class="cd' + (star ? ' star' : '') + '">' + (star ? '<i class="tg">Le plus choisi</i>' : '') + '<div class="ch"><b class="cn">' + esc(t.name) + '</b><div class="cp">' + (pb ? '<del>' + F(pb) + '</del>' : '') + N(t.price) + '<small>F</small></div>' + (pb && V.economies ? '<span class="ceco">Vous économisez ' + F(pb - Number(t.price)) + '</span>' : '') + '</div>' +
+    return '<div class="cd' + (star ? ' star' : '') + '">' + (star ? '<i class="tg">Le plus choisi</i>' : '') + '<div class="ch"><b class="cn">' + esc(nomPack(t)) + '</b><div class="cp">' + (pb ? '<del>' + F(pb) + '</del>' : '') + N(t.price) + '<small>F</small></div>' + (pb && V.economies ? '<span class="ceco">Vous économisez ' + F(pb - Number(t.price)) + '</span>' : '') + '</div>' +
       (ls.length ? '<ul>' + ls.map(function(l){ return '<li class="' + (l.ok ? 'ok' : 'no') + '"><s>' + (l.ok ? OK : NO) + '</s><span>' + esc(l.t) + '</span></li>'; }).join('') + '</ul>' : '') +
       (bo && bo.pack_id === t.id ? '<div class="cbo">Bonus offert : ' + esc(bo.texte) + '</div>' : '') + '</div>';
   }).join('') + '</div>';
@@ -671,7 +737,7 @@ function pdfCover(){
   var P = S.page;
   return '<section class="pg cv"><div class="cv-top"><div class="pm"><img src="logos/logo-horizontal-clair-fondsombre.png" alt="' + esc(brand()) + '" style="height:20mm;width:auto;display:inline-block"></div>' + (P.slogan ? '<div class="ps">' + esc(P.slogan) + '</div>' : '') + '<div class="cv-line"></div></div>' +
     '<div class="cv-mid"><div class="cv-k">Nos collections · ' + new Date().getFullYear() + '</div><ul class="cv-l">' + S.cols.map(function(c){
-      var pr = packsOf(c).map(function(t){ return Number(t.price) || 0; });
+      var pr = packsAll(c).map(function(t){ return Number(t.price) || 0; });
       return '<li><div class="n"><b>' + esc(c.nom) + '</b>' + (c.sous_titre ? '<span>' + esc(c.sous_titre) + '</span>' : '') + '</div>' + (pr.length ? '<em>à partir de<b>' + F(Math.min.apply(null, pr)) + '</b></em>' : '') + '</li>';
     }).join('') + '</ul></div>' + pdfFoot() + '</section>';
 }

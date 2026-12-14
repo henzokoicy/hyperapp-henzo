@@ -320,7 +320,7 @@ function pxRenderCol(el, c){
       const star = c.vedette_id === t.id, w = warn.some(x => x.id === t.id), op = PX.openPack === t.id, els = pxDetLines(t), mg = pxMarge(t);
       return `<div class="px-acc ${op ? 'open' : ''} ${t.public === false || t.active === false ? 'off' : ''}" data-k="pack" data-id="${t.id}">
         <div class="px-sum" role="button" tabindex="0" aria-expanded="${op}" onclick="pxAcc('pack',${t.id})" onkeydown="pxAccKey(event,'pack',${t.id})">
-          <div class="d"><b>${agEsc(t.name)}${star ? ' <i class="px-star">Le plus choisi</i>' : ''}${t.public === false ? ' <i class="px-hid">masqué</i>' : ''}${t.active === false ? ' <i class="px-hid">plus proposé</i>' : ''}${w ? ' <i class="px-warn-n">⚠</i>' : ''}</b>
+          <div class="d"><b>${agEsc(t.name)}${star ? ' <i class="px-star">Le plus choisi</i>' : ''}${pxVarNom(t) ? ` <i class="px-hid">${agEsc(pxVarNom(t))}</i>` : ''}${t.public === false ? ' <i class="px-hid">masqué</i>' : ''}${t.active === false ? ' <i class="px-hid">plus proposé</i>' : ''}${w ? ' <i class="px-warn-n">⚠</i>' : ''}</b>
             <span>${agEsc(pxSubTxt(t))}</span></div>
           <div class="px-r"><b class="px-m">${agF(t.price)}</b><i class="px-cv">${agIcon('chev', 22)}</i></div></div>
         <div class="px-body">
@@ -331,6 +331,7 @@ function pxRenderCol(el, c){
             <button type="button" class="px-b pri" onclick="pxForm(${t.id})">${agIcon('edit', 18)}<span>Modifier le pack</span></button>
             <button type="button" class="px-b ${star ? 'on' : ''}" onclick="pxSetVedette(${c.id},${star ? 'null' : t.id})">${agIcon('star', 18)}<span>${star ? 'Retirer la mise en avant' : 'Mettre en vedette'}</span></button>
             <button type="button" class="px-b" onclick="pxTogglePack(${t.id})">${agIcon(t.public === false ? 'eye' : 'ban', 18)}<span>${t.public === false ? 'Afficher sur la page' : 'Masquer de la page'}</span></button>
+            <button type="button" class="px-b" onclick="pxVarAjouter(${t.id})">${agIcon('plus', 18)}<span>Ajouter une variante</span></button>
             <button type="button" class="px-b" onclick="pxDupPack(${t.id})">${agIcon('copy', 18)}<span>Dupliquer</span></button>
             <button type="button" class="px-b" ${i === 0 ? 'disabled' : ''} onclick="pxMovePack(${t.id},-1)">${up18}<span>Monter</span></button>
             <button type="button" class="px-b" ${i === packs.length - 1 ? 'disabled' : ''} onclick="pxMovePack(${t.id},1)">${dn18}<span>Descendre</span></button>
@@ -387,10 +388,62 @@ async function pxTogglePack(id){
   crmRenderTarifs();
 }
 function pxCopyRow(t){ const o = { ...t }; delete o.id; delete o.created_at; return o; }
+// ---------- Variantes d'un pack (ex : Au studio / Hors studio) ----------
+// Chaque variante est un vrai pack (son prix, son contenu, ses charges) : réservation, devis et factures marchent comme avant.
+// details.variante = { g: id du pack d'origine, nom }. Sur la page client, les variantes d'un même groupe sont regroupées.
+function pxVarNom(t){ const v = t && t.details && typeof t.details === 'object' ? t.details.variante : null; return v && v.nom ? String(v.nom) : ''; }
+function pxVarGroupe(t){ const v = t && t.details && typeof t.details === 'object' ? t.details.variante : null; return v && v.g ? v.g : null; }
+function pxVarListe(t){ const g = pxVarGroupe(t); return g ? CRM.tarifs.filter(x => x.kind !== 'option' && pxVarGroupe(x) === g && x.collection_id === t.collection_id) : []; }
+function pxVarBase(t){
+  const n = pxVarNom(t), nom = String(t.name || '');
+  return n ? nom.replace(new RegExp('\\s*[-\u2013]\\s*' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i'), '') : nom;
+}
+function pxVarBloc(t){
+  if(!t) return '<p class="ag-hint">Enregistre d\'abord le pack : tu pourras ensuite lui ajouter des variantes (Au studio, Hors studio...).</p>';
+  const L = pxVarListe(t);
+  return `<h4 class="crm-h4">Variantes</h4>
+    <p class="ag-hint" style="margin:-4px 0 8px">Un même pack avec plusieurs prix (ex : Au studio, Hors studio). Le client choisit sur ta page, sans que tu refasses le pack.</p>
+    <label>Nom de cette variante (facultatif)</label><input id="pxPVar" value="${agEsc(pxVarNom(t))}" placeholder="Ex : Au studio">
+    ${L.length > 1 ? `<div class="px-vars">${L.map(x => `<button type="button" class="btn-secondary" ${x.id === t.id ? 'disabled' : ''} onclick="agCloseSheet('pxPack');pxForm(${x.id})">${agEsc(pxVarNom(x) || x.name)} : ${agF(x.price)}</button>`).join('')}</div>` : ''}
+    <button type="button" class="btn-secondary" onclick="pxVarAjouter(${t.id})">${agIcon('plus', 15)} Ajouter une variante (copie de ce pack)</button>`;
+}
+async function pxVarAjouter(id){
+  const t = CRM.tarifs.find(x => x.id === id); if(!t) return;
+  const v0 = t.details && typeof t.details === 'object' ? t.details.variante : null;
+  let nom0 = pxVarNom(t);
+  agCloseSheet('pxPack');
+  if(!nom0){
+    const r0 = await agPrompt('Comment s\'appelle ce pack tel qu\'il est ? (ex : Au studio)', 'Au studio');
+    if(r0 === null || !String(r0).trim()) return;
+    nom0 = String(r0).trim();
+  }
+  const r1 = await agPrompt('Nom de la nouvelle variante (ex : Hors studio)', 'Hors studio');
+  if(r1 === null || !String(r1).trim()) return;
+  const nom = String(r1).trim(), g = (v0 && v0.g) || t.id;
+  try {
+    if(!v0 || v0.nom !== nom0){
+      const det0 = Object.assign({}, t.details && typeof t.details === 'object' ? t.details : {}, { variante: { g, nom: nom0 } });
+      const { data: r, error } = await sb.from('tarifs').update({ details: det0 }).eq('id', t.id).select().single();
+      if(error) throw error; Object.assign(t, r || { details: det0 });
+    }
+    const list = pxPacks(t.collection_id), grp = list.filter(x => pxVarGroupe(x) === g), last = grp.length ? grp[grp.length - 1] : t, i = list.findIndex(x => x.id === last.id);
+    const det = JSON.parse(JSON.stringify(t.details || {})); det.variante = { g, nom };
+    const row = { ...pxCopyRow(t), name: pxVarBase(t) + ' - ' + nom, details: det, position: i + 1 };
+    const { data, error } = await sb.from('tarifs').insert(row).select().single();
+    if(error) throw error;
+    CRM.tarifs.push(data);
+    list.splice(i + 1, 0, data);
+    await pxReorder(list, 'tarifs');
+    await pxChGarder(data.id, pxChDe(t));   // les charges sont copiées aussi
+    agToast('Variante ajoutée : mets son prix'); crmRenderTarifs();
+    pxForm(data.id);
+  } catch(e){ alert('Erreur : ' + (e.message || e)); }
+}
 async function pxDupPack(id){
   const t = CRM.tarifs.find(x => x.id === id); if(!t) return;
   const list = pxPacks(t.collection_id), i = list.findIndex(x => x.id === id);
   const row = { ...pxCopyRow(t), name: t.name + ' (copie)', details: t.details ? JSON.parse(JSON.stringify(t.details)) : null, position: i + 1 };
+  if(row.details && row.details.variante){ delete row.details.variante; if(!Object.keys(row.details).length) row.details = null; }   // une copie n'est pas une variante
   const { data, error } = await sb.from('tarifs').insert(row).select().single();
   if(error){ alert(error.message); return; }
   CRM.tarifs.push(data);
@@ -770,6 +823,7 @@ function pxPackForm(id, pre){
     <label>Nom</label><input id="pxPName" value="${agEsc(val('name'))}" placeholder="Ex : Pack Solo Essentiel" oninput="pxPfPrev()">
     <div class="crm-2"><div><label>Prix (FCFA)</label><input id="pxPPrice" type="number" inputmode="decimal" value="${val('price')}" oninput="pxPfPrev();pxCalcUi()"></div>
       <div><label>Collection</label><select id="pxPCol" onchange="pxPfPrev()"><option value="">Sans collection</option>${cols.map(x => `<option value="${x.id}" ${x.id === cid ? 'selected' : ''}>${agEsc(x.nom)}</option>`).join('')}</select></div></div>
+    ${pxVarBloc(t)}
     <div class="px-prev-w"><span class="px-mini">Aperçu (comme sur le PDF)</span><div id="pxPrev"></div></div>
     <h4 class="crm-h4">Ce qui est inclus</h4>
     <div class="px-dfs">${PX_DET.filter(f => f.k !== 'livraison').map(field).join('')}</div>
@@ -930,6 +984,13 @@ async function pxPackSave(id){
     duration_min: parseInt(v('pxPDur')) || null, edit_min: parseInt(v('pxPEdit')) || null, travel_min: parseInt(v('pxPTravel')) || null,
     active: document.getElementById('pxPAct').checked, public: document.getElementById('pxPPub').checked
   };
+  // Variante : le nom saisi (ex : Au studio), le groupe est gardé
+  if(t){
+    const v0 = t.details && t.details.variante, vn = v('pxPVar');
+    if(vn) data.details.variante = { g: (v0 && v0.g) || t.id, nom: vn };
+    else if(v0 && document.getElementById('pxPVar')) { /* nom vidé : ce pack n'est plus une variante */ }
+    else if(v0) data.details.variante = v0;
+  }
   if(!t || t.collection_id !== cid) data.position = cid ? pxPacks(cid).reduce((m, x) => Math.max(m, (Number(x.position) || 0) + 1), 0) : CRM.tarifs.length;
   const star = document.getElementById('pxPStar').checked;
   let saved;
