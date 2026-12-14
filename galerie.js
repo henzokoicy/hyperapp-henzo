@@ -236,6 +236,8 @@ function galOptsHtml(p, o){
   const q = o.qualites && o.qualites.length ? o.qualites : ['original', 'web1200'];
   const ck = (id, on, txt) => `<label class="ag-check"><input type="checkbox" id="${p}_${id}" ${on ? 'checked' : ''} onchange="this.dataset.touche=1"> ${txt}</label>`;
   return `
+    <label>Aperçu en direct</label>
+    <div class="gal-apercu" id="${p}_apercu"></div>
     <label>Couleurs de la page</label>
     <div class="gal-themes" id="${p}_theme">${GAL_THEMES.map(t => `<button type="button" data-v="${t[0]}" class="${t[0] === th ? 'on' : ''}" onclick="agPick(this)"><span style="background:${t[2]};color:${t[3]}">Aa</span>${t[1]}</button>`).join('')}</div>
     <label>Affichage des photos</label>
@@ -318,6 +320,7 @@ function galFilApercu(p){
   if(t) t.textContent = f.taille; if(q) q.textContent = f.opacite;
 }
 function galFilInit(p){
+  if(typeof galApercuInit === 'function') galApercuInit(p);
   const c = document.getElementById(p + '_fil'); if(!c) return;
   c.addEventListener('change', () => { const b = document.getElementById(p + '_filbox'); if(b) b.hidden = !c.checked; });
   galFilApercu(p);
@@ -453,7 +456,7 @@ function galRenderPhotos(){
             <button title="Avant" onclick="galMove(${i},-1)" ${i === 0 ? 'disabled' : ''}>${agIcon('chev', 15)}</button>
             <button title="Mettre en premier" onclick="galMove(${i},-999)" ${i === 0 ? 'disabled' : ''}>1</button>
             <button title="Après" onclick="galMove(${i},1)" ${i === galOrder.length - 1 ? 'disabled' : ''}>${agIcon('chev', 15)}</button></div>`
-        : `${i === 0 ? '<span class="ag-gal-cover">Couverture</span>' : ''}<button class="ag-gal-del" title="Supprimer" onclick="galDelPhoto('${agEsc(g.code)}','${agEsc(p)}')">${agIcon('trash', 15)}</button>`}
+        : `${(((g.options || {}).couverture) ? (g.options.couverture === p) : i === 0) ? '<span class="ag-gal-cover">Couverture</span>' : `<button class="ag-gal-star" onclick="galSetCover('${agEsc(g.code)}','${agEsc(p)}')">Couverture</button>`}<button class="ag-gal-del" title="Supprimer" onclick="galDelPhoto('${agEsc(g.code)}','${agEsc(p)}')">${agIcon('trash', 15)}</button>`}
     </div>`).join('')}</div>`;
 }
 function galMove(i, d){
@@ -700,7 +703,7 @@ async function galApparence(code){
       <label>Petite phrase sous le titre</label><input id="gaSous" value="${agEsc(o.sousTitre || '')}">
       <div class="gal-2col"><div><label>Événement</label><input id="gaEvt" value="${agEsc(o.evenement || '')}"></div><div><label>Date</label><input id="gaDate" type="date" value="${agEsc(o.dateEvenement || '')}"></div></div>
       <label>Lieu</label><input id="gaLieu" value="${agEsc(o.lieu || '')}">` : ''}
-    <label>Photo de couverture</label>
+    <label>Photo de couverture (touche n'importe quelle photo)</label>
     <div class="gal-couv-choix" id="gaCouv"><div class="ag-hint">Chargement des photos...</div></div>
     ${galOptsHtml('ga', o)}
     <button class="btn-primary" id="gaBtn" style="width:100%" onclick="galApparenceOk('${agEsc(code)}')">Enregistrer</button>
@@ -711,8 +714,9 @@ async function galApparence(code){
     const ph = r.photos || [];
     const box = document.getElementById('gaCouv'); if(!box) return;
     box.dataset.v = o.couverture || '';
-    box.innerHTML = ph.length ? ph.slice(0, 60).map((f, i) => `<button type="button" data-v="${agEsc(f)}" class="${(o.couverture ? o.couverture === f : i === 0) ? 'on' : ''}" onclick="agPick(this);this.parentElement.dataset.v=this.dataset.v"><img loading="lazy" src="${galPhotoUrl(r.dossier, f, 'thumb')}" alt=""></button>`).join('')
+    box.innerHTML = ph.length ? ph.map((f, i) => `<button type="button" data-v="${agEsc(f)}" class="${(o.couverture ? o.couverture === f : i === 0) ? 'on' : ''}" onclick="galCouvChoisir(this,'ga')"><img loading="lazy" src="${galPhotoUrl(g.dossier, f, 'thumb')}" alt=""></button>`).join('')
       : '<div class="ag-hint">Ajoute des photos d\'abord. Sinon, la 1re photo sera la couverture.</div>';
+    if(typeof galApercuDonnees === 'function') galApercuDonnees('ga', g.dossier, ph, o.couverture || '');
   } catch(e){ const box = document.getElementById('gaCouv'); if(box) box.innerHTML = `<div class="ag-hint">${agEsc(e.message)}</div>`; }
 }
 async function galApparenceOk(code){
@@ -1093,6 +1097,8 @@ async function galTestPush(){
   catch(e){ alert(e.message); }
 }
 
+// Aperçu en direct + couverture libre (fichier galerie-apercu.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-apercu.js?v=1'; document.body.appendChild(sc); })();
 // Reconnaissance des visages (fichier galerie-visages.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=2'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=2'; document.body.appendChild(sc); })();
