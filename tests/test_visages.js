@@ -80,13 +80,35 @@ const srv = http.createServer((q, r) => {
   });
   t('le nom donné est gardé après "Actualiser"', r3.includes('Awa'));
   // 4) Lancement complet : lit chaque photo, analyse, envoie au serveur
+  await pg.evaluate(() => { window.__barres = []; const o = window.gvtBarre; window.gvtBarre = x => { window.__barres.push(x ? { k: x.k, pct: x.pct, t: x.texte } : null); return o(x); }; });
   await pg.evaluate(() => gvLancer('TEST-1', { sansNoms: true }));
   const put = await pg.evaluate(() => window.__put);
   t('résultat envoyé au serveur', !!put && put.v === 1);
   t('5 photos dans le résultat', put && Object.keys(put.photos).length === 5);
   t('format conforme au serveur (ids p1.., n, plan, o, nb)', put && Object.values(put.photos).every(i => i.f.every(x => /^p\d{1,3}$/.test(x)) && i.n >= 0 && i.n < 100 && ['gros', 'moyen', 'large', 'sans'].includes(i.plan) && ['v', 'h', 'c'].includes(i.o) && (i.nb === 0 || i.nb === 1)));
   t('personnes avec vignette data:image/jpeg', put && put.personnes.every(p => /^data:image\/jpeg;base64,/.test(p.v) && p.v.length <= 14000 && p.c.length === 128));
-  t('fenêtre de progression ouverte', (await pg.evaluate(() => window.__sheets)).includes('gvProg'));
+  const bar = await pg.evaluate(() => window.__barres);
+  t('barre de progression au premier plan pendant l\'analyse', bar.filter(b => b && b.k === 'gv').length >= 5 && bar.some(b => b && b.pct > 50));
+  t('barre retirée à la fin', bar[bar.length - 1] === null && await pg.$('#gvtBarre') === null);
+  t('tâche effacée après la fin', await pg.evaluate(async () => (await gvtGet('gv', 'TEST-1')) === null));
+  // Reprise après une actualisation par erreur
+  await pg.evaluate(async () => {
+    window.__put = null; window.__lus = [];
+    const of2 = window.fetch; window.fetch = (u, o) => { const m = String(u).match(/image\/([^/?]+)$/); if (m) window.__lus.push(decodeURIComponent(m[1])); return of2(u, o); };
+    const items = [];
+    for (const n of ['s1.jpg', 's2.jpg', 's3.jpg']) { const b = await (await fetch('/img/' + n.replace(/^s/, 'sample'))).blob(); const a = await gvPhoto(await gvImage(b)); items.push({ fichier: n, faces: a.faces, plan: a.plan, o: a.o, nb: a.nb }); }
+    window.__lus = [];
+    await gvtSave('gv', 'TEST-2', { total: 5, faits: items });
+  });
+  await pg.evaluate(() => gvtInterrompues());
+  const bi = await pg.evaluate(() => { const e = document.getElementById('gvtBarre'); return e ? { txt: e.innerText, boutons: [...e.querySelectorAll('button')].map(b => b.textContent) } : null; });
+  t('après actualisation : barre « interrompue » avec Reprendre / Abandonner', bi && /interrompue/.test(bi.txt) && bi.boutons.join() === 'Reprendre,Abandonner' && /3 photos sur 5/.test(bi.txt));
+  await pg.evaluate(() => gvLancer('TEST-2', { sansNoms: true }));
+  const lus = await pg.evaluate(() => window.__lus);
+  t('reprise : seules les photos manquantes sont relues', lus.length === 2 && !lus.includes('s1.jpg') && !lus.includes('s2.jpg') && !lus.includes('s3.jpg'));
+  t('reprise : résultat complet envoyé (5 photos)', await pg.evaluate(() => window.__put && Object.keys(window.__put.photos).length === 5));
+  await pg.evaluate(async () => { await gvtSave('gv', 'TEST-3', { total: 9, faits: [] }); await gvtDel('gv', 'TEST-3'); });
+  t('abandon : tâche effacée', await pg.evaluate(async () => (await gvtGet('gv', 'TEST-3')) === null));
   t('verrou libéré après la fin', await pg.evaluate(() => GV.enCours === false));
   // Fusion de deux personnes
   await pg.evaluate(() => {

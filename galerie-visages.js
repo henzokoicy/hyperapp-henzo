@@ -126,6 +126,50 @@ function gvGrouper(items, anciens){
   return { v: 1, personnes: personnes.map(({ _g, ...p }) => p), photos };
 }
 
+// ---------- Tâche longue : barre toujours visible + reprise après une actualisation ----------
+// La barre reste au premier plan (même si on ferme une fenêtre) et le travail déjà fait est gardé :
+// si la page est rechargée par erreur, on propose de reprendre là où ça s'était arrêté.
+const GVT = { bdd: null };
+function gvtBdd(){
+  if(!GVT.bdd) GVT.bdd = new Promise((ok, ko) => { try { const r = indexedDB.open('henzo-galerie-analyse', 1); r.onupgradeneeded = () => r.result.createObjectStore('taches'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch(e){ ko(e); } }).catch(() => null);
+  return GVT.bdd;
+}
+async function gvtOp(mode, f){
+  const db = await gvtBdd(); if(!db) return null;
+  return new Promise(res => { try { const tx = db.transaction('taches', mode); const rq = f(tx.objectStore('taches')); tx.oncomplete = () => res(rq && rq.result !== undefined ? rq.result : true); tx.onerror = tx.onabort = () => res(null); } catch(e){ res(null); } });
+}
+function gvtSave(type, code, data){ return gvtOp('readwrite', s => s.put(Object.assign({ type, code, date: Date.now() }, data), type + ':' + code)); }
+async function gvtGet(type, code){ const t = await gvtOp('readonly', s => s.get(type + ':' + code)); return t && t !== true && Date.now() - t.date < 86400000 ? t : null; }
+function gvtDel(type, code){ return gvtOp('readwrite', s => s.delete(type + ':' + code)); }
+function gvtBarre(o){
+  let el = document.getElementById('gvtBarre');
+  if(!o){ if(el) el.remove(); return; }
+  if(el && el.dataset.k === o.k){
+    el.querySelector('.gvt-t').textContent = o.titre; el.querySelector('.gvt-p').textContent = o.pct + '%';
+    el.querySelector('.gvt-f i').style.width = o.pct + '%'; el.querySelector('.gvt-x').textContent = o.texte || '';
+    return;
+  }
+  if(!el){ el = document.createElement('div'); el.id = 'gvtBarre'; el.className = 'gvt-barre'; document.body.appendChild(el); }
+  el.dataset.k = o.k;
+  el.innerHTML = `<div class="gvt-l"><b class="gvt-t">${agEsc(o.titre)}</b><span class="gvt-p">${o.pct}%</span></div>
+    <div class="gvt-f"><i style="width:${o.pct}%"></i></div>
+    <div class="gvt-b"><span class="gvt-x">${agEsc(o.texte || '')}</span>${(o.boutons || []).map(b => `<button type="button" onclick="${b[1]}">${agEsc(b[0])}</button>`).join('')}</div>`;
+}
+// Au chargement : une analyse interrompue (page rechargée) est proposée en reprise
+async function gvtInterrompues(){
+  if(GV.enCours || (typeof GT !== 'undefined' && GT.enCours)) return;
+  const l = await gvtOp('readonly', s => s.getAll());
+  const t = (Array.isArray(l) ? l : []).filter(x => x && Date.now() - x.date < 86400000).sort((a, b) => b.date - a.date)[0];
+  if(!t) return;
+  const nom = t.type === 'gv' ? 'Analyse des visages' : 'Tri des photos';
+  const fn = t.type === 'gv' ? 'gvLancer' : 'gtLancer';
+  const c = JSON.stringify(t.code).replace(/"/g, '&quot;');
+  gvtBarre({ k: 'int', titre: nom + ' interrompue', pct: t.total ? Math.round((t.faits || []).length / t.total * 100) : 0, texte: `${(t.faits || []).length} photo${(t.faits || []).length > 1 ? 's' : ''} sur ${t.total || '?'} déjà faite${(t.faits || []).length > 1 ? 's' : ''}`,
+    boutons: [['Reprendre', `gvtBarre();${fn}(${c})`], ['Abandonner', `gvtDel('${t.type}',${c});gvtBarre()`]] });
+}
+window.addEventListener('beforeunload', e => { if(GV.enCours || (typeof GT !== 'undefined' && GT.enCours)){ e.preventDefault(); e.returnValue = ''; } });
+setTimeout(() => { try { if(typeof agEsc === 'function') gvtInterrompues(); } catch(e){} }, 2500);
+
 // ---------- Lancer l'analyse d'une galerie ----------
 function gvAttente(){ return new Promise(r => setTimeout(r, 0)); }
 async function gvLancer(code, opts){
@@ -133,12 +177,8 @@ async function gvLancer(code, opts){
   if(GV.enCours){ agToast('Une analyse est déjà en cours'); return; }
   GV.enCours = true; GV.stop = false;
   let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
-  const maj = (txt, pct) => { const t = document.getElementById('gvTxt'), b = document.getElementById('gvBar'); if(t) t.textContent = txt; if(b) b.style.width = pct + '%'; };
-  agSheet('gvProg', `<h3>Analyse des visages</h3>
-    <p class="ag-hint" style="margin:-4px 0 12px">Tout se fait sur ton appareil. Garde l'application ouverte : ça prend un peu de temps (environ une seconde par photo).</p>
-    <div style="height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden"><div id="gvBar" style="height:100%;width:0;background:var(--accent);transition:width .2s"></div></div>
-    <div class="ag-hint" id="gvTxt" style="margin-top:10px">Préparation...</div>
-    <button class="btn-secondary" style="width:100%;margin-top:14px" onclick="GV.stop=true">Arrêter</button>`);
+  const maj = (txt, pct) => gvtBarre({ k: 'gv', titre: 'Analyse des visages', pct: Math.round(pct), texte: txt, boutons: [['Arrêter', 'GV.stop=true']] });
+  maj('Préparation... Garde l\'application ouverte.', 1);
   try {
     maj('Chargement du module des visages...', 2);
     await gvCharger();
@@ -146,16 +186,19 @@ async function gvLancer(code, opts){
     const liste = ((await galApi(q + '/photos')).photos || []).filter(f => /\.(jpe?g|png|webp)$/i.test(f));
     if(!liste.length) throw new Error('Cette galerie n\'a pas encore de photos');
     let anciens = []; try { anciens = (await galApi(q + '/analyse')).personnes || []; } catch(e){}
-    const items = []; let ratees = 0;
+    const items = []; let ratees = 0, faitsAvant = 0;
+    const sauve = await gvtGet('gv', code), deja = new Map(); ((sauve && sauve.faits) || []).forEach(x => deja.set(x.fichier, x));
     for(let i = 0; i < liste.length; i++){
       if(GV.stop) throw Object.assign(new Error('Arrêté'), { arret: true });
-      maj(`Photo ${i + 1} sur ${liste.length}`, 5 + Math.round(i / liste.length * 88));
+      maj(`Photo ${i + 1} sur ${liste.length}${deja.size ? ' (reprise)' : ''}. Garde l'application ouverte.`, 5 + Math.round(i / liste.length * 88));
+      if(deja.has(liste[i])){ items.push(deja.get(liste[i])); continue; }
       try {
         const r = await fetch(galApiBase() + q + '/image/' + encodeURIComponent(liste[i]), { headers: { 'x-admin-password': galPwd } });
         if(!r.ok) throw new Error('lecture ' + r.status);
         const a = await gvPhoto(await gvImage(await r.blob()));
         items.push({ fichier: liste[i], faces: a.faces, plan: a.plan, o: a.o, nb: a.nb });
       } catch(e){ ratees++; items.push({ fichier: liste[i], faces: [], plan: 'sans', o: 'h', nb: false }); }
+      if(++faitsAvant % 8 === 0) await gvtSave('gv', code, { total: liste.length, faits: items });
       await gvAttente();
     }
     if(ratees > liste.length / 2) throw new Error('Impossible de lire les photos de cette galerie');
@@ -163,11 +206,12 @@ async function gvLancer(code, opts){
     const res = gvGrouper(items, anciens);
     maj('Envoi du résultat...', 98);
     await galApi(q + '/analyse', { method: 'PUT', json: res });
-    agCloseSheet('gvProg');
+    await gvtDel('gv', code); gvtBarre();
     agToast(res.personnes.length ? `${res.personnes.length} personne${res.personnes.length > 1 ? 's' : ''} reconnue${res.personnes.length > 1 ? 's' : ''}` : 'Analyse terminée : aucune personne ne revient sur plusieurs photos');
   } catch(e){
-    agCloseSheet('gvProg');
-    if(!e.arret) alert('Analyse impossible : ' + (e.message || e)); else agToast('Analyse arrêtée');
+    gvtBarre();
+    if(e.arret) await gvtDel('gv', code);
+    if(!e.arret) alert('Analyse impossible : ' + (e.message || e) + '\nCe qui est déjà fait est gardé : tu pourras reprendre.'); else agToast('Analyse arrêtée');
   } finally {
     GV.enCours = false; try { if(wake) wake.release(); } catch(e){}
   }
@@ -233,5 +277,6 @@ async function gvSupprimer(code){
   const st = document.createElement('style');
   st.textContent = '.gv-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}.gv-v{width:56px;height:56px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.1);flex:0 0 56px}.gv-v img{width:100%;height:100%;object-fit:cover;display:block}' +
     '.gv-row input{margin:0}.gv-n{font-size:.8rem;opacity:.65}.gv-fus{margin:6px 0 0;font-size:.85rem;padding:6px}.gv-vs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}.gv-vs img{width:44px;height:44px;border-radius:50%;object-fit:cover}';
+  st.textContent += '.gvt-barre{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));z-index:100000;max-width:520px;margin:0 auto;padding:12px 14px;border-radius:16px;background:var(--card,#1c1c1e);color:var(--text,#fff);border:1px solid rgba(128,128,128,.35);box-shadow:0 8px 28px rgba(0,0,0,.5)}.gvt-l{display:flex;justify-content:space-between;gap:8px}.gvt-f{height:10px;border-radius:6px;background:rgba(128,128,128,.3);overflow:hidden;margin:8px 0}.gvt-f i{display:block;height:100%;background:var(--accent,#c9a96a);transition:width .2s}.gvt-b{display:flex;align-items:center;gap:8px}.gvt-x{flex:1;font-size:.8rem;opacity:.75}.gvt-b button{padding:7px 12px;border-radius:10px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font:inherit;font-size:.85rem}';
   document.head.appendChild(st);
 })();

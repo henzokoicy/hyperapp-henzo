@@ -270,12 +270,8 @@ async function gtLancer(code){
   const g = (typeof galList !== 'undefined' ? galList : []).find(x => x.code === code);
   GT.enCours = true; GT.stop = false; GT.code = code; GT.dossier = g ? g.dossier : '';
   let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
-  const maj = (t, p) => { const a = document.getElementById('gtTxt'), b = document.getElementById('gtBar'); if(a) a.textContent = t; if(b) b.style.width = p + '%'; };
-  agSheet('gtProg', `<h3>Tri des photos</h3>
-    <p class="ag-hint" style="margin:-4px 0 12px">Je regarde chaque photo : netteté, lumière, yeux, sourire, pose, cadrage. Tout se fait sur ton appareil. Garde l'application ouverte.</p>
-    <div style="height:10px;border-radius:6px;background:rgba(128,128,128,.25);overflow:hidden"><div id="gtBar" style="height:100%;width:0;background:var(--accent);transition:width .2s"></div></div>
-    <div class="ag-hint" id="gtTxt" style="margin-top:10px">Préparation...</div>
-    <button class="btn-secondary" style="width:100%;margin-top:14px" onclick="GT.stop=true">Arrêter</button>`);
+  const maj = (t, p) => gvtBarre({ k: 'gt', titre: 'Tri des photos', pct: Math.round(p), texte: t, boutons: [['Arrêter', 'GT.stop=true']] });
+  maj('Préparation... Garde l\'application ouverte.', 1);
   try {
     maj('Chargement du module...', 2);
     await gtCharger();
@@ -283,10 +279,12 @@ async function gtLancer(code){
     const liste = ((await galApi(q + '/photos')).photos || []).filter(f => /\.(jpe?g|png|webp)$/i.test(f));
     if(!liste.length) throw new Error('Cette galerie n\'a pas encore de photos');
     let ancien = {}; try { ancien = (await galApi(q + '/tri')).photos || {}; } catch(e){}
-    const items = []; let rates = 0;
+    const items = []; let rates = 0, nouv = 0;
+    const sauve = await gvtGet('gt', code), deja = new Map(); ((sauve && sauve.faits) || []).forEach(x => deja.set(x.f, x));
     for(let i = 0; i < liste.length; i++){
       if(GT.stop) throw Object.assign(new Error('Arrêté'), { arret: true });
-      maj(`Photo ${i + 1} sur ${liste.length}`, 4 + Math.round(i / liste.length * 88));
+      maj(`Photo ${i + 1} sur ${liste.length}${deja.size ? ' (reprise)' : ''}. Garde l'application ouverte.`, 4 + Math.round(i / liste.length * 88));
+      if(deja.has(liste[i])){ items.push(deja.get(liste[i])); continue; }
       const it = { f: liste[i], s: 0, l: '', r: '', e: 0, col: null, dh: '' };
       try {
         const r = await fetch(galApiBase() + q + '/image/' + encodeURIComponent(liste[i]), { headers: { 'x-admin-password': galPwd } });
@@ -295,6 +293,7 @@ async function gtLancer(code){
         it.s = gtNoter(m); it.s0 = it.s; it.x = gtMesures(m).map(v => Math.round(v * 100)); it.col = m.col; it.dh = m.dh; it.info = { yeux: m.visages.length ? Math.round(100 * m.visages.reduce((a, v) => a + v.yeuxOuverts, 0) / m.visages.length) : null, sourire: m.visages.length ? Math.round(100 * Math.max(...m.visages.map(v => v.heureux))) : null, nett: Math.round(m.nett * 100) };
       } catch(e){ rates++; it.col = new Array(72).fill(0.5); it.dh = ''; }
       items.push(it);
+      if(++nouv % 8 === 0) await gvtSave('gt', code, { total: liste.length, faits: items });
       await new Promise(r => setTimeout(r, 0));
     }
     if(rates > liste.length / 2) throw new Error('Impossible de lire les photos de cette galerie');
@@ -307,11 +306,12 @@ async function gtLancer(code){
     Object.keys(ancien).forEach(f => { const it = items.find(x => x.f === f); if(it && ancien[f] && ancien[f].e !== undefined && Object.keys(ancien).length === items.length) it.e = ancien[f].e ? 1 : 0; });
     GT.items = items;
     await gtSauver(true);
-    agCloseSheet('gtProg');
+    await gvtDel('gt', code); gvtBarre();
     gtOuvrir(code);
   } catch(e){
-    agCloseSheet('gtProg');
-    if(!e.arret) alert('Tri impossible : ' + (e.message || e)); else agToast('Tri arrêté');
+    gvtBarre();
+    if(e.arret) await gvtDel('gt', code);
+    if(!e.arret) alert('Tri impossible : ' + (e.message || e) + '\nCe qui est déjà fait est gardé : tu pourras reprendre.'); else agToast('Tri arrêté');
   } finally {
     GT.enCours = false; try { if(wake) wake.release(); } catch(e){}
   }

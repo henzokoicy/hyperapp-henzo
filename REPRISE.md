@@ -615,3 +615,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Serveur galerie-clients : `nettoyerTri` garde `x` (8 valeurs 0-100) par photo.
 - Versions : galerie-tri v2, galerie.js v19, argent.js v177.
 - Non vérifié : qualité réelle du tri sur de grosses galeries, profil appris seulement sur l'appareil utilisé.
+
+## 88. Barre d'analyse au premier plan + reprise après actualisation
+- Visages et tri n'ouvrent plus une fenêtre : une barre fixe en haut (`#gvtBarre`, `gvtBarre()` dans galerie-visages.js, z-index 100000) reste visible tout le temps.
+- Le travail fait est gardé dans IndexedDB `henzo-galerie-analyse` (`gvtSave/gvtGet/gvtDel`, toutes les 8 photos, valable 24 h). Au rechargement, `gvtInterrompues()` affiche « Analyse interrompue — Reprendre / Abandonner »; la reprise ne relit que les photos manquantes.
+- Arrêter = abandon (tâche effacée). Erreur = tâche gardée. `beforeunload` demande confirmation pendant une analyse.
+- Versions : galerie-visages v4, galerie-tri v3, galerie.js v20, argent.js v178.

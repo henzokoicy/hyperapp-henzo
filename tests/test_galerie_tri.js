@@ -127,7 +127,11 @@ const srv = http.createServer((q, r) => {
   t('vrais visages : notes entre 0 et 100', r7.every(x => x.s >= 0 && x.s <= 100));
   t('vrais visages : yeux et sourire mesurés (valeurs 0 à 100)', r7.every(x => x.y.every(v => v >= 0 && v <= 100) && x.h.every(v => v >= 0 && v <= 100)));
   // 8) analyse complète d'une galerie, envoi conforme au serveur, étoiles, ordre
+  await pg.evaluate(() => { window.__barres = []; const o = window.gvtBarre; window.gvtBarre = x => { window.__barres.push(x ? { k: x.k, pct: x.pct } : null); return o(x); }; });
   await pg.evaluate(() => gtLancer('C1'));
+  const barT = await pg.evaluate(() => window.__barres);
+  t('tri : barre de progression au premier plan', barT.filter(b => b && b.k === 'gt').length >= 3 && barT[barT.length - 1] === null);
+  t('tri : tâche effacée à la fin', await pg.evaluate(async () => (await gvtGet('gt', 'C1')) === null));
   await pg.waitForSelector('#gtTri', { timeout: 60000 });
   const tri = puts[puts.length - 1];
   t('tri envoyé au serveur', !!tri && Object.keys(tri.photos).length === 4);
