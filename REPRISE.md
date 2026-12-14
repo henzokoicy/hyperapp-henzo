@@ -648,3 +648,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Tests : `test_partage_serveur.js` (vrai serveur + faux stockage, nécessite `npm install` dans galerie-clients), `test_partage_client.js`, `tests/test_galerie_photos.js` (Super App).
 - Versions : galerie.js v24, argent.js v182, client app.js v13.
 - Non vérifié : le glisser au doigt sur un vrai téléphone (testé à la souris), Render/Supabase/R2 en vrai.
+
+## 93. Analyse des photos du studio sans IA (gratuit, sans limite)
+- **Constat** : l'analyse des photos du studio passait par Gemini (seul à bien voir les photos), souvent « à la limite ». Henzo veut du gratuit, sans paiement.
+- **Fait** : `studio-local.js` (v1, chargé par argent.js après studio.js) remplace `stAnalyser` : même moteur que le tri des galeries (`gtMesurer`, `gtMesures`, `gtNoter` de galerie-tri.js) → fiche par photo (netteté, lumière, sourire, cadrage, note /10), 1re photo conseillée, ordre, statut WhatsApp (2 meilleures), photos écartées (yeux fermés, floue, sombre, doublon) en gardant au moins la moitié. Si le moteur local échoue (modèles introuvables), repli sur l'ancienne analyse par IA (`stAnalyserIA`). L'IA ne sert plus qu'aux textes (relais Gemini/Groq/Mistral/DeepSeek déjà en place, ia.js).
+- **Serveur galerie** (galerie-clients bd05216) : `/photo/...?v=thumb|medium` renvoie l'image directement (pas de redirection) si la demande vient de la Super App (CORS) : la redirection vers le stockage faisait échouer « Les photos n'ont pas pu être lues ».
+- Test : `tests/test_studio_local.js` (17). `?v=` : studio.js 13, argent.js 183.
+- À proposer ensuite : clés gratuites Groq + Mistral dans Réglages IA (le relais existe déjà).

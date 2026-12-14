@@ -949,14 +949,14 @@ function stBadges(a){
 }
 function stStepAnalyse(){
   const A = ST.analyse, sel = stSel();
-  if(ST.busy === 'analyse') return `<div class="st-card"><div class="st-wait"><div class="mk-typing"><span></span><span></span><span></span></div><b style="color:var(--text)">L'IA regarde tes ${Math.min(sel.length, 8)} photos...</b>Sourire, lumière, netteté, cadrage. Ça prend 10 à 30 secondes.</div></div>${stFoot('Patiente...', { disabled: true })}`;
-  if(!A) return `<div class="st-card"><h3>${agIcon('sparkles', 18)} Analyse des photos</h3><p>L'IA te dit quelle photo mettre en premier, dans quel ordre publier, laquelle garder pour le statut WhatsApp, et celles à ne pas publier.</p>
+  if(ST.busy === 'analyse') return `<div class="st-card"><div class="st-wait"><div class="mk-typing"><span></span><span></span><span></span></div><b style="color:var(--text)">Le studio regarde tes ${Math.min(sel.length, 8)} photos...</b>Sourire, lumière, netteté, cadrage. Ça prend 10 à 30 secondes.</div></div>${stFoot('Patiente...', { disabled: true })}`;
+  if(!A) return `<div class="st-card"><h3>${agIcon('sparkles', 18)} Analyse des photos</h3><p>Le studio te dit quelle photo mettre en premier, dans quel ordre publier, laquelle garder pour le statut WhatsApp, et celles à ne pas publier.</p>
       <button class="btn-primary" style="width:100%" ${sel.length ? '' : 'disabled'} onclick="stAnalyser()">Analyser mes ${Math.min(sel.length, 8)} photos</button></div>${stFoot('Continuer sans analyse', { action: 'stGoStep(3)' })}`;
   const P = k => ST.photos.find(p => p.k === k);
   const first = A.premiere && P(A.premiere.k);
   const all = Object.keys(A.photos).map(k => [P(k), A.photos[k]]).filter(x => x[0]).sort((a, b) => (b[1].note || 0) - (a[1].note || 0));
   return `${first ? `<div class="st-card"><div class="st-best">${stImgTag(first)}<div><div class="st-kicker">À mettre en premier</div><b>Photo n°1 conseillée</b><p>${stE(A.premiere.raison || '')}</p>${stBadges(A.photos[first.k])}</div></div></div>` : ''}
-    <div class="st-card"><h3>${agIcon('star', 17)} Ordre de la publication</h3><p style="margin-bottom:4px">L'IA a rangé tes photos. Tu peux encore changer à l'étape Photos.</p>
+    <div class="st-card"><h3>${agIcon('star', 17)} Ordre de la publication</h3><p style="margin-bottom:4px">Le studio a rangé tes photos. Tu peux encore changer à l'étape Photos.</p>
       <div class="st-mini">${sel.map((p, i) => `<div>${stImgTag(p)}<i>${i + 1}</i></div>`).join('')}</div>
       ${ST.avantIA ? `<button class="st-link" style="margin-top:10px" onclick="stRevenirOrdre()">Revenir à mon ordre</button>` : ''}</div>
     ${A.statut.length ? `<div class="st-card"><h3>${agIcon('chat', 17)} Pour le statut WhatsApp</h3><div class="st-mini">${A.statut.map(P).filter(Boolean).map(p => `<div>${stImgTag(p)}</div>`).join('')}</div></div>` : ''}
