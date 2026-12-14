@@ -608,3 +608,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - « Qui est qui ? » : menu « Même personne que… » par ligne, fusion des identifiants dans `ph.f` et recalcul de `n` (`galerie-visages.js` v3).
 - Versions : galerie-apercu v3, galerie-visages v3, galerie.js v18, argent.js v176. Client : styles-galerie.css v2, extras.js v3.
 - Non vérifié : rendu réel sur téléphone, Render en ligne.
+
+## 87. Tri : pose, cadrage, apprentissage des goûts (gratuit)
+- `galerie-tri.js` v2 : tête penchée et bouche ouverte sans sourire pénalisées (`penche`, `bouche`, `pose`), note de groupe = 60% moyenne + 40% le moins bon visage, placement des visages (tiers/centre, `gtPlace`), 8 mesures par photo (`gtMesures`).
+- Apprentissage : à chaque validation d'étoiles (bouton Enregistrer ou Mettre en haut), `gtApprendre` compare étoilées / autres (min 3 de chaque), profil dans localStorage `gt_profil`, bonus max ±15 points (`gtAjust`, `gtReajuster`). `s0` = note de base (sauvée), `s` = note ajustée. Bouton « Oublier mes goûts » dans le menu.
+- Serveur galerie-clients : `nettoyerTri` garde `x` (8 valeurs 0-100) par photo.
+- Versions : galerie-tri v2, galerie.js v19, argent.js v177.
+- Non vérifié : qualité réelle du tri sur de grosses galeries, profil appris seulement sur l'appareil utilisé.

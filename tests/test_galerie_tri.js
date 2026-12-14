@@ -53,6 +53,45 @@ const srv = http.createServer((q, r) => {
   t('note : visage coupé pénalisé', r3.bon > r3.coupe);
   t('note : sourire mieux noté que visage fermé/triste', r3.bon > r3.triste);
   t('note : entre 0 et 100', [r3.bon, r3.ferme, r3.sans].every(x => x >= 0 && x <= 100));
+  // 3b) pose, groupe, cadrage
+  const r3b = await pg.evaluate(() => {
+    const v = (o) => Object.assign({ h: 100, zone: { x: .4, y: .3, w: .2, h: .3 }, yeuxOuverts: 1, heureux: .9, emotion: .9, profil: 0, coupe: false, penche: 0, bouche: 0, pose: 1 }, o);
+    const note = (vs, extra) => { vs.forEach(x => { x.note = (.45 * x.yeuxOuverts + .30 * x.emotion + .15 * (1 - x.profil) + .10) * (.8 + .2 * x.pose); }); return gtNoter(Object.assign({ nett: .8, lum: .8, visages: vs, hMax: .4 }, extra || {})); };
+    const bon = note([v({})]);
+    return {
+      bon, penche: note([v({ penche: 1, pose: .5 })]), bouche: note([v({ bouche: 1, pose: .4 })]),
+      groupeOk: note([v({}), v({}), v({})]), groupe1mal: note([v({}), v({}), v({ yeuxOuverts: .5, emotion: .2, pose: .4 })]),
+      centre: gtPlace([v({})]), coin: gtPlace([v({ zone: { x: .0, y: .0, w: .1, h: .1 } })]),
+      m: gtMesures({ nett: .8, lum: .7, visages: [v({ note: .9 })], hMax: .4 }).length
+    };
+  });
+  t('pose : tête penchée un peu moins bien notée', r3b.bon > r3b.penche);
+  t('pose : bouche ouverte sans sourire moins bien notée', r3b.bon > r3b.bouche);
+  t('groupe : un seul visage moins bon baisse la note', r3b.groupeOk > r3b.groupe1mal + 3);
+  t('cadrage : visage bien placé > visage dans le coin', r3b.centre > r3b.coin + .3);
+  t('8 mesures par photo', r3b.m === 8);
+  // 3c) apprentissage des goûts
+  const r3c = await pg.evaluate(() => {
+    localStorage.removeItem('gt_profil');
+    const mk = (f, e, x) => ({ f, e, s: 50, s0: 50, x });
+    const items = [];
+    for (let i = 0; i < 4; i++) items.push(mk('a' + i, 1, [50, 50, 50, 95, 50, 50, 50, 50]));
+    for (let i = 0; i < 4; i++) items.push(mk('b' + i, 0, [50, 50, 50, 10, 50, 50, 50, 50]));
+    const neuf1 = mk('n1', 0, [50, 50, 50, 95, 50, 50, 50, 50]), neuf2 = mk('n2', 0, [50, 50, 50, 10, 50, 50, 50, 50]);
+    const avant = gtApprendre([mk('z', 1, [1, 2, 3, 4, 5, 6, 7, 8]), mk('y', 0, [1, 2, 3, 4, 5, 6, 7, 8])], 'C');
+    const ok = gtApprendre(items, 'C');
+    const encore = gtApprendre(items, 'C');
+    gtReajuster([neuf1, neuf2]);
+    const g = gtGouts();
+    const p = gtProfil();
+    return { avant, ok, encore, plus: neuf1.s, moins: neuf2.s, g, n: p.n, borne: Math.max(neuf1.s - 50, 50 - neuf2.s) };
+  });
+  t('apprentissage : refusé si pas assez d\'étoiles', r3c.avant === false);
+  t('apprentissage : appris avec 4 étoilées + 4 autres', r3c.ok === true && r3c.n === 1);
+  t('apprentissage : pas deux fois la même validation', r3c.encore === false);
+  t('apprentissage : photo avec plus de sourire gagne des points', r3c.plus > r3c.moins + 5);
+  t('apprentissage : bonus limité à 15 points', r3c.borne <= 15);
+  t('apprentissage : goût décrit (sourire)', r3c.g.includes('plus de sourire'));
   // 4) rafales : photos presque identiques regroupées, la meilleure gagne
   const r4 = await pg.evaluate(() => {
     const col = v => new Array(72).fill(v);

@@ -91,9 +91,15 @@ function gtVisage(f, W, H){
   const nez = L.getNose()[3], yg = L.getLeftEye(), yd = L.getRightEye();
   const milieu = (yg[0].x + yd[3].x) / 2, large = Math.abs(yd[3].x - yg[0].x) || 1;
   const profil = gtCl(Math.abs(nez.x - milieu) / large / 0.35);   // 0 = de face, 1 = de profil
+  const yl = yg[0], yr = yd[3];
+  const penche = gtCl(Math.abs(Math.atan2(yr.y - yl.y, yr.x - yl.x)) * 180 / Math.PI / 25);   // 0 = tête droite, 1 = très penchée
+  const bo = L.getMouth(), dm = (a, c) => Math.hypot(a.x - c.x, a.y - c.y);
+  const ouv = bo.length >= 20 ? dm(bo[14], bo[18]) / (dm(bo[12], bo[16]) || 1) : 0;
+  const bouche = heureux > 0.5 ? 0 : gtCl((ouv - 0.18) / 0.3);                                  // bouche ouverte sans sourire (en train de parler)
   const coupe = b.x < -b.width * 0.02 || b.y < -b.height * 0.02 || b.x + b.width > W * 1.02 || b.y + b.height > H * 1.02;
-  const note = 0.45 * yeuxOuverts + 0.30 * emotion + 0.15 * (1 - profil) + 0.10 * (coupe ? 0 : 1);
-  return { h: b.height, zone: { x: b.x / W, y: b.y / H, w: b.width / W, h: b.height / H }, yeuxOuverts, heureux, emotion, profil, coupe, note };
+  const pose = (1 - 0.5 * penche) * (1 - 0.6 * bouche);
+  const note = (0.45 * yeuxOuverts + 0.30 * emotion + 0.15 * (1 - profil) + 0.10 * (coupe ? 0 : 1)) * (0.8 + 0.2 * pose);
+  return { penche, bouche, pose, h: b.height, zone: { x: b.x / W, y: b.y / H, w: b.width / W, h: b.height / H }, yeuxOuverts, heureux, emotion, profil, coupe, note };
 }
 
 async function gtCharger(){
@@ -118,17 +124,80 @@ async function gtMesurer(blob){
 }
 
 // ---------- La note ----------
+// Placement des visages : proches d'un tiers de l'image ou du centre = mieux cadré (0 à 1)
+function gtPlace(vs){
+  const z = vs.filter(v => v.zone);
+  if(!z.length) return 1;
+  const cx = z.reduce((a, v) => a + v.zone.x + v.zone.w / 2, 0) / z.length, cy = z.reduce((a, v) => a + v.zone.y + v.zone.h / 2, 0) / z.length;
+  const pts = [[1 / 3, 1 / 3], [2 / 3, 1 / 3], [1 / 3, 2 / 3], [2 / 3, 2 / 3], [0.5, 0.45]];
+  const d = Math.min(...pts.map(q => Math.hypot(cx - q[0], cy - q[1])));
+  return gtCl(1 - d / 0.4);
+}
+// Les 8 mesures de la photo (0 à 1), utilisées pour la note et pour apprendre tes goûts
+function gtMesures(m){
+  const vs = m.visages || [];
+  const moy = k => vs.length ? vs.reduce((a, v) => a + (v[k] === undefined ? 1 : v[k]), 0) / vs.length : 0.5;
+  const mini = k => vs.length ? Math.min(...vs.map(v => v[k] === undefined ? 1 : v[k])) : 0.5;
+  let cad = 1;
+  if(vs.length) cad = vs.some(v => v.coupe) ? 0.45 : (m.hMax < 0.07 ? 0.6 : 1);
+  cad *= 0.75 + 0.25 * gtPlace(vs);
+  const moyN = vs.length ? vs.reduce((a, v) => a + v.note, 0) / vs.length : 0.5;
+  const minN = vs.length ? Math.min(...vs.map(v => v.note)) : 0.5;
+  return [m.nett, m.lum, mini('yeuxOuverts'), moy('emotion'), 1 - moy('profil'), moy('pose'), cad, vs.length > 1 ? minN : moyN].map(x => gtCl(x));
+}
 function gtNoter(m){
   const nett = m.nett, lum = m.lum;
-  let cadrage = 1;
-  if(m.visages.length){
-    cadrage = m.visages.some(v => v.coupe) ? 0.45 : (m.hMax < 0.07 ? 0.6 : 1);
-    const fv = m.visages.reduce((a, v) => a + v.note, 0) / m.visages.length;
-    let f = fv;
-    if(m.visages.some(v => v.yeuxOuverts < 0.25)) f *= 0.6;           // un visage principal a les yeux fermés
-    return Math.round(100 * (0.28 * nett + 0.17 * lum + 0.45 * f + 0.10 * cadrage));
+  const vs = m.visages || [];
+  let cad = 1;
+  if(vs.length) cad = vs.some(v => v.coupe) ? 0.45 : (m.hMax < 0.07 ? 0.6 : 1);
+  cad *= 0.75 + 0.25 * gtPlace(vs);
+  if(vs.length){
+    const moy = vs.reduce((a, v) => a + v.note, 0) / vs.length;
+    let f = vs.length > 1 ? 0.6 * moy + 0.4 * Math.min(...vs.map(v => v.note)) : moy;   // en groupe, le moins bien compte aussi
+    if(vs.some(v => v.yeuxOuverts < 0.25)) f *= 0.6;                  // un visage principal a les yeux fermés
+    return Math.round(100 * (0.28 * nett + 0.17 * lum + 0.45 * f + 0.10 * cad));
   }
-  return Math.round(100 * (0.5 * nett + 0.3 * lum + 0.2 * cadrage));
+  return Math.round(100 * (0.5 * nett + 0.3 * lum + 0.2 * cad));
+}
+
+// ---------- Apprendre tes goûts (gratuit, sur ton appareil) ----------
+// À chaque fois que tu valides tes étoiles, on compare les photos étoilées aux autres :
+// plus de sourires ? plus de lumière ? Ces écarts deviennent un petit bonus (jamais plus de 15 points).
+const GT_CLES = ['netteté', 'lumière', 'yeux ouverts', 'sourire', 'visage de face', 'pose', 'cadrage', 'groupe'];
+function gtProfil(){ try { const p = JSON.parse(localStorage.getItem('gt_profil') || 'null'); if(p && Array.isArray(p.b) && p.b.length === 8) return p; } catch(e){} return { b: new Array(8).fill(0), n: 0, sig: '' }; }
+function gtProfilSave(p){ try { localStorage.setItem('gt_profil', JSON.stringify(p)); } catch(e){} }
+function gtAjust(it, p){
+  p = p || gtProfil();
+  if(!p.n || !it.x || it.x.length !== 8) return 0;
+  const tot = Math.max(0.3, p.b.reduce((a, v) => a + Math.abs(v), 0));
+  const a = 20 * p.b.reduce((s, v, k) => s + v * (it.x[k] / 100 - 0.5), 0) / tot;
+  return Math.max(-15, Math.min(15, a));
+}
+function gtReajuster(items){
+  const p = gtProfil();
+  items.forEach(it => { if(it.s0 === undefined) it.s0 = it.s; it.s = Math.max(0, Math.min(100, Math.round(it.s0 + gtAjust(it, p)))); });
+}
+function gtApprendre(items, code){
+  const a = items.filter(it => it.e && it.x && it.x.length === 8), b = items.filter(it => !it.e && it.x && it.x.length === 8);
+  if(a.length < 3 || b.length < 3) return false;
+  const sig = (code || '') + ':' + items.filter(it => it.e).map(it => it.f).sort().join('|');
+  const p = gtProfil();
+  if(p.sig === sig) return false;
+  const moy = l => { const o = new Array(8).fill(0); l.forEach(it => it.x.forEach((v, k) => { o[k] += v / 100 / l.length; })); return o; };
+  const ma = moy(a), mb = moy(b);
+  const d = ma.map((v, k) => v - mb[k]);
+  const poids = p.n ? 0.5 : 1;                       // les nouveaux choix pèsent autant que l'ancien profil
+  p.b = p.b.map((v, k) => Math.round((v * (1 - poids) + d[k] * poids) * 1000) / 1000);
+  p.n++; p.sig = sig;
+  gtProfilSave(p);
+  gtReajuster(items);
+  return true;
+}
+function gtGouts(){
+  const p = gtProfil();
+  if(!p.n) return '';
+  const g = p.b.map((v, k) => [GT_CLES[k], v]).filter(x => Math.abs(x[1]) >= 0.04).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 3);
+  return g.length ? g.map(x => (x[1] > 0 ? 'plus de ' : 'moins de ') + x[0]).join(', ') : 'pas encore de préférence nette';
 }
 
 // ---------- Rafales (photos presque identiques proches dans la galerie) ----------
@@ -203,7 +272,7 @@ async function gtLancer(code){
   let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
   const maj = (t, p) => { const a = document.getElementById('gtTxt'), b = document.getElementById('gtBar'); if(a) a.textContent = t; if(b) b.style.width = p + '%'; };
   agSheet('gtProg', `<h3>Tri des photos</h3>
-    <p class="ag-hint" style="margin:-4px 0 12px">Je regarde chaque photo : netteté, lumière, yeux, sourire, cadrage. Tout se fait sur ton appareil. Garde l'application ouverte.</p>
+    <p class="ag-hint" style="margin:-4px 0 12px">Je regarde chaque photo : netteté, lumière, yeux, sourire, pose, cadrage. Tout se fait sur ton appareil. Garde l'application ouverte.</p>
     <div style="height:10px;border-radius:6px;background:rgba(128,128,128,.25);overflow:hidden"><div id="gtBar" style="height:100%;width:0;background:var(--accent);transition:width .2s"></div></div>
     <div class="ag-hint" id="gtTxt" style="margin-top:10px">Préparation...</div>
     <button class="btn-secondary" style="width:100%;margin-top:14px" onclick="GT.stop=true">Arrêter</button>`);
@@ -223,13 +292,14 @@ async function gtLancer(code){
         const r = await fetch(galApiBase() + q + '/image/' + encodeURIComponent(liste[i]), { headers: { 'x-admin-password': galPwd } });
         if(!r.ok) throw new Error('lecture ' + r.status);
         const m = await gtMesurer(await r.blob());
-        it.s = gtNoter(m); it.col = m.col; it.dh = m.dh; it.info = { yeux: m.visages.length ? Math.round(100 * m.visages.reduce((a, v) => a + v.yeuxOuverts, 0) / m.visages.length) : null, sourire: m.visages.length ? Math.round(100 * Math.max(...m.visages.map(v => v.heureux))) : null, nett: Math.round(m.nett * 100) };
+        it.s = gtNoter(m); it.s0 = it.s; it.x = gtMesures(m).map(v => Math.round(v * 100)); it.col = m.col; it.dh = m.dh; it.info = { yeux: m.visages.length ? Math.round(100 * m.visages.reduce((a, v) => a + v.yeuxOuverts, 0) / m.visages.length) : null, sourire: m.visages.length ? Math.round(100 * Math.max(...m.visages.map(v => v.heureux))) : null, nett: Math.round(m.nett * 100) };
       } catch(e){ rates++; it.col = new Array(72).fill(0.5); it.dh = ''; }
       items.push(it);
       await new Promise(r => setTimeout(r, 0));
     }
     if(rates > liste.length / 2) throw new Error('Impossible de lire les photos de cette galerie');
     maj('Regroupement des rafales et des lieux...', 95);
+    gtReajuster(items);
     gtRafales(items);
     GT.lieux = gtLieux(items);
     // Les noms de lieux et les étoiles déjà choisis sont gardés pour les photos qui existaient déjà
@@ -247,7 +317,8 @@ async function gtLancer(code){
   }
 }
 async function gtSauver(silence){
-  const photos = {}; GT.items.forEach(it => { photos[it.f] = { s: it.s, l: it.l || '', r: it.r || '', e: it.e ? 1 : 0 }; });
+  const photos = {}; GT.items.forEach(it => { photos[it.f] = { s: it.s0 !== undefined ? it.s0 : it.s, l: it.l || '', r: it.r || '', e: it.e ? 1 : 0, x: it.x || undefined }; });
+  if(!silence) gtApprendre(GT.items, GT.code);
   try { await galApi('/api/admin/galeries/' + encodeURIComponent(GT.code) + '/tri', { method: 'PUT', json: { v: 1, lieux: GT.lieux, photos } }); if(!silence) agToast('Tri enregistré'); return true; }
   catch(e){ if(!silence) alert(e.message); return false; }
 }
@@ -261,7 +332,8 @@ async function gtOuvrir(code){
       const t = await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/tri');
       if(t.vide){ agToast('Pas encore de tri : lance l\'analyse d\'abord'); return; }
       GT.lieux = t.lieux || [];
-      GT.items = Object.entries(t.photos).map(([f, e]) => ({ f, s: e.s, l: e.l, r: e.r, e: e.e, gagnant: false, taille: 0 }));
+      GT.items = Object.entries(t.photos).map(([f, e]) => ({ f, s: e.s, s0: e.s, x: e.x, l: e.l, r: e.r, e: e.e, gagnant: false, taille: 0 }));
+      gtReajuster(GT.items);
       // rafales : le gagnant est la meilleure note du groupe
       const gr = {}; GT.items.forEach(it => { if(it.r) (gr[it.r] = gr[it.r] || []).push(it); });
       Object.values(gr).forEach(m => { const b = m.reduce((a, c) => c.s > a.s ? c : a, m[0]); m.forEach(it => { it.gagnant = it === b; it.taille = m.length; }); });
@@ -329,6 +401,7 @@ async function gtAppliquer(mode){
   if(!await agConfirm(phrase + ' Tu pourras toujours changer l\'ordre à la main ensuite.')) return;
   try {
     await galApi('/api/admin/galeries/' + encodeURIComponent(GT.code) + '/photos/ordre', { method: 'PUT', json: { ordre } });
+    gtApprendre(GT.items, GT.code);
     await gtSauver(true);
     if(typeof galOrder !== 'undefined' && galCurrent === GT.code){ galOrder = ordre.slice(); galOrderDirty = false; if(typeof galRenderPhotos === 'function') galRenderPhotos(); }
     agToast('Ordre de la galerie enregistré');
@@ -353,12 +426,14 @@ async function gtMenu(code){
   const vide = !t || t.vide;
   const nb = vide ? 0 : Object.keys(t.photos).length, et = vide ? 0 : Object.values(t.photos).filter(x => x.e).length;
   agSheet('gtMenu', `<h3>Trier les photos</h3>
-    <p class="ag-hint" style="margin:-4px 0 10px">${vide ? 'Je peux noter chaque photo (netteté, lumière, yeux, sourire, cadrage), repérer les rafales et regrouper les photos par lieu. Toi, tu choisis ensuite lesquelles passent en haut.' : `${nb} photos notées · ${et} étoilée${et > 1 ? 's' : ''} · ${(t.lieux || []).length} lieu${(t.lieux || []).length > 1 ? 'x' : ''}`}</p>
+    <p class="ag-hint" style="margin:-4px 0 10px">${vide ? 'Je peux noter chaque photo (netteté, lumière, yeux, sourire, pose, cadrage), repérer les rafales et regrouper les photos par lieu. Toi, tu choisis ensuite lesquelles passent en haut.' : `${nb} photos notées · ${et} étoilée${et > 1 ? 's' : ''} · ${(t.lieux || []).length} lieu${(t.lieux || []).length > 1 ? 'x' : ''}`}</p>
     ${vide ? '' : `<button class="btn-primary" onclick="agCloseSheet('gtMenu');gtOuvrir('${agEsc(code)}')">Voir et choisir mes photos</button>`}
     <button class="${vide ? 'btn-primary' : 'btn-secondary'}" style="margin-top:8px" onclick="agCloseSheet('gtMenu');gtLancer('${agEsc(code)}')">${agIcon('refresh', 15)} ${vide ? 'Analyser les photos' : 'Refaire l\'analyse'}</button>
     ${vide ? '' : `<button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="gtSupprimer('${agEsc(code)}')">Supprimer le tri</button>`}
-    <p class="ag-hint">Note : c'est une aide automatique, pas un juge. Elle repère les photos nettes, bien éclairées, où les yeux sont ouverts et où les gens sourient. La décision reste la tienne. Les clients voient seulement le filtre par lieu.</p>`);
+    ${gtProfil().n ? `<p class="ag-hint">J'apprends tes goûts (${gtProfil().n} validation${gtProfil().n > 1 ? 's' : ''}) : tu aimes ${agEsc(gtGouts())}. <a href="#" onclick="gtOublier();return false">Oublier mes goûts</a></p>` : '<p class="ag-hint">Quand tu valides tes étoiles, j\'apprends ce que tu aimes (sourires, lumière, cadrage...) pour mieux proposer la prochaine fois.</p>'}
+    <p class="ag-hint">Note : c'est une aide automatique, pas un juge. Elle repère les photos nettes, bien éclairées, bien cadrées, où les yeux sont ouverts, la tête droite et où les gens sourient. La décision reste la tienne. Les clients voient seulement le filtre par lieu.</p>`);
 }
+function gtOublier(){ try { localStorage.removeItem('gt_profil'); } catch(e){} agCloseSheet('gtMenu'); agToast('Goûts oubliés'); }
 async function gtSupprimer(code){
   if(!await agConfirm('Supprimer le tri ? Les notes, étoiles et lieux seront effacés (l\'ordre des photos ne change pas).')) return;
   try { await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/tri', { method: 'DELETE' }); GT.items = []; GT.lieux = []; agCloseSheet('gtMenu'); agToast('Tri supprimé'); }
