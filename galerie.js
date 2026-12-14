@@ -568,27 +568,12 @@ async function galShowTab(t){
 
 // Envoi des photos par petits paquets (plus fiable avec une connexion mobile)
 async function galUpload(code, files){
+  // Envoi fiable (galerie-envoi.js) : file d'attente gardée sur le téléphone, reprise après coupure, barre toujours visible
   files = [...(files || [])];
   if(!files.length) return;
-  const up = document.getElementById('galUp');
-  const total = files.length; let done = 0, errs = 0;
-  const show = () => { if(up) up.innerHTML = `<div class="ag-list" style="padding:14px"><div style="display:flex;justify-content:space-between;color:var(--text);font-weight:600"><span>Envoi des photos</span><span>${done} / ${total}</span></div><div class="ag-bar"><i style="width:${Math.round(done / total * 100)}%"></i></div>${errs ? `<div class="ag-hint warn">${errs} photo(s) non envoyée(s)</div>` : ''}</div>`; };
-  show();
-  for(let i = 0; i < files.length; i += 4){
-    const fd = new FormData();
-    files.slice(i, i + 4).forEach(f => fd.append('photos', f));
-    try {
-      const r = await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/photos', { method: 'POST', body: fd });
-      done += (r.nb || 0); errs += (r.erreurs || []).length;
-    } catch(e){ errs += Math.min(4, files.length - i); }
-    show();
-  }
-  agToast(`${done} photo${done > 1 ? 's' : ''} ajoutée${done > 1 ? 's' : ''}`);
-  setTimeout(() => { if(up) up.innerHTML = ''; }, 2500);
-  document.getElementById('galFiles').value = '';
-  galShowTab('photos');
-  // Après l'envoi : on repère les visages tout de suite (une seule fois), pour que le client retrouve ses photos facilement
-  if(done > 0 && typeof gvLancer === 'function') setTimeout(() => gvLancer(code), 2600);
+  if(typeof guAjouter !== 'function'){ agToast('Un instant, chargement...'); return; }
+  await guAjouter(code, files);
+  const inp = document.getElementById('galFiles'); if(inp) inp.value = '';
 }
 async function galDelPhoto(code, f){
   if(!await agConfirm('Supprimer cette photo de la galerie ?')) return;
@@ -1110,3 +1095,4 @@ async function galTestPush(){
 
 // Reconnaissance des visages (fichier galerie-visages.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=2'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=1'; document.body.appendChild(sc); })();
