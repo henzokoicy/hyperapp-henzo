@@ -24,7 +24,7 @@ function galApercuMaj(p){
   let o; try { o = galOptsLire(p); } catch(e){ return; }
   const th = GAL_THEMES.find(t => t[0] === o.theme) || GAL_THEMES[0];
   const bg = th[2], fg = th[3];
-  const sombre = !['clair', 'creme', 'rose', 'vert'].includes(th[0]);
+  const sombre = !GAL_CLAIRS.includes(th[0]);
   const ligne = sombre ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.12)';
   const d = GAP[p] || { dossier: '', photos: [], cover: '' };
   const titre = (document.getElementById('galTitre')?.value || document.getElementById('galNom')?.value || document.getElementById('gaTitre')?.value || '').trim() || 'Titre de la galerie';
@@ -41,9 +41,15 @@ function galApercuMaj(p){
     mosaique: `<div class="gap-mos">${Array.from({ length: n }, (_, i) => `<div class="gap-t" style="aspect-ratio:${[3 / 4, 1, 4 / 3, 2 / 3, 1, 3 / 4, 4 / 3, 1, 2 / 3][i]}">${tuile(i)}</div>`).join('')}</div>`,
     grille: `<div class="gap-gri">${Array.from({ length: n }, (_, i) => `<div class="gap-t" style="aspect-ratio:1">${tuile(i)}</div>`).join('')}</div>`,
     grand: `<div class="gap-gr1">${Array.from({ length: 3 }, (_, i) => `<div class="gap-t" style="aspect-ratio:3/2">${tuile(i)}</div>`).join('')}</div>`,
-    histoire: `<div class="gap-his">${Array.from({ length: 3 }, (_, i) => `<div class="gap-t" style="aspect-ratio:4/5">${tuile(i)}</div>`).join('')}</div>`
+    histoire: `<div class="gap-his">${Array.from({ length: 3 }, (_, i) => `<div class="gap-t" style="aspect-ratio:4/5">${tuile(i)}</div>`).join('')}</div>`,
+    magazine: `<div class="gap-mag">${Array.from({ length: 6 }, (_, i) => `<div class="${i % 5 === 0 ? 'gap-pl' : ''}"><div class="gap-t" style="aspect-ratio:${i % 5 === 0 ? '3/2' : '4/5'}">${tuile(i)}</div><small>0${i + 1}</small></div>`).join('')}</div>`,
+    justifie: `<div class="gap-jus">${[1.5, .7, 1.3, 1, 1.6, .8, 1.2, 1.4].map((r, i) => `<div class="gap-t" style="flex:${r * 100} 1 ${r * 60}px;aspect-ratio:${r}">${tuile(i)}</div>`).join('')}</div>`,
+    cinema: `<div class="gap-cin">${Array.from({ length: 2 }, (_, i) => `<div class="gap-t" style="aspect-ratio:3/4">${tuile(i)}</div>`).join('')}</div>`,
+    polaroid: `<div class="gap-pol">${Array.from({ length: 4 }, (_, i) => `<div class="gap-pc" style="transform:rotate(${[-2, 2, 1.5, -2.5][i]}deg)"><div class="gap-t" style="aspect-ratio:1">${tuile(i)}</div></div>`).join('')}</div>`,
+    album: `<div class="gap-alb">${Array.from({ length: 4 }, (_, i) => `<div class="gap-pg"><div class="gap-t" style="aspect-ratio:3/4;width:72%">${tuile(i)}</div></div>`).join('')}</div>`,
+    mur: `<div class="gap-mur">${Array.from({ length: 7 }, (_, i) => `<div class="gap-t ${i === 0 ? 'gd' : ''}">${tuile(i)}</div>`).join('')}</div>`
   })[o.affichage] || '';
-  box.innerHTML = `<div class="gap-tel" style="background:${bg};color:${fg};--gl:${ligne}">
+  box.innerHTML = `<div class="gap-tel ${o.police === 'classique' ? 'serif' : ''}" style="background:${bg};color:${fg};--gl:${ligne};--gp:${o.espace === 'serre' ? 1 : o.espace === 'aere' ? 8 : 3}px">
     <div class="gap-haut"><b>HENZO</b> STUDIO${o.compteur ? '<i>Expire dans 29 jours</i>' : ''}</div>
     ${cover}
     ${cover ? '' : `<div class="gap-tit">${agEsc(titre)}</div>`}
@@ -93,6 +99,13 @@ async function galSetCover(code, fichier){
 .gap-ct{position:absolute;left:12px;right:12px;bottom:10px;color:#fff}.gap-ct b{display:block;font-size:15px}.gap-ct em{font-style:normal;font-size:9px;opacity:.85}
 .gap-t{overflow:hidden;border-radius:4px;background:rgba(128,128,128,.25)}
 .gap-t img,.gap-t span{width:100%;height:100%;object-fit:cover;display:block}
+.gap-tel.serif{font-family:Georgia,serif}
+.gap-mag{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.gap-mag .gap-pl{grid-column:span 2}.gap-mag small{display:block;font-size:7px;letter-spacing:.3em;opacity:.5;margin-top:3px}
+.gap-jus{display:flex;flex-wrap:wrap;gap:var(--gp);padding:3px}.gap-jus .gap-t{min-width:30px}
+.gap-cin{display:flex;flex-direction:column;gap:0}.gap-cin .gap-t{border-radius:0;aspect-ratio:3/4}
+.gap-pol{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.gap-pc{background:#fff;padding:5px 5px 16px;box-shadow:0 3px 8px rgba(0,0,0,.3)}
+.gap-alb{display:grid;grid-template-columns:1fr 1fr;margin:8px;background:rgba(128,128,128,.18);border-radius:3px}.gap-pg{display:flex;align-items:center;justify-content:center;padding:8px 0;aspect-ratio:3/4}
+.gap-mur{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:62px;gap:var(--gp);padding:3px;grid-auto-flow:dense}.gap-mur .gap-t{border-radius:2px}.gap-mur .gd{grid-column:span 2;grid-row:span 2}
 .gap-mos{columns:3;column-gap:3px;padding:3px}.gap-mos .gap-t{margin-bottom:3px;break-inside:avoid}
 .gap-gri{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px}
 .gap-gr1{display:flex;flex-direction:column;gap:6px;padding:6px}

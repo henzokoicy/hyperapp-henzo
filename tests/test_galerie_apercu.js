@@ -55,6 +55,26 @@ const srv = http.createServer((q, r) => {
   await pg.click('#gc_dl button[data-v=non]');
   await pg.waitForTimeout(100);
   t('regarder seulement : bouton télécharger retiré', !(await pg.$eval('#gc_apercu', e => e.innerText.includes('Télécharger'))));
+  // 1b) nouveaux styles premium : l'aperçu les montre tous
+  await pg.evaluate(() => { agSheet('galNew', '<input id="galNom" value="X">' + galOptsHtml('gx', {})); galFilInit('gx'); });
+  t('12 ambiances de couleurs proposées', await pg.$$eval('#gx_theme button', e => e.length) === 12);
+  t('10 styles d\'affichage proposés', await pg.$$eval('#gx_aff button', e => e.length) === 10);
+  for (const [aff, sel] of [['magazine', '.gap-mag'], ['justifie', '.gap-jus'], ['cinema', '.gap-cin'], ['polaroid', '.gap-pol'], ['album', '.gap-alb'], ['mur', '.gap-mur']]) {
+    await pg.click('#gx_aff button[data-v=' + aff + ']');
+    await pg.waitForTimeout(80);
+    t('aperçu du style ' + aff, await pg.$('#gx_apercu ' + sel) !== null);
+  }
+  await pg.click('#gx_theme button[data-v=bordeaux]');
+  await pg.waitForTimeout(80);
+  t('ambiance Bordeaux dans l\'aperçu', await pg.$eval('#gx_apercu .gap-tel', e => getComputedStyle(e).backgroundColor) === 'rgb(26, 10, 15)');
+  await pg.click('#gx_theme button[data-v=lin]');
+  await pg.click('#gx_pol button[data-v=classique]');
+  await pg.click('#gx_esp button[data-v=aere]');
+  await pg.waitForTimeout(80);
+  const lu = await pg.evaluate(() => galOptsLire('gx'));
+  t('réglages lus : thème, police, espace, affichage', lu.theme === 'lin' && lu.police === 'classique' && lu.espace === 'aere' && lu.affichage === 'mur');
+  t('police classique visible dans l\'aperçu', await pg.$eval('#gx_apercu .gap-tel', e => e.classList.contains('serif')));
+  await pg.evaluate(() => document.getElementById('galNew').remove());
   // 2) modification : vraies photos + couverture libre sur TOUTES les photos
   await pg.evaluate(() => { galList = [{ code: 'C1', nomClient: 'Awa', dossier: 'dos', options: {} }]; galApparence('C1'); });
   await pg.waitForSelector('#gaCouv button');

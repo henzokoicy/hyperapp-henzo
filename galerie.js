@@ -226,9 +226,20 @@ function galFillClient(){
 
 // ---------- Apparence et autorisations (création et modification) ----------
 const GAL_THEMES = [['sombre', 'Vert nuit', '#030b0a', '#CBEFEB'], ['nuit', 'Noir et or', '#07070a', '#e8c77a'], ['clair', 'Blanc', '#fafafa', '#151515'],
-  ['creme', 'Crème', '#f6f0e6', '#9a7231'], ['rose', 'Rose poudré', '#fbf3f3', '#b4536b'], ['vert', 'Menthe', '#eef6f4', '#00524D']];
+  ['creme', 'Crème', '#f6f0e6', '#9a7231'], ['rose', 'Rose poudré', '#fbf3f3', '#b4536b'], ['vert', 'Menthe', '#eef6f4', '#00524D'],
+  ['noir', 'Noir pur', '#000000', '#ffffff'], ['ardoise', 'Ardoise', '#1b1e22', '#9fb3c8'], ['minuit', 'Bleu nuit', '#0a1124', '#8fb0ff'],
+  ['bordeaux', 'Bordeaux', '#1a0a0f', '#d98b9a'], ['lin', 'Lin', '#ece8e1', '#55504a'], ['blanc', 'Blanc pur', '#ffffff', '#0d0d0d']];
+const GAL_CLAIRS = ['clair', 'creme', 'rose', 'vert', 'lin', 'blanc'];
+const GAL_POLICES = [['moderne', 'Moderne', 'Lettres nettes, actuelles'], ['classique', 'Classique', 'Lettres à empattement, élégantes (comme un magazine)'], ['fine', 'Fine', 'Lettres légères, très épurées']];
+const GAL_ESPACES = [['serre', 'Serré', 'Photos presque collées'], ['normal', 'Normal', 'Espace équilibré'], ['aere', 'Aéré', 'Beaucoup d\'air entre les photos']];
 const GAL_AFF = [['mosaique', 'Mosaïque', 'Photos à leur taille, en colonnes'], ['grille', 'Grille', 'Carrés réguliers, comme Instagram'],
-  ['grand', 'Grand', 'Une photo par ligne'], ['histoire', 'Histoire', 'Une par une, avec de l\'espace, comme un album']];
+  ['grand', 'Grand', 'Une photo par ligne'], ['histoire', 'Histoire', 'Une par une, avec de l\'espace, comme un album'],
+  ['magazine', 'Magazine', 'Épuré : grandes photos, beaucoup d\'air, petits numéros. Très premium'],
+  ['justifie', 'Mur justifié', 'Toutes les photos alignées sur toute la largeur, sans trous'],
+  ['cinema', 'Cinéma', 'Une photo par écran, plein écran, immersif'],
+  ['polaroid', 'Polaroïd', 'Cartes blanches légèrement penchées, créatif'],
+  ['album', 'Album', 'Pages doubles avec pli au milieu, comme un vrai album'],
+  ['mur', 'Mur à la une', 'Grandes photos mêlées aux petites, style site de photographe']];
 function galOptsHtml(p, o){
   o = o || {};
   const th = o.theme || 'sombre', af = o.affichage || 'mosaique';
@@ -243,6 +254,10 @@ function galOptsHtml(p, o){
     <label>Affichage des photos</label>
     <div class="ag-pills" id="${p}_aff">${GAL_AFF.map(a => `<button type="button" data-v="${a[0]}" class="${a[0] === af ? 'on' : ''}" title="${agEsc(a[2])}" onclick="agPick(this);document.getElementById('${p}_affh').textContent=this.title">${a[1]}</button>`).join('')}</div>
     <div class="ag-hint" id="${p}_affh">${agEsc((GAL_AFF.find(a => a[0] === af) || GAL_AFF[0])[2])}</div>
+    <label>Style des lettres</label>
+    <div class="ag-pills" id="${p}_pol">${GAL_POLICES.map(a => `<button type="button" data-v="${a[0]}" class="${a[0] === (o.police || 'moderne') ? 'on' : ''}" title="${agEsc(a[2])}" onclick="agPick(this)">${a[1]}</button>`).join('')}</div>
+    <label>Espace entre les photos</label>
+    <div class="ag-pills" id="${p}_esp">${GAL_ESPACES.map(a => `<button type="button" data-v="${a[0]}" class="${a[0] === (o.espace || 'normal') ? 'on' : ''}" title="${agEsc(a[2])}" onclick="agPick(this)">${a[1]}</button>`).join('')}</div>
     ${ck('couv', o.couvertureVisible === true || (o.type === 'libre' && o.couvertureVisible !== false), 'Grande photo de couverture avec le titre en haut')}
     <label>Téléchargement</label>
     <div class="ag-pills" id="${p}_dl">
@@ -334,6 +349,8 @@ function galOptsLire(p){
   return {
     theme: document.querySelector(`#${p}_theme button.on`)?.dataset.v || 'sombre',
     affichage: document.querySelector(`#${p}_aff button.on`)?.dataset.v || 'mosaique',
+    police: document.querySelector(`#${p}_pol button.on`)?.dataset.v || 'moderne',
+    espace: document.querySelector(`#${p}_esp button.on`)?.dataset.v || 'normal',
     couvertureVisible: on('couv'),
     telechargement: document.querySelector(`#${p}_dl button.on`)?.dataset.v !== 'non',
     qualites: qualites.length ? qualites : ['original', 'web1200'],
@@ -1098,7 +1115,7 @@ async function galTestPush(){
 }
 
 // Aperçu en direct + couverture libre (fichier galerie-apercu.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie-apercu.js?v=1'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-apercu.js?v=2'; document.body.appendChild(sc); })();
 // Reconnaissance des visages (fichier galerie-visages.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=2'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=2'; document.body.appendChild(sc); })();
