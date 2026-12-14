@@ -1095,4 +1095,4 @@ async function galTestPush(){
 
 // Reconnaissance des visages (fichier galerie-visages.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=2'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=1'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=2'; document.body.appendChild(sc); })();
