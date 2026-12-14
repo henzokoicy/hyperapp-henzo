@@ -1723,7 +1723,7 @@ agSetupInstall();
 (function(){ const sc = document.createElement('script'); sc.src = 'mood.js?v=6'; sc.onload = () => { const s2 = document.createElement('script'); s2.src = 'mood-tenues.js?v=1'; document.body.appendChild(s2); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'marketing.js?v=17'; document.body.appendChild(sc); })();
 // Studio de publication et Ma marque (fichier studio.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'studio.js?v=13'; sc.onload = () => { const l = document.createElement('script'); l.src = 'studio-local.js?v=1'; document.body.appendChild(l); }; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'studio.js?v=13'; sc.onload = () => { const l = document.createElement('script'); l.src = 'studio-local.js?v=1'; l.onload = () => { const g = document.createElement('script'); g.src = 'studio-logique.js?v=1'; document.body.appendChild(g); }; document.body.appendChild(l); }; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'texte-local.js?v=5'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'contexte-henzo.js?v=1'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'business-ia.js?v=1'; document.body.appendChild(sc); })();
