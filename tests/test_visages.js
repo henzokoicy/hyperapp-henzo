@@ -98,7 +98,8 @@ const srv = http.createServer((q, r) => {
     const items = [];
     for (const n of ['s1.jpg', 's2.jpg', 's3.jpg']) { const b = await (await fetch('/img/' + n.replace(/^s/, 'sample'))).blob(); const a = await gvPhoto(await gvImage(b)); items.push({ fichier: n, faces: a.faces, plan: a.plan, o: a.o, nb: a.nb }); }
     window.__lus = [];
-    await gvtSave('gv', 'TEST-2', { total: 5, faits: items });
+    await gvmSauver('gv', 'TEST-2', GV_VER, items.map(i => [i.fichier, i]));
+    await gvtSave('gv', 'TEST-2', { total: 5, faits: 3 });
   });
   await pg.evaluate(() => gvtInterrompues());
   const bi = await pg.evaluate(() => { const e = document.getElementById('gvtBarre'); return e ? { txt: e.innerText, boutons: [...e.querySelectorAll('button')].map(b => b.textContent) } : null; });
@@ -107,6 +108,10 @@ const srv = http.createServer((q, r) => {
   const lus = await pg.evaluate(() => window.__lus);
   t('reprise : seules les photos manquantes sont relues', lus.length === 2 && !lus.includes('s1.jpg') && !lus.includes('s2.jpg') && !lus.includes('s3.jpg'));
   t('reprise : résultat complet envoyé (5 photos)', await pg.evaluate(() => window.__put && Object.keys(window.__put.photos).length === 5));
+  // « Actualiser » : tout est déjà en mémoire, aucune photo n'est relue
+  await pg.evaluate(() => { window.__lus = []; window.__put = null; });
+  await pg.evaluate(() => gvLancer('TEST-2', { sansNoms: true }));
+  t('actualiser : seules les photos illisibles sont réessayées, aucune des 4 déjà analysées', (await pg.evaluate(() => window.__lus)).join() === 'copie.jpg' && await pg.evaluate(() => Object.keys(window.__put.photos).length === 5));
   await pg.evaluate(async () => { await gvtSave('gv', 'TEST-3', { total: 9, faits: [] }); await gvtDel('gv', 'TEST-3'); });
   t('abandon : tâche effacée', await pg.evaluate(async () => (await gvtGet('gv', 'TEST-3')) === null));
   t('verrou libéré après la fin', await pg.evaluate(() => GV.enCours === false));
@@ -128,6 +133,22 @@ const srv = http.createServer((q, r) => {
   t('fusion : photo b.jpg attribuée à la personne gardée', pu && JSON.stringify(pu.photos['b.jpg'].f) === '[1]');
   t('fusion : pas de doublon sur a.jpg', pu && JSON.stringify(pu.photos['a.jpg'].f) === '[1]');
   t('fusion : nombre de photos recalculé (3)', pu && pu.personnes[0].n === 3);
+  // Miniatures plus nettes : régénération par lots avec barre de progression
+  const rg = await pg.evaluate(async () => {
+    window.agConfirm = async () => true; window.__reg = []; window.__bars = [];
+    const o = window.gvtBarre; window.gvtBarre = x => { window.__bars.push(x ? x.pct : null); return o(x); };
+    window.galApi = async (u, op) => { window.__reg.push(u + '|' + (op && op.method)); const off = +u.match(/offset=(\d+)/)[1]; return { ok: true, traites: Math.min(4, 10 - off), erreurs: [], total: 10, suivant: Math.min(10, off + 4), termine: off + 4 >= 10 }; };
+    await gvRegen('R1');
+    return { reg: window.__reg, bars: window.__bars };
+  });
+  t('miniatures : 3 lots de 4 photos (POST)', rg.reg.length === 3 && rg.reg.every(x => x.endsWith('|POST')) && rg.reg[1].includes('offset=4'));
+  t('miniatures : barre de progression jusqu\'à 100% puis retirée', rg.bars.includes(100) && rg.bars[rg.bars.length - 1] === null);
+  // La mémoire survit à une actualisation de la page
+  await pg.reload(); await pg.addScriptTag({ url: '/galerie-visages.js' });
+  t('mémoire gardée après rechargement de la page', await pg.evaluate(async () => (await gvmCharger('gv', 'TEST-2', GV_VER)).size === 4));
+  t('mémoire ignorée si la méthode d\'analyse change', await pg.evaluate(async () => (await gvmCharger('gv', 'TEST-2', GV_VER + 1)).size === 0));
+  await pg.evaluate(async () => { await gvmEffacer('gv', 'TEST-2'); });
+  t('tout recommencer : mémoire effacée', await pg.evaluate(async () => (await gvmCharger('gv', 'TEST-2', GV_VER)).size === 0));
   t('aucune erreur JS', errs.length === 0); if (errs.length) console.log(errs);
   await br.close(); srv.close();
   console.log(ok + ' OK, ' + ko + ' ECHEC');

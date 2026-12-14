@@ -427,6 +427,7 @@ async function galOpen(code){
       <button class="btn-ghost" onclick="galEnvoyerCode('${agEsc(code)}')">${agIcon('chat', 15)} Envoyer juste le code</button>
       <button class="btn-ghost" onclick="galApparence('${agEsc(code)}')">${agIcon('sparkles', 15)} Apparence</button>
       <button class="btn-ghost" onclick="typeof gvMenu === 'function' ? gvMenu('${agEsc(code)}') : agToast('Module des visages en chargement...')">${agIcon('user', 15)} Visages</button>
+      <button class="btn-ghost" onclick="typeof gvRegen === 'function' ? gvRegen('${agEsc(code)}') : agToast('Module en chargement...')">${agIcon('refresh', 15)} Miniatures nettes</button>
       <button class="btn-ghost" onclick="typeof gtMenu === 'function' ? gtMenu('${agEsc(code)}') : agToast('Module de tri en chargement...')">${agIcon('star', 15)} Trier</button>
     </div>
     <div class="ag-list ag-share">
@@ -1123,7 +1124,7 @@ async function galTestPush(){
 // Aperçu en direct + couverture libre (fichier galerie-apercu.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-apercu.js?v=3'; document.body.appendChild(sc); })();
 // Tri des photos : meilleures, rafales, lieux (fichier galerie-tri.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie-tri.js?v=3'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-tri.js?v=4'; document.body.appendChild(sc); })();
 // Reconnaissance des visages (fichier galerie-visages.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=4'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=6'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=2'; document.body.appendChild(sc); })();

@@ -131,6 +131,11 @@ const srv = http.createServer((q, r) => {
   await pg.evaluate(() => gtLancer('C1'));
   const barT = await pg.evaluate(() => window.__barres);
   t('tri : barre de progression au premier plan', barT.filter(b => b && b.k === 'gt').length >= 3 && barT[barT.length - 1] === null);
+  t('tri : mémoire des photos analysées gardée', await pg.evaluate(async () => (await gvmCharger('gt', 'C1', GT_VER)).size > 0));
+  await pg.evaluate(() => { window.__lusT = 0; const o = window.fetch; window.fetch = (u, x) => { if (/image\//.test(String(u))) window.__lusT++; return o(u, x); }; });
+  await pg.evaluate(() => gtLancer('C1'));
+  t('tri : « actualiser » ne relit aucune photo déjà analysée', await pg.evaluate(() => window.__lusT) === 0);
+  t('tri : résultat identique après actualisation', await pg.evaluate(() => GT.items.length > 0 && GT.items.every(it => it.s === it.s0 || it.s0 === undefined || Math.abs(it.s - it.s0) <= 15)));
   t('tri : tâche effacée à la fin', await pg.evaluate(async () => (await gvtGet('gt', 'C1')) === null));
   await pg.waitForSelector('#gtTri', { timeout: 60000 });
   const tri = puts[puts.length - 1];

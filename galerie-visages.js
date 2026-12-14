@@ -131,16 +131,39 @@ function gvGrouper(items, anciens){
 // si la page est rechargée par erreur, on propose de reprendre là où ça s'était arrêté.
 const GVT = { bdd: null };
 function gvtBdd(){
-  if(!GVT.bdd) GVT.bdd = new Promise((ok, ko) => { try { const r = indexedDB.open('henzo-galerie-analyse', 1); r.onupgradeneeded = () => r.result.createObjectStore('taches'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch(e){ ko(e); } }).catch(() => null);
+  if(!GVT.bdd) GVT.bdd = new Promise((ok, ko) => { try { const r = indexedDB.open('henzo-galerie-analyse', 2); r.onupgradeneeded = () => { ['taches', 'photos'].forEach(n => { if(!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }); }; r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch(e){ ko(e); } }).catch(() => null);
   return GVT.bdd;
 }
-async function gvtOp(mode, f){
+async function gvtOp(mode, f, magasin){
   const db = await gvtBdd(); if(!db) return null;
-  return new Promise(res => { try { const tx = db.transaction('taches', mode); const rq = f(tx.objectStore('taches')); tx.oncomplete = () => res(rq && rq.result !== undefined ? rq.result : true); tx.onerror = tx.onabort = () => res(null); } catch(e){ res(null); } });
+  magasin = magasin || 'taches';
+  return new Promise(res => { try { const tx = db.transaction(magasin, mode); const rq = f(tx.objectStore(magasin)); tx.oncomplete = () => res(rq && rq.result !== undefined ? rq.result : true); tx.onerror = tx.onabort = () => res(null); } catch(e){ res(null); } });
 }
 function gvtSave(type, code, data){ return gvtOp('readwrite', s => s.put(Object.assign({ type, code, date: Date.now() }, data), type + ':' + code)); }
 async function gvtGet(type, code){ const t = await gvtOp('readonly', s => s.get(type + ':' + code)); return t && t !== true && Date.now() - t.date < 86400000 ? t : null; }
 function gvtDel(type, code){ return gvtOp('readwrite', s => s.delete(type + ':' + code)); }
+
+// ---------- Mémoire des photos déjà analysées (gardée sur cet appareil, même après actualisation) ----------
+// Une photo déjà analysée n'est JAMAIS refaite : « Actualiser » ne traite que les nouvelles photos.
+// Clé = type:galerie:fichier. Chaque entrée porte la version de l'analyse (si la méthode change, elle est refaite).
+const GV_VER = 2, GT_VER = 2;
+function gvmRange(type, code){ const k = type + ':' + code + ':'; return IDBKeyRange.bound(k, k + '\uffff'); }
+async function gvmCharger(type, code, ver){
+  const l = await gvtOp('readonly', s => s.getAll(gvmRange(type, code)), 'photos');
+  const m = new Map();
+  (Array.isArray(l) ? l : []).forEach(x => { if(x && x.ver === ver && x.item){ m.set(x.fichier, x.item); } });
+  return m;
+}
+function gvmSauver(type, code, ver, liste){   // liste = [[fichier, item], ...]
+  return gvtOp('readwrite', s => { liste.forEach(([f, it]) => s.put({ ver, fichier: f, item: it }, type + ':' + code + ':' + f)); return s.count(); }, 'photos');
+}
+async function gvmNettoyer(type, code, gardes){   // oublie les photos qui ne sont plus dans la galerie
+  const l = await gvtOp('readonly', s => s.getAllKeys(gvmRange(type, code)), 'photos');
+  const ok = new Set(gardes.map(f => type + ':' + code + ':' + f));
+  const bad = (Array.isArray(l) ? l : []).filter(k => !ok.has(k));
+  if(bad.length) await gvtOp('readwrite', s => { bad.forEach(k => s.delete(k)); return s.count(); }, 'photos');
+}
+function gvmEffacer(type, code){ return gvtOp('readwrite', s => s.delete(gvmRange(type, code)), 'photos'); }
 function gvtBarre(o){
   let el = document.getElementById('gvtBarre');
   if(!o){ if(el) el.remove(); return; }
@@ -164,8 +187,8 @@ async function gvtInterrompues(){
   const nom = t.type === 'gv' ? 'Analyse des visages' : 'Tri des photos';
   const fn = t.type === 'gv' ? 'gvLancer' : 'gtLancer';
   const c = JSON.stringify(t.code).replace(/"/g, '&quot;');
-  gvtBarre({ k: 'int', titre: nom + ' interrompue', pct: t.total ? Math.round((t.faits || []).length / t.total * 100) : 0, texte: `${(t.faits || []).length} photo${(t.faits || []).length > 1 ? 's' : ''} sur ${t.total || '?'} déjà faite${(t.faits || []).length > 1 ? 's' : ''}`,
-    boutons: [['Reprendre', `gvtBarre();${fn}(${c})`], ['Abandonner', `gvtDel('${t.type}',${c});gvtBarre()`]] });
+  gvtBarre({ k: 'int', titre: nom + ' interrompue', pct: t.total ? Math.round((t.faits || 0) / t.total * 100) : 0, texte: `${t.faits || 0} photo${t.faits > 1 ? 's' : ''} sur ${t.total || '?'} déjà faite${t.faits > 1 ? 's' : ''} (gardées)`,
+    boutons: [['Reprendre', `gvtBarre();${fn}(${c})`], ['Abandonner', `gvtDel('${t.type}',${c});gvmEffacer('${t.type}',${c});gvtBarre()`]] });
 }
 window.addEventListener('beforeunload', e => { if(GV.enCours || (typeof GT !== 'undefined' && GT.enCours)){ e.preventDefault(); e.returnValue = ''; } });
 setTimeout(() => { try { if(typeof agEsc === 'function') gvtInterrompues(); } catch(e){} }, 2500);
@@ -179,6 +202,7 @@ async function gvLancer(code, opts){
   let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
   const maj = (txt, pct) => gvtBarre({ k: 'gv', titre: 'Analyse des visages', pct: Math.round(pct), texte: txt, boutons: [['Arrêter', 'GV.stop=true']] });
   maj('Préparation... Garde l\'application ouverte.', 1);
+  const aSauver = [];
   try {
     maj('Chargement du module des visages...', 2);
     await gvCharger();
@@ -187,21 +211,26 @@ async function gvLancer(code, opts){
     if(!liste.length) throw new Error('Cette galerie n\'a pas encore de photos');
     let anciens = []; try { anciens = (await galApi(q + '/analyse')).personnes || []; } catch(e){}
     const items = []; let ratees = 0, faitsAvant = 0;
-    const sauve = await gvtGet('gv', code), deja = new Map(); ((sauve && sauve.faits) || []).forEach(x => deja.set(x.fichier, x));
+    if(opts.zero) await gvmEffacer('gv', code);
+    const deja = await gvmCharger('gv', code, GV_VER);
+    await gvtSave('gv', code, { total: liste.length, faits: liste.filter(f => deja.has(f)).length });
     for(let i = 0; i < liste.length; i++){
       if(GV.stop) throw Object.assign(new Error('Arrêté'), { arret: true });
-      maj(`Photo ${i + 1} sur ${liste.length}${deja.size ? ' (reprise)' : ''}. Garde l'application ouverte.`, 5 + Math.round(i / liste.length * 88));
+      maj(`Photo ${i + 1} sur ${liste.length}${deja.size ? ' (' + deja.size + ' déjà analysées, gardées)' : ''}. Garde l'application ouverte.`, 5 + Math.round(i / liste.length * 88));
       if(deja.has(liste[i])){ items.push(deja.get(liste[i])); continue; }
       try {
         const r = await fetch(galApiBase() + q + '/image/' + encodeURIComponent(liste[i]), { headers: { 'x-admin-password': galPwd } });
         if(!r.ok) throw new Error('lecture ' + r.status);
         const a = await gvPhoto(await gvImage(await r.blob()));
-        items.push({ fichier: liste[i], faces: a.faces, plan: a.plan, o: a.o, nb: a.nb });
+        const it = { fichier: liste[i], faces: a.faces, plan: a.plan, o: a.o, nb: a.nb };
+        items.push(it); aSauver.push([liste[i], it]);
       } catch(e){ ratees++; items.push({ fichier: liste[i], faces: [], plan: 'sans', o: 'h', nb: false }); }
-      if(++faitsAvant % 8 === 0) await gvtSave('gv', code, { total: liste.length, faits: items });
+      if(aSauver.length >= 8){ await gvmSauver('gv', code, GV_VER, aSauver.splice(0)); await gvtSave('gv', code, { total: liste.length, faits: items.length - ratees }); }
       await gvAttente();
     }
     if(ratees > liste.length / 2) throw new Error('Impossible de lire les photos de cette galerie');
+    if(aSauver.length) await gvmSauver('gv', code, GV_VER, aSauver.splice(0));
+    await gvmNettoyer('gv', code, liste);
     maj('Regroupement des personnes...', 95);
     const res = gvGrouper(items, anciens);
     maj('Envoi du résultat...', 98);
@@ -210,11 +239,39 @@ async function gvLancer(code, opts){
     agToast(res.personnes.length ? `${res.personnes.length} personne${res.personnes.length > 1 ? 's' : ''} reconnue${res.personnes.length > 1 ? 's' : ''}` : 'Analyse terminée : aucune personne ne revient sur plusieurs photos');
   } catch(e){
     gvtBarre();
+    if(aSauver.length) await gvmSauver('gv', code, GV_VER, aSauver.splice(0));   // ce qui est déjà analysé est gardé
     if(e.arret) await gvtDel('gv', code);
-    if(!e.arret) alert('Analyse impossible : ' + (e.message || e) + '\nCe qui est déjà fait est gardé : tu pourras reprendre.'); else agToast('Analyse arrêtée');
+    if(!e.arret) alert('Analyse impossible : ' + (e.message || e) + '\nCe qui est déjà analysé est gardé : tu pourras reprendre sans tout refaire.'); else agToast('Analyse arrêtée');
   } finally {
     GV.enCours = false; try { if(wake) wake.release(); } catch(e){}
   }
+}
+
+
+// ---------- Refaire les miniatures plus nettes (galeries déjà envoyées) ----------
+let GV_REGEN = false;
+async function gvRegen(code){
+  if(GV_REGEN){ agToast('Déjà en cours'); return; }
+  if(!await agConfirm('Refaire les miniatures de cette galerie en plus net ? Les photos originales ne changent pas. Ça peut prendre quelques minutes : garde l\'application ouverte.')) return;
+  GV_REGEN = true; GV.stop = false;
+  let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
+  const q = '/api/admin/galeries/' + encodeURIComponent(code) + '/regenerer';
+  let offset = 0, total = 0, fait = 0, ratees = 0, stop = false;
+  const bar = (txt) => gvtBarre({ k: 'rg', titre: 'Miniatures plus nettes', pct: total ? Math.round(Math.min(offset, total) / total * 100) : 0, texte: txt, boutons: [['Arrêter', 'GV.stop=true']] });
+  try {
+    bar('Préparation...');
+    for(let tour = 0; tour < 2000; tour++){
+      if(GV.stop){ stop = true; break; }
+      let r = null;
+      for(let essai = 0; essai < 3 && !r; essai++){ try { r = await galApi(q + '?offset=' + offset + '&limite=4', { method: 'POST' }); } catch(e){ if(essai === 2) throw e; await new Promise(z => setTimeout(z, 1500)); } }
+      total = r.total || total; fait += r.traites || 0; ratees += (r.erreurs || []).length; offset = r.suivant;
+      bar(`${Math.min(offset, total)} photos sur ${total}`);
+      if(r.termine) break;
+    }
+    gvtBarre();
+    agToast(stop ? 'Arrêté : tu peux reprendre plus tard' : (ratees ? `${fait} miniatures refaites, ${ratees} photo${ratees > 1 ? 's' : ''} en échec` : `Terminé : ${fait} miniature${fait > 1 ? 's' : ''} plus nette${fait > 1 ? 's' : ''}`));
+  } catch(e){ gvtBarre(); alert('Impossible de continuer : ' + (e.message || e)); }
+  finally { GV_REGEN = false; try { if(wake) wake.release(); } catch(e){} }
 }
 
 // ---------- Donner des noms aux personnes ----------
@@ -265,9 +322,11 @@ async function gvMenu(code){
     <button class="btn-primary" onclick="agCloseSheet('gvMenu');gvLancer('${agEsc(code)}')">${agIcon('refresh', 15)} ${vide ? 'Analyser les visages' : 'Actualiser les visages'}</button>
     ${n ? `<button class="btn-secondary" style="margin-top:8px" onclick="agCloseSheet('gvMenu');gvNommer('${agEsc(code)}')">${agIcon('edit', 15)} Donner des noms</button>` : ''}
     ${vide ? '' : `<button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="gvSupprimer('${agEsc(code)}')">Supprimer l'analyse</button>`}
-    <p class="ag-hint">À refaire si tu ajoutes ou retires des photos. Les noms déjà donnés sont gardés quand la personne est reconnue.</p>`);
+    ${vide ? '' : `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="agCloseSheet('gvMenu');gvLancer('${agEsc(code)}',{zero:1})">Tout recommencer à zéro</button>`}
+    <p class="ag-hint">« Actualiser » ne regarde que les nouvelles photos : celles déjà analysées sont gardées en mémoire sur cet appareil. Les noms déjà donnés sont gardés quand la personne est reconnue.</p>`);
 }
 async function gvSupprimer(code){
+  gvmEffacer('gv', code);
   if(!await agConfirm('Supprimer l\'analyse ? Le client ne verra plus les ronds de visages ni les filtres par type de photo.')) return;
   try { await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/analyse', { method: 'DELETE' }); agCloseSheet('gvMenu'); agToast('Analyse supprimée'); }
   catch(e){ alert(e.message); }

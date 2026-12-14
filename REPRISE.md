@@ -621,3 +621,16 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Le travail fait est gardé dans IndexedDB `henzo-galerie-analyse` (`gvtSave/gvtGet/gvtDel`, toutes les 8 photos, valable 24 h). Au rechargement, `gvtInterrompues()` affiche « Analyse interrompue — Reprendre / Abandonner »; la reprise ne relit que les photos manquantes.
 - Arrêter = abandon (tâche effacée). Erreur = tâche gardée. `beforeunload` demande confirmation pendant une analyse.
 - Versions : galerie-visages v4, galerie-tri v3, galerie.js v20, argent.js v178.
+
+## 89. Mémoire des analyses (jamais refaire une photo déjà analysée)
+- IndexedDB `henzo-galerie-analyse` v2 : magasin `taches` (analyse en cours, pour la barre « interrompue ») + magasin `photos` (une entrée par photo analysée : `gv:code:fichier` / `gt:code:fichier`, avec version `GV_VER`/`GT_VER`). `gvmCharger/gvmSauver/gvmNettoyer/gvmEffacer`.
+- `gvLancer` et `gtLancer` ne traitent que les photos absentes de la mémoire (sauvegarde par paquets de 8, aussi sur arrêt ou erreur) ; le regroupement final est refait sur l'ensemble. Photos illisibles : réessayées. Option `{zero:1}` = « Tout recommencer à zéro » (menus Visages et Trier).
+- Mémoire locale à l'appareil : sur un autre appareil, tout est refait une fois. Si la méthode change (version), les photos sont refaites.
+- Client galerie : plusieurs visages choisis = « l'une de ces personnes » par défaut, choix « Toutes ensemble » ; message vide avec bouton « Tout afficher » (visages.js v4, app.js v10).
+- Versions : galerie-visages v5, galerie-tri v4, galerie.js v21, argent.js v179.
+
+## 90. Miniatures plus nettes
+- Serveur galerie-clients : miniature 1000 px q85 (avant 600 px q80). Les anciennes miniatures (<900 px) sont refaites toutes seules à la première vue, ou en lot avec le bouton « Miniatures nettes » (Super App, `gvRegen` → POST `/regenerer?offset&limite=4`, barre `#gvtBarre`).
+- Client : `&q=4` → `&q=5` dans app.js/extras.js pour ne pas garder les anciennes miniatures en cache navigateur (app.js v11, extras.js v4).
+- Versions : galerie-visages v6, galerie.js v22, argent.js v180.
+- Non vérifié : rendu réel sur téléphone, poids de chargement des galeries en 4G, durée de régénération sur Render.

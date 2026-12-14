@@ -265,13 +265,15 @@ function gtEtoiles(items){
 }
 
 // ---------- Analyse d'une galerie ----------
-async function gtLancer(code){
+async function gtLancer(code, opts){
+  opts = opts || {};
   if(GT.enCours){ agToast('Une analyse est déjà en cours'); return; }
   const g = (typeof galList !== 'undefined' ? galList : []).find(x => x.code === code);
   GT.enCours = true; GT.stop = false; GT.code = code; GT.dossier = g ? g.dossier : '';
   let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
   const maj = (t, p) => gvtBarre({ k: 'gt', titre: 'Tri des photos', pct: Math.round(p), texte: t, boutons: [['Arrêter', 'GT.stop=true']] });
   maj('Préparation... Garde l\'application ouverte.', 1);
+  const aSauver = [];
   try {
     maj('Chargement du module...', 2);
     await gtCharger();
@@ -279,39 +281,45 @@ async function gtLancer(code){
     const liste = ((await galApi(q + '/photos')).photos || []).filter(f => /\.(jpe?g|png|webp)$/i.test(f));
     if(!liste.length) throw new Error('Cette galerie n\'a pas encore de photos');
     let ancien = {}; try { ancien = (await galApi(q + '/tri')).photos || {}; } catch(e){}
-    const items = []; let rates = 0, nouv = 0;
-    const sauve = await gvtGet('gt', code), deja = new Map(); ((sauve && sauve.faits) || []).forEach(x => deja.set(x.f, x));
+    const items = []; let rates = 0;
+    if(opts.zero) await gvmEffacer('gt', code);
+    const deja = await gvmCharger('gt', code, GT_VER);
+    await gvtSave('gt', code, { total: liste.length, faits: liste.filter(f => deja.has(f)).length });
     for(let i = 0; i < liste.length; i++){
       if(GT.stop) throw Object.assign(new Error('Arrêté'), { arret: true });
-      maj(`Photo ${i + 1} sur ${liste.length}${deja.size ? ' (reprise)' : ''}. Garde l'application ouverte.`, 4 + Math.round(i / liste.length * 88));
-      if(deja.has(liste[i])){ items.push(deja.get(liste[i])); continue; }
+      maj(`Photo ${i + 1} sur ${liste.length}${deja.size ? ' (' + deja.size + ' déjà analysées, gardées)' : ''}. Garde l'application ouverte.`, 4 + Math.round(i / liste.length * 88));
+      if(deja.has(liste[i])){ const c = deja.get(liste[i]); Object.assign(c, { l: '', r: '', e: 0, gagnant: false, taille: 0, s: c.s0 !== undefined ? c.s0 : c.s }); items.push(c); continue; }
       const it = { f: liste[i], s: 0, l: '', r: '', e: 0, col: null, dh: '' };
       try {
         const r = await fetch(galApiBase() + q + '/image/' + encodeURIComponent(liste[i]), { headers: { 'x-admin-password': galPwd } });
         if(!r.ok) throw new Error('lecture ' + r.status);
         const m = await gtMesurer(await r.blob());
         it.s = gtNoter(m); it.s0 = it.s; it.x = gtMesures(m).map(v => Math.round(v * 100)); it.col = m.col; it.dh = m.dh; it.info = { yeux: m.visages.length ? Math.round(100 * m.visages.reduce((a, v) => a + v.yeuxOuverts, 0) / m.visages.length) : null, sourire: m.visages.length ? Math.round(100 * Math.max(...m.visages.map(v => v.heureux))) : null, nett: Math.round(m.nett * 100) };
+        aSauver.push([liste[i], JSON.parse(JSON.stringify(it))]);
       } catch(e){ rates++; it.col = new Array(72).fill(0.5); it.dh = ''; }
       items.push(it);
-      if(++nouv % 8 === 0) await gvtSave('gt', code, { total: liste.length, faits: items });
+      if(aSauver.length >= 8){ await gvmSauver('gt', code, GT_VER, aSauver.splice(0)); await gvtSave('gt', code, { total: liste.length, faits: items.length - rates }); }
       await new Promise(r => setTimeout(r, 0));
     }
     if(rates > liste.length / 2) throw new Error('Impossible de lire les photos de cette galerie');
+    if(aSauver.length) await gvmSauver('gt', code, GT_VER, aSauver.splice(0));
+    await gvmNettoyer('gt', code, liste);
     maj('Regroupement des rafales et des lieux...', 95);
     gtReajuster(items);
     gtRafales(items);
     GT.lieux = gtLieux(items);
     // Les noms de lieux et les étoiles déjà choisis sont gardés pour les photos qui existaient déjà
     gtEtoiles(items);
-    Object.keys(ancien).forEach(f => { const it = items.find(x => x.f === f); if(it && ancien[f] && ancien[f].e !== undefined && Object.keys(ancien).length === items.length) it.e = ancien[f].e ? 1 : 0; });
+    Object.keys(ancien).forEach(f => { const it = items.find(x => x.f === f); if(it && ancien[f] && ancien[f].e !== undefined ) it.e = ancien[f].e ? 1 : 0; });
     GT.items = items;
     await gtSauver(true);
     await gvtDel('gt', code); gvtBarre();
     gtOuvrir(code);
   } catch(e){
     gvtBarre();
+    if(aSauver.length) await gvmSauver('gt', code, GT_VER, aSauver.splice(0));   // ce qui est déjà analysé est gardé
     if(e.arret) await gvtDel('gt', code);
-    if(!e.arret) alert('Tri impossible : ' + (e.message || e) + '\nCe qui est déjà fait est gardé : tu pourras reprendre.'); else agToast('Tri arrêté');
+    if(!e.arret) alert('Tri impossible : ' + (e.message || e) + '\nCe qui est déjà analysé est gardé : tu pourras reprendre sans tout refaire.'); else agToast('Tri arrêté');
   } finally {
     GT.enCours = false; try { if(wake) wake.release(); } catch(e){}
   }
@@ -428,7 +436,8 @@ async function gtMenu(code){
   agSheet('gtMenu', `<h3>Trier les photos</h3>
     <p class="ag-hint" style="margin:-4px 0 10px">${vide ? 'Je peux noter chaque photo (netteté, lumière, yeux, sourire, pose, cadrage), repérer les rafales et regrouper les photos par lieu. Toi, tu choisis ensuite lesquelles passent en haut.' : `${nb} photos notées · ${et} étoilée${et > 1 ? 's' : ''} · ${(t.lieux || []).length} lieu${(t.lieux || []).length > 1 ? 'x' : ''}`}</p>
     ${vide ? '' : `<button class="btn-primary" onclick="agCloseSheet('gtMenu');gtOuvrir('${agEsc(code)}')">Voir et choisir mes photos</button>`}
-    <button class="${vide ? 'btn-primary' : 'btn-secondary'}" style="margin-top:8px" onclick="agCloseSheet('gtMenu');gtLancer('${agEsc(code)}')">${agIcon('refresh', 15)} ${vide ? 'Analyser les photos' : 'Refaire l\'analyse'}</button>
+    <button class="${vide ? 'btn-primary' : 'btn-secondary'}" style="margin-top:8px" onclick="agCloseSheet('gtMenu');gtLancer('${agEsc(code)}')">${agIcon('refresh', 15)} ${vide ? 'Analyser les photos' : 'Actualiser (nouvelles photos seulement)'}</button>
+    ${vide ? '' : `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="agCloseSheet('gtMenu');gtLancer('${agEsc(code)}',{zero:1})">Tout recommencer à zéro</button>`}
     ${vide ? '' : `<button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="gtSupprimer('${agEsc(code)}')">Supprimer le tri</button>`}
     ${gtProfil().n ? `<p class="ag-hint">J'apprends tes goûts (${gtProfil().n} validation${gtProfil().n > 1 ? 's' : ''}) : tu aimes ${agEsc(gtGouts())}. <a href="#" onclick="gtOublier();return false">Oublier mes goûts</a></p>` : '<p class="ag-hint">Quand tu valides tes étoiles, j\'apprends ce que tu aimes (sourires, lumière, cadrage...) pour mieux proposer la prochaine fois.</p>'}
     <p class="ag-hint">Note : c'est une aide automatique, pas un juge. Elle repère les photos nettes, bien éclairées, bien cadrées, où les yeux sont ouverts, la tête droite et où les gens sourient. La décision reste la tienne. Les clients voient seulement le filtre par lieu.</p>`);
