@@ -30,9 +30,9 @@ async function guSave(it){
   return new Promise(ok => {
     try {
       const tx = db.transaction('q', 'readwrite');
-      tx.objectStore('q').put({ id: it.id, code: it.code, name: it.name, size: it.size, type: it.type, status: it.status, blob: it.blob || null });
+      tx.objectStore('q').put({ id: it.id, code: it.code, name: it.name, size: it.size, type: it.type, status: it.status, blob: it.blob || null, h: it.h || '', d: it.d || '', dup: it.dup || null, garde: !!it.garde });
       tx.oncomplete = () => ok(true); tx.onerror = tx.onabort = () => { // quota plein : on garde sans la photo (reprise manuelle possible)
-        try { const t2 = db.transaction('q', 'readwrite'); t2.objectStore('q').put({ id: it.id, code: it.code, name: it.name, size: it.size, type: it.type, status: it.status, blob: null }); } catch(e){}
+        try { const t2 = db.transaction('q', 'readwrite'); t2.objectStore('q').put({ id: it.id, code: it.code, name: it.name, size: it.size, type: it.type, status: it.status, blob: null, h: it.h || '', d: it.d || '', dup: it.dup || null, garde: !!it.garde }); } catch(e){}
         ok(false);
       };
     } catch(e){ ok(false); }
@@ -60,7 +60,7 @@ function guUrl(it){
 async function guAjouter(code, files){
   files = [...(files || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
   if(!files.length) return;
-  let nouveaux = 0, repris = 0;
+  let nouveaux = 0, repris = 0; const neufs = [];
   for(const f of files){
     const id = guId(code, f);
     const deja = GU.items.find(x => x.id === id);
@@ -69,12 +69,14 @@ async function guAjouter(code, files){
       if(!deja.blob && deja.status !== 'ok'){ deja.blob = f; deja.status = deja.status === 'err' ? 'wait' : deja.status; await guSave(deja); repris++; }
       continue;
     }
-    const it = { id, code, name: f.name, size: f.size, type: f.type || 'image/jpeg', status: 'wait', blob: f, essais: 0 };
-    GU.items.push(it); nouveaux++;
+    const it = { id, code, name: f.name, size: f.size, type: f.type || 'image/jpeg', status: 'verif', blob: f, essais: 0 };
+    GU.items.push(it); nouveaux++; neufs.push(it);
     await guSave(it);
   }
   if(!nouveaux && !repris){ agToast('Ces photos sont déjà en cours d\'envoi'); return; }
   GU.pause = false;
+  guBarre();
+  if(neufs.length) await guControler(code, neufs);
   guBarre(); guLancer();
 }
 
@@ -136,8 +138,9 @@ async function guLancer(){
         if(t) { it.msg = 'Nouvel essai...'; guBarre(); await new Promise(r => setTimeout(r, GU_ESSAIS[t])); }
         await guAttenteReseau();
         try {
-          await guEnvoyer(it, p => { it.p = p; guBarre(true); });
+          const rep = await guEnvoyer(it, p => { it.p = p; guBarre(true); });
           fini = true;
+          guIndexAjouter(it, rep && rep.fichiers && rep.fichiers[0]);
         } catch(e){
           if(e.fatal){ GU.pause = true; it.status = 'wait'; alert(e.message); break; }
           it.msg = e.message;
@@ -155,9 +158,11 @@ async function guLancer(){
 }
 
 function guFin(codes){
-  const restant = GU.items.filter(x => x.status === 'wait' || x.status === 'send').length;
+  const restant = GU.items.filter(x => x.status === 'wait' || x.status === 'send' || x.status === 'verif').length;
   if(restant || GU.pause) { guBarre(); return; }
+  guIndexEnvoyer();
   const ok = GU.items.filter(x => x.status === 'ok');
+  const dups = GU.items.filter(x => x.status === 'doublon');
   const err = GU.items.filter(x => x.status === 'err' || x.status === 'manque');
   if(ok.length){
     agToast(`${ok.length} photo${ok.length > 1 ? 's' : ''} ajoutée${ok.length > 1 ? 's' : ''}${err.length ? ' - ' + err.length + ' non envoyée' + (err.length > 1 ? 's' : '') : ''}`);
@@ -167,35 +172,39 @@ function guFin(codes){
     if(typeof gvLancer === 'function') setTimeout(() => gvLancer(code), 2600);
   }
   // On garde seulement les photos en échec dans la liste ; le reste disparaît
-  Object.keys(GU.urls).forEach(k => { if(!err.find(x => x.id === k)){ try { URL.revokeObjectURL(GU.urls[k]); } catch(e){} delete GU.urls[k]; } });
-  GU.items = err;
+  const gardes = err.concat(dups);
+  Object.keys(GU.urls).forEach(k => { if(!gardes.find(x => x.id === k)){ try { URL.revokeObjectURL(GU.urls[k]); } catch(e){} delete GU.urls[k]; } });
+  GU.items = gardes;
   guBarre();
+  if(dups.length) setTimeout(() => guDoublons(), 600);   // la comparaison est faite : on te montre ce qui existe déjà
 }
 
 // ---------- Barre flottante ----------
 function guStats(){
-  const total = GU.items.length;
+  const total = GU.items.filter(x => x.status !== 'doublon').length;
   const ok = GU.items.filter(x => x.status === 'ok').length;
   const cur = GU.items.find(x => x.status === 'send');
   const pct = total ? Math.round((ok + (cur && cur.p ? cur.p : 0)) / total * 100) : 0;
-  return { total, ok, pct, cur, attente: GU.items.filter(x => x.status === 'wait' || x.status === 'send').length, err: GU.items.filter(x => x.status === 'err' || x.status === 'manque').length };
+  return { total, ok, pct, cur, dup: GU.items.filter(x => x.status === 'doublon').length, attente: GU.items.filter(x => x.status === 'wait' || x.status === 'send' || x.status === 'verif').length, err: GU.items.filter(x => x.status === 'err' || x.status === 'manque').length };
 }
 function guBarre(leger){
   let el = document.getElementById('guBarre');
   const s = guStats();
-  if(!s.total){ if(el) el.remove(); return; }
+  if(!s.total && !s.dup){ if(el) el.remove(); return; }
   if(!el){
     el = document.createElement('div'); el.id = 'guBarre'; el.className = 'gu-barre';
     el.onclick = e => { if(!e.target.closest('button')) guListe(); };
     document.body.appendChild(el);
   }
   const fini = !s.attente;
-  const titre = fini ? (s.err ? `${s.err} photo${s.err > 1 ? 's' : ''} non envoyée${s.err > 1 ? 's' : ''}` : 'Envoi terminé')
+  const titre = fini ? (s.err ? `${s.err} photo${s.err > 1 ? 's' : ''} non envoyée${s.err > 1 ? 's' : ''}` : (s.dup ? `${s.dup} doublon${s.dup > 1 ? 's' : ''} à vérifier` : 'Envoi terminé'))
+    : GU.controle ? GU.controle
     : !galPwd ? 'Envoi en attente (connexion à la galerie...)'
     : GU.pause ? 'Envoi en pause' : `Envoi des photos ${s.ok + 1} / ${s.total}`;
   el.innerHTML = `<div class="gu-ligne"><b>${titre}</b><span>${s.pct}%</span></div>
     <div class="gu-fond"><i style="width:${s.pct}%"></i></div>
     <div class="gu-bas"><span>${s.cur && s.cur.msg ? s.cur.msg : (fini ? '' : 'Touche pour voir les photos')}</span>
+      ${s.dup ? '<button onclick="guDoublons()">Vérifier</button>' : ''}
       ${fini ? (s.err ? '<button onclick="guRelancerErreurs()">Réessayer</button>' : '')
         : `<button onclick="guPause()">${GU.pause ? 'Reprendre' : 'Pause'}</button>`}
       <button onclick="guAnnuler()">${fini ? 'Fermer' : 'Annuler'}</button></div>`;
@@ -219,7 +228,7 @@ function guRelancerErreurs(){
 // ---------- Liste des photos en cours d'envoi + aperçu ----------
 function guListe(maj){
   const s = guStats();
-  const etat = { wait: 'En attente', send: 'Envoi...', ok: 'Envoyée', err: 'Échec', manque: 'Fichier à rechoisir' };
+  const etat = { wait: 'En attente', verif: 'Comparaison...', send: 'Envoi...', ok: 'Envoyée', err: 'Échec', manque: 'Fichier à rechoisir', doublon: 'Doublon ?' };
   agSheet('guListe', `<h3>Envoi des photos (${s.ok} / ${s.total})</h3>
     <p class="ag-hint" style="margin:-4px 0 10px">Touche une photo pour la voir en grand et la vérifier. L'envoi continue en arrière-plan.</p>
     ${GU.items.some(x => x.status === 'manque') ? `<button class="btn-secondary" style="width:100%;margin-bottom:10px" onclick="document.getElementById('galFiles')&&document.getElementById('galFiles').click()">Rechoisir les photos manquantes</button>` : ''}
@@ -252,6 +261,198 @@ function guVueAller(d){
 }
 function guVueFermer(){ const v = document.getElementById('guVue'); if(v) v.remove(); }
 
+
+// ============================================================
+// DOUBLONS : on compare chaque photo avec celles qui sont déjà dans la galerie (et entre elles)
+//  - « Identique » : le contenu du fichier est exactement le même (certain) ;
+//  - « Même nom, même aspect » : même nom d'origine et même image (très probable) ;
+//  - « Très ressemblante » : image quasi identique (autre export, recadrage minime) : à vérifier par toi.
+// Les photos suspectes ne sont PAS envoyées : elles attendent que tu les coches (retirer ou garder).
+// ============================================================
+const GU_IDX = {};            // code -> { p: {nomServeur: {n,s,h,d}}, sale: bool, prete: bool }
+
+async function guSha(blob){
+  try {
+    const buf = await blob.arrayBuffer();
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    return Array.from(h).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch(e){ return ''; }
+}
+// Empreinte visuelle 64 bits (9x8 niveaux de gris, on compare chaque point à son voisin)
+async function guDHash(blob){
+  try {
+    const bmp = await createImageBitmap(blob, { resizeWidth: 9, resizeHeight: 8, resizeQuality: 'high' });
+    const c = document.createElement('canvas'); c.width = 9; c.height = 8;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, 9, 8);
+    if(bmp.close) bmp.close();
+    const d = x.getImageData(0, 0, 9, 8).data;
+    let hex = '', nib = 0, k = 0;
+    for(let y = 0; y < 8; y++) for(let i = 0; i < 8; i++){
+      const a = d[(y * 9 + i) * 4] * 0.3 + d[(y * 9 + i) * 4 + 1] * 0.59 + d[(y * 9 + i) * 4 + 2] * 0.11;
+      const b = d[(y * 9 + i + 1) * 4] * 0.3 + d[(y * 9 + i + 1) * 4 + 1] * 0.59 + d[(y * 9 + i + 1) * 4 + 2] * 0.11;
+      nib = (nib << 1) | (a > b ? 1 : 0); k++;
+      if(k % 4 === 0){ hex += nib.toString(16); nib = 0; }
+    }
+    return hex;
+  } catch(e){ return ''; }
+}
+function guDist(a, b){
+  if(!a || !b || a.length !== 16 || b.length !== 16) return 99;
+  let n = 0;
+  for(let i = 0; i < 16; i++){ let v = parseInt(a[i], 16) ^ parseInt(b[i], 16); while(v){ n += v & 1; v >>= 1; } }
+  return n;
+}
+function guNomOrigine(nomServeur){ return String(nomServeur).replace(/^\d{10,}-[0-9a-f]{6}-/, ''); }
+
+// Index des photos déjà dans la galerie. Les anciennes photos (sans empreinte) sont lues une seule fois puis mémorisées.
+async function guIndex(code, avance){
+  const I = GU_IDX[code] || (GU_IDX[code] = { p: {}, sale: false, prete: false });
+  let liste = [];
+  try { liste = ((await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/photos')).photos || []).filter(f => /\.(jpe?g|png|webp)$/i.test(f)); } catch(e){ I.prete = true; I.horsLigne = true; return I; }
+  if(!I.charge){ try { const j = await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/empreintes'); if(j && j.p) Object.assign(I.p, j.p); I.charge = true; } catch(e){} }
+  const connus = new Set(liste);
+  Object.keys(I.p).forEach(k => { if(!connus.has(k)){ delete I.p[k]; I.sale = true; } });   // photos supprimées depuis
+  const manquantes = liste.filter(f => !I.p[f] || !I.p[f].d);
+  let fait = 0;
+  const un = async f => {
+    try {
+      const r = await fetch(galApiBase() + '/api/admin/galeries/' + encodeURIComponent(code) + '/image/' + encodeURIComponent(f) + '?v=thumb', { headers: { 'x-admin-password': galPwd } });
+      if(r.ok){ const d = await guDHash(await r.blob()); I.p[f] = Object.assign(I.p[f] || {}, { n: guNomOrigine(f), d }); I.sale = true; }
+    } catch(e){}
+    fait++; if(avance) avance(fait, manquantes.length);
+  };
+  for(let i = 0; i < manquantes.length; i += 3) await Promise.all(manquantes.slice(i, i + 3).map(un));
+  I.liste = liste; I.prete = true;
+  if(I.sale) await guIndexEnvoyer(code);
+  return I;
+}
+async function guIndexEnvoyer(code){
+  const codes = code ? [code] : Object.keys(GU_IDX);
+  for(const c of codes){
+    const I = GU_IDX[c]; if(!I || !I.sale) continue;
+    try { await galApi('/api/admin/galeries/' + encodeURIComponent(c) + '/empreintes', { method: 'PUT', json: { v: 1, p: I.p } }); I.sale = false; } catch(e){ /* serveur pas encore à jour : la comparaison marche quand même pendant cette visite */ }
+  }
+}
+function guIndexAjouter(it, nomServeur){
+  const I = GU_IDX[it.code];
+  if(!I || !nomServeur) return;
+  I.p[nomServeur] = { n: guNom(it.name), s: it.size, h: it.h || undefined, d: it.d || undefined };
+  I.sale = true;
+  if(Object.keys(I.p).length % 10 === 0) guIndexEnvoyer(it.code);
+}
+
+// Compare les nouvelles photos avec la galerie et entre elles
+async function guControler(code, neufs){
+  GU.controle = 'Comparaison avec les photos déjà dans la galerie...'; guBarre();
+  let I = null;
+  try { I = await guIndex(code, (a, b) => { GU.controle = `Comparaison avec la galerie : ${a} / ${b}`; guBarre(true); }); } catch(e){ I = null; }
+  let n = 0;
+  const vus = [];   // photos de ce lot déjà examinées
+  for(const it of neufs){
+    n++; GU.controle = `Vérification des doublons ${n} / ${neufs.length}`; guBarre(true);
+    if(!it.blob){ it.status = 'wait'; continue; }
+    it.h = await guSha(it.blob); it.d = await guDHash(it.blob);
+    let dup = null;
+    if(I){
+      for(const [nom, e] of Object.entries(I.p)){
+        let genre = null;
+        if(e.h && it.h && e.h === it.h) genre = 'identique';
+        else if(e.n && e.n === guNom(it.name) && ((e.s && e.s === it.size) || guDist(e.d, it.d) <= 8)) genre = 'meme-nom';
+        else if(guDist(e.d, it.d) <= 4) genre = 'proche';
+        if(genre && (!dup || guOrdre(genre) < guOrdre(dup.genre))) dup = { genre, avec: nom, ou: 'galerie' };
+        if(dup && dup.genre === 'identique') break;
+      }
+    }
+    if(!dup){
+      for(const v of vus){
+        let genre = null;
+        if(v.h && it.h && v.h === it.h) genre = 'identique';
+        else if(guDist(v.d, it.d) <= 4) genre = 'proche';
+        if(genre){ dup = { genre, avec: v.id, ou: 'lot', nom: v.name }; break; }
+      }
+    }
+    if(dup && !it.garde){ it.status = 'doublon'; it.dup = dup; } else { it.status = 'wait'; vus.push(it); }
+    await guSave(it);
+  }
+  GU.controle = '';
+}
+function guOrdre(g){ return g === 'identique' ? 0 : g === 'meme-nom' ? 1 : 2; }
+
+// ---------- Fenêtre « Doublons à vérifier » ----------
+const GU_LIB = { identique: 'Identique (certain)', 'meme-nom': 'Même nom, même image', proche: 'Très ressemblante : à vérifier' };
+async function guMiniExistant(code, nom){
+  GU.ex = GU.ex || {};
+  const k = code + '|' + nom;
+  if(GU.ex[k]) return GU.ex[k];
+  try {
+    const r = await fetch(galApiBase() + '/api/admin/galeries/' + encodeURIComponent(code) + '/image/' + encodeURIComponent(nom) + '?v=thumb', { headers: { 'x-admin-password': galPwd } });
+    if(r.ok) return (GU.ex[k] = URL.createObjectURL(await r.blob()));
+  } catch(e){}
+  return '';
+}
+async function guDoublons(){
+  const dups = GU.items.filter(x => x.status === 'doublon');
+  if(!dups.length){ agCloseSheet('guDup'); return; }
+  const lignes = [];
+  for(const it of dups){
+    let autre = '';
+    if(it.dup.ou === 'galerie') autre = await guMiniExistant(it.code, it.dup.avec);
+    else { const o = GU.items.find(x => x.id === it.dup.avec); autre = o && o.blob ? guUrl(o) : ''; }
+    lignes.push({ it, autre });
+  }
+  GU.dupLignes = lignes; GU.dupCoche = GU.dupCoche || new Set();
+  guDoublonsDessiner();
+}
+function guDoublonsDessiner(){
+  const L = GU.dupLignes || [], C = GU.dupCoche;
+  agSheet('guDup', `<h3>Doublons à vérifier (${L.length})</h3>
+    <p class="ag-hint" style="margin:-4px 0 10px">Ces photos ressemblent à des photos déjà présentes. Elles ne sont <b>pas envoyées</b> tant que tu n'as pas décidé. Coche celles qui sont des doublons, puis choisis quoi faire.</p>
+    <div class="gu-dtools"><button onclick="guDupCocher('tout')">Tout cocher</button><button onclick="guDupCocher('rien')">Tout décocher</button><button onclick="guDupCocher('sur')">Cocher les identiques</button></div>
+    <div class="gu-dlist">${L.map((l, i) => `<label class="gu-dl ${C.has(l.it.id) ? 'on' : ''}">
+      <input type="checkbox" ${C.has(l.it.id) ? 'checked' : ''} onchange="guDupBascule(${i})">
+      <div class="gu-dp"><span>Nouvelle</span><img src="${guUrl(l.it)}" alt="" onclick="event.preventDefault();guVoirUrl('${agEsc(guUrl(l.it))}')"></div>
+      <div class="gu-dp"><span>${l.it.dup.ou === 'galerie' ? 'Déjà dans la galerie' : 'Dans ce lot'}</span>${l.autre ? `<img src="${l.autre}" alt="" onclick="event.preventDefault();guVoirUrl('${agEsc(l.autre)}')">` : '<div class="gu-vide"></div>'}</div>
+      <div class="gu-dt"><b>${agEsc(l.it.name)}</b><em class="${l.it.dup.genre}">${GU_LIB[l.it.dup.genre]}</em></div></label>`).join('')}</div>
+    <p class="ag-hint" id="guDupN" style="margin:8px 0">${C.size} cochée${C.size > 1 ? 's' : ''}</p>
+    <button class="btn-danger" style="width:100%;padding:12px" ${C.size ? '' : 'disabled'} onclick="guDupRetirer()">Retirer les ${C.size} cochées (ce sont des doublons)</button>
+    <button class="btn-secondary" style="width:100%;margin-top:8px" ${C.size ? '' : 'disabled'} onclick="guDupGarder()">Garder les ${C.size} cochées (pas des doublons)</button>
+    <p class="ag-hint">Celles que tu ne coches pas restent en attente : tu peux y revenir avec le bouton « Vérifier » de la barre.</p>`);
+}
+function guDupBascule(i){ const l = GU.dupLignes[i]; if(!l) return; if(GU.dupCoche.has(l.it.id)) GU.dupCoche.delete(l.it.id); else GU.dupCoche.add(l.it.id); guDoublonsDessiner(); }
+function guDupCocher(m){
+  GU.dupCoche.clear();
+  (GU.dupLignes || []).forEach(l => { if(m === 'tout' || (m === 'sur' && l.it.dup.genre === 'identique')) GU.dupCoche.add(l.it.id); });
+  guDoublonsDessiner();
+}
+async function guDupRetirer(){
+  const ids = [...GU.dupCoche];
+  if(!ids.length) return;
+  for(const id of ids){ await guDel(id); }
+  GU.items = GU.items.filter(x => !ids.includes(x.id));
+  GU.dupCoche.clear(); agToast(`${ids.length} doublon${ids.length > 1 ? 's' : ''} retiré${ids.length > 1 ? 's' : ''} (non envoyé${ids.length > 1 ? 's' : ''})`);
+  guApresDecision();
+}
+async function guDupGarder(){
+  const ids = new Set(GU.dupCoche);
+  if(!ids.size) return;
+  for(const it of GU.items){ if(ids.has(it.id)){ it.status = 'wait'; it.garde = true; it.dup = null; await guSave(it); } }
+  GU.dupCoche.clear(); agToast(`${ids.size} photo${ids.size > 1 ? 's' : ''} gardée${ids.size > 1 ? 's' : ''} : envoi en cours`);
+  guApresDecision(); guLancer();
+}
+function guApresDecision(){
+  const reste = GU.items.filter(x => x.status === 'doublon').length;
+  if(reste) guDoublons(); else agCloseSheet('guDup');
+  guBarre();
+}
+function guVoirUrl(u){
+  if(!u) return;
+  let v = document.getElementById('guVue'); if(v) v.remove();
+  v = document.createElement('div'); v.id = 'guVue'; v.className = 'gu-vue';
+  v.innerHTML = `<button class="gu-x" onclick="guVueFermer()" aria-label="Fermer">×</button><img src="${u}" alt="">`;
+  v.onclick = e => { if(e.target === v) guVueFermer(); };
+  document.body.appendChild(v);
+}
+
 // ---------- Reprise après actualisation / fermeture ----------
 async function guReprendre(){
   if(GU.init) return; GU.init = true;
@@ -259,13 +460,21 @@ async function guReprendre(){
   if(!restes.length) return;
   restes.forEach(r => {
     if(GU.items.find(x => x.id === r.id)) return;
-    GU.items.push({ id: r.id, code: r.code, name: r.name, size: r.size, type: r.type, blob: r.blob || null, status: r.status === 'send' ? 'send' : (r.status === 'err' ? 'err' : 'wait'), essais: 0 });
+    GU.items.push({ id: r.id, code: r.code, name: r.name, size: r.size, type: r.type, blob: r.blob || null, status: ['send', 'err', 'doublon', 'verif'].includes(r.status) ? r.status : 'wait', essais: 0, h: r.h || '', d: r.d || '', dup: r.dup || null, garde: !!r.garde });
   });
   guBarre();
   GU.pause = false;
   // Dès que le mot de passe de la galerie est connu, l'envoi repart tout seul
   let n = 0;
-  const iv = setInterval(() => { n++; if(galPwd){ clearInterval(iv); guLancer(); } else if(n > 120) clearInterval(iv); }, 500);
+  const iv = setInterval(async () => {
+    n++;
+    if(galPwd){
+      clearInterval(iv);
+      const aVerifier = GU.items.filter(x => x.status === 'verif');   // la comparaison avait été coupée
+      for(const code of [...new Set(aVerifier.map(x => x.code))]) await guControler(code, aVerifier.filter(x => x.code === code));
+      guBarre(); guLancer();
+    } else if(n > 120) clearInterval(iv);
+  }, 500);
 }
 window.addEventListener('beforeunload', e => { if(GU.running){ e.preventDefault(); e.returnValue = ''; } });
 guReprendre();
@@ -285,6 +494,15 @@ guReprendre();
 .gu-ph img{width:100%;height:100%;object-fit:cover;display:block}
 .gu-ph em{position:absolute;left:0;right:0;bottom:0;padding:3px 4px;font-style:normal;font-size:10px;background:rgba(0,0,0,.6);color:#fff;text-align:center}
 .gu-ph.ok{opacity:.55}.gu-ph.err em,.gu-ph.manque em{background:#b3261e}
+.gu-dtools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.gu-dtools button{border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
+.gu-dlist{max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.gu-dl{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px;align-items:center;padding:8px;border-radius:12px;background:rgba(128,128,128,.12);border:1px solid transparent}
+.gu-dl.on{border-color:var(--accent,#9aa86a)}
+.gu-dl input{width:22px;height:22px}
+.gu-dp span{display:block;font-size:10px;opacity:.7;margin-bottom:2px}
+.gu-dp img,.gu-dp .gu-vide{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:rgba(128,128,128,.25);display:block}
+.gu-dt{grid-column:1/-1;font-size:12px;display:flex;justify-content:space-between;gap:8px}.gu-dt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gu-dt em{font-style:normal;white-space:nowrap}.gu-dt em.identique{color:#e5534b}.gu-dt em.proche{color:#d9a400}
 .gu-vue{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.94);display:flex;align-items:center;justify-content:center}
 .gu-vue img{max-width:100%;max-height:100%;object-fit:contain}
 .gu-x{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:14px;z-index:2;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:28px;line-height:1;cursor:pointer}
