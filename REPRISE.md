@@ -639,3 +639,12 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - `gvNomsSave` : l'empreinte `c` de la personne gardée devient la moyenne pondérée des personnes fusionnées ; `gvGrouper` refusionne deux groupes proches (<0.375) de l'empreinte d'une même personne connue, donc la fusion survit à « Actualiser » et à l'analyse automatique après envoi.
 - Client (galerie-clients, visages.js v5, app.js v12) : un visage à la fois par défaut, bouton « Choisir plusieurs visages », message « Vous avez sélectionné N visages : … », choix « L'une de ces personnes » / « Toutes ensemble », message vide explicite.
 - Versions : galerie-visages v7, galerie.js v23, argent.js v181.
+
+## 92. Photos d'une galerie : grille tactile, lien de partage, corbeille, copie, analyses en file
+- **Analyses** : plusieurs barres empilées (`#gvtBarre` = pile, `gvtBarre(o, retirer)`), file d'attente (`gvtDansLaFile`, `GVQ`) : visages et tri se font l'un après l'autre ; on peut tout demander d'un coup. Miniatures nettes : en parallèle (par galerie).
+- **galerie-photos.js** (nouveau, v1, remplace `galRenderPhotos`) : toucher = ouvrir en grand (glisser/flèches/clavier, couverture, envoyer, corbeille) ; maintenir + glisser = changer l'ordre (sauvé tout seul, 500 ms) ; maintenir sans bouger = sélection ; barre d'actions (Envoyer, En haut, Copier vers, Supprimer) ; plus de corbeille collée à chaque photo.
+- **Serveur galerie-clients** : `partage.js` (jetons AES-GCM qui cachent le dossier, nettoyage, corbeille 30 j, noms de copie) ; routes admin `/partages` (GET/POST/DELETE), `/corbeille` (GET/DELETE, `/deplacer`, `/restaurer`), `/copier` ; public `POST /api/partage/ouvrir` ; `/photo` et `/download` acceptent un dossier `p~<jeton>` (seulement les photos du lien, téléchargement seulement si permis). Corbeille = dossier `<dossier>__corbeille` + `__corbeille.json` ; liens = `__partages.json`. Le jeton dépend de `PARTAGE_SECRET` (sinon `ADMIN_PASSWORD`) : si ce secret change, les anciens liens cessent de marcher.
+- **Page client** : `?partage=<jeton>` ouvre la mini-galerie (app.js v13) ; pas de « tout télécharger », pas de likes/statistiques.
+- Tests : `test_partage_serveur.js` (vrai serveur + faux stockage, nécessite `npm install` dans galerie-clients), `test_partage_client.js`, `tests/test_galerie_photos.js` (Super App).
+- Versions : galerie.js v24, argent.js v182, client app.js v13.
+- Non vérifié : le glisser au doigt sur un vrai téléphone (testé à la souris), Render/Supabase/R2 en vrai.

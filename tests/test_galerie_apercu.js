@@ -92,9 +92,12 @@ const srv = http.createServer((q, r) => {
   // 3) onglet Photos : « Couverture » sur n'importe quelle photo
   await pg.evaluate(() => { galCurrent = 'C1'; galOrder = ['x1.jpg', 'x2.jpg', 'x3.jpg']; galDossier = 'dos'; galReorder = false; galRenderPhotos(); });
   t('par défaut la 1re photo porte le badge Couverture', await pg.$eval('.ag-gal-cover', e => e.closest('.ag-gal-ph').querySelector('img').src.includes('x1.jpg')));
-  await pg.evaluate(() => document.querySelectorAll('.ag-gal-star')[1].click());
+  await pg.waitForFunction(() => typeof gpVue === 'function');
+  await pg.evaluate(() => { galRenderPhotos(); gpVue(2); });
+  await pg.click('.gp-vb button:first-child');   // « Mettre en couverture » depuis la photo ouverte
   await pg.waitForFunction(() => (galList[0].options || {}).couverture === 'x3.jpg');
   t('choisir x3.jpg : couverture enregistrée', true);
+  await pg.evaluate(() => gpVueFermer());
   t('badge déplacé sur la photo choisie', await pg.$eval('.ag-gal-cover', e => e.closest('.ag-gal-ph').querySelector('img').src.includes('x3.jpg')));
   t('aucune erreur JS', errs.length === 0); if (errs.length) console.log(errs);
   await pg.screenshot({ path: '/tmp/claude-0/apercu.png' });

@@ -265,13 +265,13 @@ function gtEtoiles(items){
 }
 
 // ---------- Analyse d'une galerie ----------
-async function gtLancer(code, opts){
+function gtLancer(code, opts){ return gvtDansLaFile('gt:' + code, 'Tri des photos' + gvtNom(code), () => gtLancerReel(code, opts)); }
+async function gtLancerReel(code, opts){
   opts = opts || {};
-  if(GT.enCours){ agToast('Une analyse est déjà en cours'); return; }
   const g = (typeof galList !== 'undefined' ? galList : []).find(x => x.code === code);
   GT.enCours = true; GT.stop = false; GT.code = code; GT.dossier = g ? g.dossier : '';
   let wake = null; try { if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
-  const maj = (t, p) => gvtBarre({ k: 'gt', titre: 'Tri des photos', pct: Math.round(p), texte: t, boutons: [['Arrêter', 'GT.stop=true']] });
+  const maj = (t, p) => gvtBarre({ k: 'gt:' + code, titre: 'Tri des photos' + gvtNom(code), pct: Math.round(p), texte: t, boutons: [['Arrêter', 'GT.stop=true']] });
   maj('Préparation... Garde l\'application ouverte.', 1);
   const aSauver = [];
   try {
@@ -313,10 +313,10 @@ async function gtLancer(code, opts){
     Object.keys(ancien).forEach(f => { const it = items.find(x => x.f === f); if(it && ancien[f] && ancien[f].e !== undefined ) it.e = ancien[f].e ? 1 : 0; });
     GT.items = items;
     await gtSauver(true);
-    await gvtDel('gt', code); gvtBarre();
-    gtOuvrir(code);
+    await gvtDel('gt', code); gvtBarre(null, 'gt:' + code);
+    if(GVQ.n <= 1) gtOuvrir(code); else agToast('Tri terminé' + gvtNom(code) + ' : ouvre « Trier » pour le voir');
   } catch(e){
-    gvtBarre();
+    gvtBarre(null, 'gt:' + code);
     if(aSauver.length) await gvmSauver('gt', code, GT_VER, aSauver.splice(0));   // ce qui est déjà analysé est gardé
     if(e.arret) await gvtDel('gt', code);
     if(!e.arret) alert('Tri impossible : ' + (e.message || e) + '\nCe qui est déjà analysé est gardé : tu pourras reprendre sans tout refaire.'); else agToast('Tri arrêté');

@@ -88,7 +88,7 @@ const srv = http.createServer((q, r) => {
   t('format conforme au serveur (ids p1.., n, plan, o, nb)', put && Object.values(put.photos).every(i => i.f.every(x => /^p\d{1,3}$/.test(x)) && i.n >= 0 && i.n < 100 && ['gros', 'moyen', 'large', 'sans'].includes(i.plan) && ['v', 'h', 'c'].includes(i.o) && (i.nb === 0 || i.nb === 1)));
   t('personnes avec vignette data:image/jpeg', put && put.personnes.every(p => /^data:image\/jpeg;base64,/.test(p.v) && p.v.length <= 14000 && p.c.length === 128));
   const bar = await pg.evaluate(() => window.__barres);
-  t('barre de progression au premier plan pendant l\'analyse', bar.filter(b => b && b.k === 'gv').length >= 5 && bar.some(b => b && b.pct > 50));
+  t('barre de progression au premier plan pendant l\'analyse', bar.filter(b => b && b.k === 'gv:TEST-1').length >= 5 && bar.some(b => b && b.pct > 50));
   t('barre retirée à la fin', bar[bar.length - 1] === null && await pg.$('#gvtBarre') === null);
   t('tâche effacée après la fin', await pg.evaluate(async () => (await gvtGet('gv', 'TEST-1')) === null));
   // Reprise après une actualisation par erreur
@@ -133,6 +133,23 @@ const srv = http.createServer((q, r) => {
   t('fusion : photo b.jpg attribuée à la personne gardée', pu && JSON.stringify(pu.photos['b.jpg'].f) === '[1]');
   t('fusion : pas de doublon sur a.jpg', pu && JSON.stringify(pu.photos['a.jpg'].f) === '[1]');
   t('fusion : nombre de photos recalculé (3)', pu && pu.personnes[0].n === 3);
+  // Plusieurs analyses demandées d'un coup : une barre chacune, exécutées l'une après l'autre
+  const fq = await pg.evaluate(async () => {
+    window.__put = null; window.__ordre = [];
+    const o = window.galApi; window.galApi = async (u, op) => { if (/\/photos$/.test(u)) return { photos: ['s1.jpg', 's2.jpg'] }; if (/\/analyse$/.test(u) && op && op.method === 'PUT') { window.__ordre.push(u.match(/galeries\/([^/]+)\//)[1]); return { ok: true }; } return { personnes: [] }; };
+    window.alert = m => { window.__al = m; };
+    const p1 = gvLancer('Q1', { sansNoms: true }), p2 = gvLancer('Q2', { sansNoms: true });
+    await new Promise(r => setTimeout(r, 30));
+    const barres = [...document.querySelectorAll('#gvtBarre .gvt-barre')].map(e => e.innerText);
+    const doublon = gvLancer('Q2'); // déjà en attente
+    await Promise.all([p1, p2, doublon]);
+    window.galApi = o;
+    return { al: window.__al, barres, ordre: window.__ordre, reste: document.getElementById('gvtBarre') === null };
+  });
+  t('2 analyses demandées : 2 barres visibles en même temps', fq.barres.length === 2);
+  t('la 2e indique « En attente »', fq.barres.some(b => /En attente/.test(b)));
+  t('exécutées l\'une après l\'autre, dans l\'ordre', fq.ordre.join() === 'Q1,Q2');
+  t('toutes les barres retirées à la fin', fq.reste);
   // Miniatures plus nettes : régénération par lots avec barre de progression
   const rg = await pg.evaluate(async () => {
     window.agConfirm = async () => true; window.__reg = []; window.__bars = [];

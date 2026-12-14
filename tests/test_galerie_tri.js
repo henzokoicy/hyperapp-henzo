@@ -130,7 +130,7 @@ const srv = http.createServer((q, r) => {
   await pg.evaluate(() => { window.__barres = []; const o = window.gvtBarre; window.gvtBarre = x => { window.__barres.push(x ? { k: x.k, pct: x.pct } : null); return o(x); }; });
   await pg.evaluate(() => gtLancer('C1'));
   const barT = await pg.evaluate(() => window.__barres);
-  t('tri : barre de progression au premier plan', barT.filter(b => b && b.k === 'gt').length >= 3 && barT[barT.length - 1] === null);
+  t('tri : barre de progression au premier plan', barT.filter(b => b && b.k === 'gt:C1').length >= 3 && barT[barT.length - 1] === null);
   t('tri : mémoire des photos analysées gardée', await pg.evaluate(async () => (await gvmCharger('gt', 'C1', GT_VER)).size > 0));
   await pg.evaluate(() => { window.__lusT = 0; const o = window.fetch; window.fetch = (u, x) => { if (/image\//.test(String(u))) window.__lusT++; return o(u, x); }; });
   await pg.evaluate(() => gtLancer('C1'));

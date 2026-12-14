@@ -1125,6 +1125,7 @@ async function galTestPush(){
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-apercu.js?v=3'; document.body.appendChild(sc); })();
 // Tri des photos : meilleures, rafales, lieux (fichier galerie-tri.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-tri.js?v=4'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-photos.js?v=1'; document.body.appendChild(sc); })();
 // Reconnaissance des visages (fichier galerie-visages.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=7'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=2'; document.body.appendChild(sc); })();
