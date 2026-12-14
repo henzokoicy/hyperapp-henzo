@@ -564,3 +564,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - galerie-clients (branche `visages-filtres`, PAS encore fusionnée dans main) : server.js : routes admin `/api/admin/galeries/:code/analyse` (GET/PUT/DELETE) + `/image/:fichier` ; le login renvoie `analyse` (sans les empreintes). Page client : `public/visages.js` (rangée de visages, filtres plan / personnes / format / couleur, « Photos comme celle-ci » dans la photo ouverte, « Ajouter à ma sélection »), aide et visite guidée mises à jour. Test : tests/test_visages_client.js (21).
 - Test Super App : tests/test_visages.js (17, vraies photos d'exemple dans tests/fixtures_visages).
 - Pas vérifié : qualité sur les vraies photos de Henzo, vitesse sur son téléphone, stockage réel du fichier d'analyse (R2/Supabase), affichage sur téléphone. À faire plus tard : télécharger la sélection / WhatsApp / diaporama plein écran / rappels d'avis discrets.
+
+## 80. Visages : détecteur plus précis, noms génériques, affichage direct
+- galerie-visages.js v2 : détecteur SSD (plus précis que Tiny, modèle ajouté dans visages/model), photos réduites à 1024 px, 2e essai moins strict si rien trouvé ; TOUS les visages sont listés (même vus sur une seule photo, max 60) ; « seul / couple / groupe » ne compte que les visages principaux (pas les passants au fond). Plus de questions de noms après l'analyse : le client voit « Personne 1, Personne 2... » (noms facultatifs via le bouton « Donner des noms »).
+- Page client (galerie-clients visages.js v2) : les visages s'affichent directement ; les filtres par type sont sous une flèche « Filtrer par type de photo ».
+- Il faut refaire « Actualiser les visages » sur les galeries déjà analysées.

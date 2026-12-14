@@ -56,6 +56,19 @@ const srv = http.createServer((q, r) => {
   t('même photo deux fois : autant de personnes que de visages', r2.nFaces > 0 && r2.personnes === r2.nFaces);
   t('chaque personne est sur les 2 photos', r2.tout2);
   t('les deux photos listent les mêmes personnes', r2.f1 === r2.f2 && r2.f1 === r2.nFaces);
+  // 2b) Toutes les personnes sont listées, même vues sur une seule photo (4 photos différentes)
+  const r2b = await pg.evaluate(async () => {
+    const items = [];
+    for (const n of ['sample1', 'sample2', 'sample3', 'sample5']) { const a = await gvPhoto(await gvImage(await (await fetch('/img/' + n + '.jpg')).blob())); items.push({ fichier: n, faces: a.faces, plan: a.plan, o: a.o, nb: a.nb }); }
+    const res = gvGrouper(items, []);
+    const avecVisage = items.filter(i => i.faces.length).length;
+    const sansAlors = Object.values(res.photos).filter(x => x.plan === 'sans').length;
+    return { total: items.reduce((a, i) => a + i.faces.length, 0), personnes: res.personnes.length, avecVisage, sansAlors, aucunNom: res.personnes.every(p => !p.nom) };
+  });
+  console.log(JSON.stringify(r2b));
+  t('au moins 6 personnes listées sur 4 photos', r2b.personnes >= 6);
+  t('aucune photo avec visage classée sans visage', r2b.sansAlors === 4 - r2b.avecVisage);
+  t('pas de nom demandé : noms vides', r2b.aucunNom);
   // 3) Les noms déjà donnés sont gardés à la relance
   const r3 = await pg.evaluate(async () => {
     const lire = async n => { const a = await gvPhoto(await gvImage(await (await fetch('/img/' + n + '.jpg')).blob())); return { fichier: n, faces: a.faces, plan: a.plan, o: a.o, nb: a.nb }; };

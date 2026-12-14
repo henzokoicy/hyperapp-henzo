@@ -14,7 +14,7 @@
 
 const GV = { pret: null, stop: false, enCours: false };
 const GV_DIR = 'visages/';
-const GV_MAX = 720;            // taille de travail d'une photo (px)
+const GV_MAX = 1024;           // taille de travail d'une photo (px)
 const GV_SEUIL = 0.5;          // distance max entre deux visages de la même personne
 const GV_FUSION = 0.42;        // deux groupes très proches sont fusionnés
 
@@ -33,7 +33,7 @@ async function gvCharger(){
     try { await tf.setBackend('webgl'); await tf.ready(); } catch(e){ /* repli plus bas */ }
     if(tf.getBackend() !== 'webgl'){ await tf.setBackend('cpu'); await tf.ready(); }
     await Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(GV_DIR + 'model'),
+      faceapi.nets.ssdMobilenetv1.loadFromUri(GV_DIR + 'model'),
       faceapi.nets.faceLandmark68TinyNet.loadFromUri(GV_DIR + 'model'),
       faceapi.nets.faceRecognitionNet.loadFromUri(GV_DIR + 'model')
     ]);
@@ -72,10 +72,13 @@ async function gvPhoto(img){
   const r = Math.min(1, GV_MAX / Math.max(img.naturalWidth, img.naturalHeight));
   const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * r)); cv.height = Math.max(1, Math.round(img.naturalHeight * r));
   cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-  const dets = await faceapi.detectAllFaces(cv, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 })).withFaceLandmarks(true).withFaceDescriptors();
+  // Détecteur précis (SSD). Si rien n'est trouvé, on réessaie en acceptant des visages moins sûrs (de profil, penchés, maquillés).
+  const lire = conf => faceapi.detectAllFaces(cv, new faceapi.SsdMobilenetv1Options({ minConfidence: conf, maxResults: 60 })).withFaceLandmarks(true).withFaceDescriptors();
+  let dets = await lire(0.4);
+  if(!dets.length) dets = await lire(0.2);
   const faces = dets.map(d => {
     const b = d.detection.box;
-    return { desc: Array.from(d.descriptor), h: b.height, aire: b.width * b.height, score: d.detection.score, v: b.width >= cv.width * 0.04 ? gvVignette(cv, b) : '' };
+    return { desc: Array.from(d.descriptor), h: b.height, aire: b.width * b.height, score: d.detection.score, v: b.width >= cv.width * 0.02 ? gvVignette(cv, b) : '' };
   });
   const W = img.naturalWidth, H = img.naturalHeight;
   return { w: W, h: H, o: W > H * 1.05 ? 'h' : H > W * 1.05 ? 'v' : 'c', nb: gvNoirBlanc(cv), plan: gvPlan(faces, cv.height), faces };
@@ -105,8 +108,8 @@ function gvGrouper(items, anciens){
     }
   }
   G.forEach(g => { g.photos = new Set(g.m.map(x => x.p)); });
-  const seuil = items.length <= 6 ? 1 : 2;                      // une personne vue sur une seule photo n'est pas utile (sauf petite galerie)
-  const gardes = G.filter(g => g.photos.size >= seuil).sort((a, b) => b.photos.size - a.photos.size).slice(0, 40);
+  // Tous les visages sont listés (même vus sur une seule photo) ; les plus présents d'abord. Une "personne" sans vignette n'est pas gardée.
+  const gardes = G.filter(g => g.m.some(x => x.f.v)).sort((a, b) => b.photos.size - a.photos.size).slice(0, 60);
   const personnes = gardes.map((g, i) => {
     const meilleur = g.m.filter(x => x.f.v).sort((a, b) => b.f.aire * b.f.score - a.f.aire * a.f.score)[0];
     let nom = '', ancien = null, ad = 9;
@@ -116,7 +119,9 @@ function gvGrouper(items, anciens){
   });
   const photos = {};
   items.forEach((it, p) => {
-    photos[it.fichier] = { f: personnes.filter(x => x._g.photos.has(p)).map(x => x.id), n: it.faces.length, plan: it.plan, o: it.o, nb: it.nb ? 1 : 0 };
+    const hMax = it.faces.length ? Math.max(...it.faces.map(f => f.h)) : 0;
+    const nPrincipaux = it.faces.filter(f => f.h >= hMax * 0.4).length;   // les passants au fond ne comptent pas dans « seul / couple / groupe »
+    photos[it.fichier] = { f: personnes.filter(x => x._g.photos.has(p)).map(x => x.id), n: Math.min(99, nPrincipaux), plan: it.plan, o: it.o, nb: it.nb ? 1 : 0 };
   });
   return { v: 1, personnes: personnes.map(({ _g, ...p }) => p), photos };
 }
@@ -160,7 +165,6 @@ async function gvLancer(code, opts){
     await galApi(q + '/analyse', { method: 'PUT', json: res });
     agCloseSheet('gvProg');
     agToast(res.personnes.length ? `${res.personnes.length} personne${res.personnes.length > 1 ? 's' : ''} reconnue${res.personnes.length > 1 ? 's' : ''}` : 'Analyse terminée : aucune personne ne revient sur plusieurs photos');
-    if(res.personnes.length && !opts.sansNoms) setTimeout(() => gvNommer(code), 350);
   } catch(e){
     agCloseSheet('gvProg');
     if(!e.arret) alert('Analyse impossible : ' + (e.message || e)); else agToast('Analyse arrêtée');
@@ -175,7 +179,7 @@ async function gvNommer(code){
   if(!(a.personnes || []).length){ agToast('Aucune personne reconnue pour le moment'); return; }
   GV.edit = { code, a };
   agSheet('gvNoms', `<h3>Qui est qui ?</h3>
-    <p class="ag-hint" style="margin:-4px 0 10px">Donne un nom si tu veux (Les mariés, Maman, Le marié...). Le client le voit sous chaque rond de visage. Laisse vide pour ne rien afficher.</p>
+    <p class="ag-hint" style="margin:-4px 0 10px">Donne un nom si tu veux (Les mariés, Maman...). Facultatif : sans nom, le client voit « Personne 1 », « Personne 2 »...</p>
     ${a.personnes.map((p, i) => `<div class="gv-row"><div class="gv-v">${p.v ? `<img src="${agEsc(p.v)}" alt="">` : ''}</div>
       <div style="flex:1;min-width:0"><input id="gvN${i}" value="${agEsc(p.nom || '')}" maxlength="40" placeholder="Nom (facultatif)"><span class="gv-n">${p.n} photo${p.n > 1 ? 's' : ''}</span></div>
       <button class="ag-ibtn" title="Cacher cette personne" onclick="gvRetirer(${i})">${agIcon('trash', 14)}</button></div>`).join('')}
