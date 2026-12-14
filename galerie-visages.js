@@ -107,6 +107,18 @@ function gvGrouper(items, anciens){
       }
     }
   }
+  // Fusions faites à la main : si deux groupes sont tous les deux proches de l'empreinte d'une même personne connue
+  // (l'empreinte d'une fusion est la moyenne des deux), ils restent fusionnés après « Actualiser ».
+  (anciens || []).forEach(o => {
+    if(!o.c) return;
+    const proches = G.filter(g => gvDist(o.c, g.c) < GV_SEUIL * 0.75);
+    if(proches.length < 2) return;
+    const a = proches[0];
+    proches.slice(1).forEach(b => {
+      const na = a.m.length, nb = b.m.length;
+      a.c = a.c.map((v, k) => (v * na + b.c[k] * nb) / (na + nb)); a.m = a.m.concat(b.m); G.splice(G.indexOf(b), 1);
+    });
+  });
   G.forEach(g => { g.photos = new Set(g.m.map(x => x.p)); });
   // Tous les visages sont listés (même vus sur une seule photo) ; les plus présents d'abord. Une "personne" sans vignette n'est pas gardée.
   const gardes = G.filter(g => g.m.some(x => x.f.v)).sort((a, b) => b.photos.size - a.photos.size).slice(0, 60);
@@ -301,6 +313,13 @@ async function gvNomsSave(){
   const remap = {};
   a.personnes.forEach((p, i) => { const k = cible(i); if(k !== i) remap[p.id] = a.personnes[k].id; });
   if(Object.keys(remap).length){
+    // l'empreinte de la personne gardée devient la moyenne des personnes fusionnées (pour que « Actualiser » les garde ensemble)
+    a.personnes.forEach(p => {
+      const cibles = a.personnes.filter(q => remap[q.id] === p.id && q.c && q.c.length === 128);
+      if(!cibles.length || !p.c || p.c.length !== 128) return;
+      const tous = [p].concat(cibles), tot = tous.reduce((x, q) => x + (q.n || 1), 0);
+      p.c = p.c.map((_, k) => Math.round(tous.reduce((x, q) => x + q.c[k] * (q.n || 1), 0) / tot * 1000) / 1000);
+    });
     Object.values(a.photos).forEach(ph => { ph.f = [...new Set(ph.f.map(id => remap[id] !== undefined ? remap[id] : id))]; });
     a.personnes = a.personnes.filter(p => remap[p.id] === undefined);
     a.personnes.forEach(p => { p.n = Object.values(a.photos).filter(ph => ph.f.includes(p.id)).length; });

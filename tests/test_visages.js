@@ -143,6 +143,17 @@ const srv = http.createServer((q, r) => {
   });
   t('miniatures : 3 lots de 4 photos (POST)', rg.reg.length === 3 && rg.reg.every(x => x.endsWith('|POST')) && rg.reg[1].includes('offset=4'));
   t('miniatures : barre de progression jusqu\'à 100% puis retirée', rg.bars.includes(100) && rg.bars[rg.bars.length - 1] === null);
+  // Une fusion faite à la main reste fusionnée après « Actualiser »
+  const fu = await pg.evaluate(() => {
+    const vec = (a) => { const v = new Array(128).fill(0); v[0] = a; return v; };
+    const mk = (a, nom) => ({ fichier: nom + '.jpg', plan: 'moyen', o: 'h', nb: false, faces: [{ desc: vec(a), aire: 1000, score: .9, h: 100, v: 'data:image/jpeg;base64,AA' }] });
+    const items = [mk(0, 'x1'), mk(0.62, 'x2')];
+    const sans = gvGrouper(items, []);
+    const avec = gvGrouper(items, [{ id: 'p1', nom: 'Marie', c: vec(0.31), n: 2 }]);
+    return { sans: sans.personnes.length, avec: avec.personnes.length, nom: avec.personnes[0] && avec.personnes[0].nom };
+  });
+  t('sans fusion : 2 personnes distinctes restent distinctes', fu.sans === 2);
+  t('fusion mémorisée : 1 seule personne après actualisation, nom gardé', fu.avec === 1 && fu.nom === 'Marie');
   // La mémoire survit à une actualisation de la page
   await pg.reload(); await pg.addScriptTag({ url: '/galerie-visages.js' });
   t('mémoire gardée après rechargement de la page', await pg.evaluate(async () => (await gvmCharger('gv', 'TEST-2', GV_VER)).size === 4));

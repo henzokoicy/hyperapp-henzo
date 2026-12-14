@@ -634,3 +634,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Client : `&q=4` → `&q=5` dans app.js/extras.js pour ne pas garder les anciennes miniatures en cache navigateur (app.js v11, extras.js v4).
 - Versions : galerie-visages v6, galerie.js v22, argent.js v180.
 - Non vérifié : rendu réel sur téléphone, poids de chargement des galeries en 4G, durée de régénération sur Render.
+
+## 91. Fusion de personnes durable + choix de plusieurs visages (client)
+- `gvNomsSave` : l'empreinte `c` de la personne gardée devient la moyenne pondérée des personnes fusionnées ; `gvGrouper` refusionne deux groupes proches (<0.375) de l'empreinte d'une même personne connue, donc la fusion survit à « Actualiser » et à l'analyse automatique après envoi.
+- Client (galerie-clients, visages.js v5, app.js v12) : un visage à la fois par défaut, bouton « Choisir plusieurs visages », message « Vous avez sélectionné N visages : … », choix « L'une de ces personnes » / « Toutes ensemble », message vide explicite.
+- Versions : galerie-visages v7, galerie.js v23, argent.js v181.
