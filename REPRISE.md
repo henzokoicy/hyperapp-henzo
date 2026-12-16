@@ -690,3 +690,14 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Limites** : pas de téléchargement groupé en ZIP ; pas de copie directe vers une galerie ; les fichiers coûtent du stockage R2 (10 Go gratuits).
 - **Tests** : `tests/test_depots.js` (16) ici ; dans galerie-clients `tests/test_depot_serveur.js` (45, faux R2) et `tests/test_depot_page.js` (9, vrai navigateur avec coupure réseau et fermeture/réouverture). Un test a trouvé et fait corriger un bug (compteur d'essais de code jamais cumulé).
 - **Non vérifié** : le vrai R2 et la vraie règle CORS Cloudflare, le rendu sur le téléphone.
+
+## 98. Soldes justes : pointer ses comptes, bilan du dimanche, alerte, saisie en un geste
+- **Demande de Henzo** : certains jours il ne note pas ses mouvements, les soldes de l'app s'éloignent de la réalité. Corriger l'existant sans tout réinitialiser, puis rester rigoureux sans être envahi par des pop-ups.
+- **Fait** (`remise-niveau.js` v1, chargé par argent.js, aucun SQL) :
+  - **Pointer mes comptes** (`rnOuvrir`) : il tape le vrai solde de chaque compte, l'écart s'affiche en direct, à la validation une ligne « Ajustement » datée (note « Remise à niveau du … : compte ») est créée par compte en écart (même forme que « Ajuster le solde » d'`argent.js`). Rien n'est effacé ni remis à zéro. Comptes laissés vides = ignorés. Bilan final + bouton « Coller mes SMS » si l'écart est gros.
+  - **Alerte d'écart** : gros écart = max(5 000 F, 5 % des soldes) ; pointage en retard (≥ 8 jours) ; compte sans mouvement depuis 7 jours alors que les autres bougent. Carte « Soldes justes ? » sous « Mon argent noté » (`#rnCarte`).
+  - **Saisie en un geste** (`rnRapide`, `parseSaisie`) : « taxi 1000 wave », « reçu 25 000 orange », « repas 2k cash » ; micro (dictée du navigateur) si disponible ; aperçu avant d'enregistrer.
+  - **Rappel sobre** (`doitPopup`) : une seule fenêtre par jour au maximum ; dimanche à partir de 17 h (bilan), ou ≥ 8 jours sans pointage (à partir de 10 h), ou ≥ 3 jours sans rien noter (à partir de 12 h) ; boutons « Plus tard (demain) » et « Pas cette semaine » ; jamais si une feuille est ouverte ou si un champ est en cours de saisie.
+  - État dans `localStorage hz_rn` + `user_preferences.argent_pointage` (via `crmSavePrefs`).
+- **Non fait** : notification poussée du matin (il faudrait modifier la fonction Supabase `rappel-argent`, déjà active à 20 h) ; saisie par WhatsApp (il faudrait un serveur).
+- **Test** : `tests/test_remise_niveau.js` (37). Non vérifié : sur le vrai téléphone, avec les vraies données, et la dictée vocale (dépend du navigateur).
