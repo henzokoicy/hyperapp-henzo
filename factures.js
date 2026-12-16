@@ -19,7 +19,7 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return nu
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} };
 const nd = s => String(s || '').replace(/[–—]/g, '-').trim();
 const num = v => { const n = Number(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
-const fmt = n => new Intl.NumberFormat('fr-FR').format(Math.round(num(n))).replace(/[   ]/g, ' ');
+const fmt = n => new Intl.NumberFormat('fr-FR').format(Math.round(num(n))).replace(/[   ]/g, ' ').replace(/\u2212/g, '-');
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const dateFr = iso => { try { return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; } catch(e){ return ''; } };
@@ -122,7 +122,7 @@ async function loadList(){
 
 // ---------- Les calculs ----------
 function calc(f){
-  const L = (f.lignes || []).filter(l => nd(l.nom) && num(l.prix) > 0);
+  const L = (f.lignes || []).filter(l => nd(l.nom) && (num(l.prix) > 0 || (l.pub && num(l.prix) !== 0)));   // la ligne « publication » peut être une remise (prix négatif)
   const ht = L.reduce((t, l) => t + Math.max(0, num(l.qte) || 1) * num(l.prix), 0);
   const remise = Math.min(ht, Math.round(ht * num(f.remise_pct) / 100));
   const net = ht - remise, tvaPct = Math.max(0, num(f.tva_pct)), tva = Math.round(net * tvaPct / 100), ttc = net + tva;
@@ -352,12 +352,12 @@ window.pfDupliquer = async function(id){ const d = PF.list.find(x => x.id === id
 function nouveauF(type){
   const p = PF.profil || profilDefaut(), an = new Date().getFullYear();
   return { id: null, type, numero: numeroSuivant(TYPES[type].pre, an), annee: an, client: { nom: '', adresse: '', ncc: '', contact: '', tel: '', email: '' }, objet: '', lignes: [{ nom: '', qte: 1, prix: '' }],
-    remise_pct: 0, tva_pct: p.tva ? num(p.tva_taux) || 18 : 0, acompte_pct: 0, date_emission: today(), validite: addDays(today(), 30), echeance: addDays(today(), 15), conditions: '', notes: '', devis_id: null, statut: stDefaut(type), parent_id: null, deja_paye: 0, montant_paye: 0, shoot_id: null, from_id: null };
+    remise_pct: 0, tva_pct: p.tva ? num(p.tva_taux) || 18 : 0, acompte_pct: 0, date_emission: today(), validite: addDays(today(), 30), echeance: addDays(today(), 15), conditions: '', notes: '', devis_id: null, statut: stDefaut(type), parent_id: null, deja_paye: 0, montant_paye: 0, shoot_id: null, from_id: null, pub_niveau: null };
 }
 // Ce qu'on reprend d'un document de départ (la chaîne : pro forma > acompte > finale)
 function depuis(type, from){
   const rt = racine(from) || (from.type === 'proforma' ? from : null), base = rt || from, c = calc(base);
-  const o = { client: Object.assign({}, base.client || {}), objet: base.objet || '', devis_id: base.devis_id || null, shoot_id: base.shoot_id || null, tva_pct: num(base.tva_pct), parent_id: rt ? rt.id : null, from_id: from.id };
+  const o = { client: Object.assign({}, base.client || {}), objet: base.objet || '', devis_id: base.devis_id || null, shoot_id: base.shoot_id || null, pub_niveau: base.pub_niveau || null, tva_pct: num(base.tva_pct), parent_id: rt ? rt.id : null, from_id: from.id };
   if(type === 'acompte'){ const pct = num(base.acompte_pct) || 50; o.lignes = [{ nom: `Acompte de ${pct} % : ${base.objet || 'prestation'}`, qte: 1, prix: Math.round(c.net * pct / 100) }]; o.remise_pct = 0; }
   else { o.lignes = (base.lignes || []).map(l => ({ ...l })); o.remise_pct = num(base.remise_pct); o.deja_paye = rt ? acomptesPayes(rt.id) : 0; }
   return o;
@@ -373,10 +373,11 @@ window.pfForm = async function(id, copie, opts){
     const type = src.type || 'proforma', an = new Date().getFullYear();
     f = Object.assign(nouveauF(type), { id: id || null, numero: id ? src.numero : numeroSuivant(TYPES[type].pre, an), annee: id ? src.annee : an, client: Object.assign({}, src.client), objet: src.objet || '', lignes: (src.lignes || []).map(l => ({ ...l })), remise_pct: num(src.remise_pct), tva_pct: num(src.tva_pct), acompte_pct: num(src.acompte_pct),
       date_emission: id ? src.date_emission : today(), validite: id ? src.validite || addDays(today(), 30) : addDays(today(), 30), echeance: id ? src.echeance || addDays(src.date_emission, 15) : addDays(today(), 15), conditions: src.conditions || '', notes: src.notes || '', devis_id: src.devis_id || null, statut: id ? src.statut : stDefaut(type),
-      parent_id: id ? src.parent_id : null, deja_paye: num(src.deja_paye), montant_paye: id ? num(src.montant_paye) : 0, shoot_id: src.shoot_id || null });
+      parent_id: id ? src.parent_id : null, deja_paye: num(src.deja_paye), montant_paye: id ? num(src.montant_paye) : 0, shoot_id: src.shoot_id || null, pub_niveau: src.pub_niveau || null });
   } else {
     const type = opts.type || 'proforma'; f = nouveauF(type);
     if(opts.from) Object.assign(f, depuis(type, opts.from));
+    if(opts.shoot && typeof pubPreFacture === 'function'){ const o = pubPreFacture(opts.shoot); if(o){ f.client = Object.assign(f.client, o.client); f.objet = o.objet; f.lignes = o.lignes; f.shoot_id = o.shoot_id; f.pub_niveau = o.pub_niveau; if(o.acompte_pct && f.type === 'proforma') f.acompte_pct = o.acompte_pct; } }
     if(opts.pre){ const o = opts.pre; if(o.client) f.client = Object.assign(f.client, o.client); if(Array.isArray(o.lignes) && o.lignes.length) f.lignes = o.lignes.map(l => ({ ...l })); if(o.remise_pct) f.remise_pct = o.remise_pct; if(o.acompte_pct) f.acompte_pct = o.acompte_pct; if(o.notes) f.notes = o.notes; }
   }
   if(num(f.remise_pct) > 0){ const cc = calc(f); if(cc.remise > 0) f._remF = cc.remise; }
@@ -513,7 +514,7 @@ function lignes(){
   const box = document.getElementById('pfLignes'); if(!box || !PF.f) return;
   box.innerHTML = PF.f.lignes.map((l, i) => `<div class="l"><input class="nom" placeholder="Ce que tu proposes (ex : Reportage photo, 3 heures)" value="${E(l.nom)}" oninput="pfLigne(${i},'nom',this.value)">
     <input type="number" inputmode="decimal" min="0" placeholder="Qté" value="${E(l.qte)}" oninput="pfLigne(${i},'qte',this.value)" aria-label="Quantité">
-    <input type="number" inputmode="decimal" min="0" placeholder="Prix" value="${E(l.prix)}" oninput="pfLigne(${i},'prix',this.value)" aria-label="Prix pour une unité, en FCFA">
+    <input type="number" inputmode="decimal" ${l.pub ? '' : 'min="0"'} placeholder="Prix" value="${E(l.prix)}" oninput="pfLigne(${i},'prix',this.value)" aria-label="Prix pour une unité, en FCFA">
     <button class="btn-ghost" style="margin:0;padding:0;height:42px" onclick="pfSupprLigne(${i})" aria-label="Retirer cette ligne">${agIcon('x', 14)}</button>
     <div class="tot" id="pfLt${i}">${l.prix ? 'Total de la ligne : ' + fmt((num(l.qte) || 1) * num(l.prix)) + ' F' : ''}</div></div>`).join('');
   const r = document.getElementById('pfRem'); if(r) r.oninput = () => { PF.f._remF = null; const rf = document.getElementById('pfRemF'); if(rf) rf.value = ''; PF.f.remise_pct = num(r.value); totaux(); };
@@ -556,8 +557,8 @@ window.pfEnregistrer = async function(action){
   const f = PF.f; if(!f) return;
   if(f._remF != null) remDeF(f);
   const c = calc(f), fam = FAM(f.type);
-  const row = { type: f.type, numero: f.numero, annee: f.annee, client: f.client, objet: f.objet || null, lignes: c.L.map(l => ({ nom: nd(l.nom), qte: Math.max(1, num(l.qte) || 1), prix: num(l.prix) })), remise_pct: num(f.remise_pct), tva_pct: c.tvaPct, acompte_pct: fam === 'proforma' ? num(f.acompte_pct) : 0, total_ht: c.ht, total_tva: c.tva, total_ttc: c.ttc,
-    date_emission: f.date_emission, validite: fam === 'proforma' ? f.validite : null, echeance: fam === 'facture' ? f.echeance : null, conditions: f.conditions || null, notes: f.notes || null, devis_id: f.devis_id || null, parent_id: f.parent_id || null, deja_paye: fam === 'facture' ? num(f.deja_paye) : 0, shoot_id: f.shoot_id || null, updated_at: new Date().toISOString() };
+  const row = { type: f.type, numero: f.numero, annee: f.annee, client: f.client, objet: f.objet || null, lignes: c.L.map(l => Object.assign({ nom: nd(l.nom), qte: Math.max(1, num(l.qte) || 1), prix: num(l.prix) }, l.pub ? { pub: true, niv: l.niv || null } : {})), remise_pct: num(f.remise_pct), tva_pct: c.tvaPct, acompte_pct: fam === 'proforma' ? num(f.acompte_pct) : 0, total_ht: c.ht, total_tva: c.tva, total_ttc: c.ttc,
+    date_emission: f.date_emission, validite: fam === 'proforma' ? f.validite : null, echeance: fam === 'facture' ? f.echeance : null, conditions: f.conditions || null, notes: f.notes || null, devis_id: f.devis_id || null, parent_id: f.parent_id || null, deja_paye: fam === 'facture' ? num(f.deja_paye) : 0, shoot_id: f.shoot_id || null, pub_niveau: f.pub_niveau || null, updated_at: new Date().toISOString() };
   try {
     let saved;
     if(f.id){ row.statut = f.statut; const { data, error } = await sb.from('proformas').update(row).eq('id', f.id).select().single(); if(error) throw error; saved = data; PF.list = PF.list.map(x => x.id === saved.id ? saved : x); }
@@ -703,7 +704,7 @@ function pdfDoc(d){
   if(H && H.sombre) H.sombre(doc);
   const em = Object.assign(profilDefaut(), d.emetteur && Object.keys(d.emetteur).length ? d.emetteur : PF.profil || {}), cl = d.client || {};
   const W = 210, M = 14, R = W - M;
-  const clean = s => String(s == null ? '' : s).replace(/[   ]/g, ' ').replace(/[—–]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...');
+  const clean = s => String(s == null ? '' : s).replace(/[   ]/g, ' ').replace(/[—–]/g, '-').replace(/\u2212/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...');
   const tc = c => doc.setTextColor(c[0], c[1], c[2]), fc = c => doc.setFillColor(c[0], c[1], c[2]), dc = c => doc.setDrawColor(c[0], c[1], c[2]);
   const T = (s, x, y, o) => doc.text(clean(s), x, y, o);
   const c = calc({ lignes: d.lignes, remise_pct: d.remise_pct, tva_pct: d.tva_pct, acompte_pct: d.acompte_pct, deja_paye: d.deja_paye });
@@ -766,6 +767,7 @@ function pdfDoc(d){
   const pl = doc.splitTextToSize(clean(L1), R - M); if(y + pl.length * 4.5 + 70 > 285){ doc.addPage(); y = 18; } y += 2; pl.forEach(p => { T(p, M, y); y += 4.5; }); y += 3;
   const para = (titre, texte) => { if(!String(texte || '').trim()) return; if(y + 22 > 275){ doc.addPage(); y = 18; } tc(C.muted); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); T(titre.toUpperCase(), M, y); y += 4.5; tc(C.encre); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.splitTextToSize(clean(texte), R - M).forEach(p => { if(y > 280){ doc.addPage(); y = 18; } T(p, M, y); y += 4.5; }); y += 3; };
   if(ty === 'avoir') para('Motif', d.motif);
+  if(ty !== 'avoir' && d.pub_niveau) para('Autorisation de publication', 'Autorisation de publication : ' + (typeof pubLabel === 'function' ? pubLabel(d.pub_niveau) : d.pub_niveau));
   if(ty !== 'avoir'){ para('Conditions de paiement', d.conditions); para('Moyens de paiement', em.paiement); } para('Notes', d.notes);
   if(fam === 'proforma' && d.validite) para('Validité', 'Cette offre est valable jusqu\'au ' + dateFr(d.validite) + '. Les prix et disponibilités ne sont plus garantis après cette date.');
   // Mention légale
@@ -792,7 +794,7 @@ function pdfRecu(d){
   if(H && H.sombre) H.sombre(doc);
   const em = Object.assign(profilDefaut(), d.emetteur && Object.keys(d.emetteur).length ? d.emetteur : PF.profil || {}), cl = d.client || {};
   const W = 210, M = 14, R = W - M, m = num(d.total_ttc);
-  const clean = s => String(s == null ? '' : s).replace(/[   ]/g, ' ').replace(/[—–]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...');
+  const clean = s => String(s == null ? '' : s).replace(/[   ]/g, ' ').replace(/[—–]/g, '-').replace(/\u2212/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...');
   const tc = c => doc.setTextColor(c[0], c[1], c[2]), fc = c => doc.setFillColor(c[0], c[1], c[2]), dc = c => doc.setDrawColor(c[0], c[1], c[2]);
   const T = (s, x, y, o) => doc.text(clean(s), x, y, o);
   let y = 12;

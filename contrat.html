@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <link href="polices/polices.css?v=2" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="contrat-commun.js?v=4"></script>
+<script src="contrat-commun.js?v=5"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Inter,system-ui,sans-serif;background:radial-gradient(520px 320px at 90% -4%,rgba(138,154,91,.26),transparent 70%),#141c16;background-attachment:fixed;color:#eef1e8;padding:16px 12px 40px}
@@ -59,13 +59,14 @@ function rendre(){
   var h = (signe ? '' : '<div class="info"><b>Votre contrat</b><br>Lisez-le tranquillement jusqu\'en bas. Si tout vous convient, écrivez votre nom et signez avec le doigt. Une question ? Écrivez à ' + esc(C.marque || 'votre photographe') + (C.phone ? ' sur WhatsApp (+' + esc(String(C.phone).replace(/\D/g, '')) + ')' : '') + ' avant de signer.</div>') +
     ctDocHtml(C);
   if(signe) h += '<div class="fini"><b>Contrat signé</b>Merci ! Gardez une copie : touchez le bouton ci-dessous, puis « Enregistrer en PDF ».<br><button onclick="window.print()">Télécharger / Imprimer</button></div>';
+  else if((C.donnees || {}).modele !== 'collab' && !(C.donnees || {}).pub_niveau) h += '<div class="info"><b>Un choix manque avant la signature</b><br>Votre photographe doit d\'abord enregistrer votre choix d\'autorisation de publication (article « Droit d\'auteur, droit à l\'image et publication »). Dites-lui votre choix, puis rouvrez ce lien.</div>';
   else h += '<div class="signer" id="sg"><h2>Signer le contrat</h2><p>En signant, vous dites avoir lu et accepté ce contrat.</p>' +
     '<label for="nom">Votre nom et prénom</label><input type="text" id="nom" autocomplete="name" value="' + esc((C.donnees || {}).client || '') + '">' +
     '<label>Votre signature (avec le doigt)</label><canvas id="cv" width="600" height="220"></canvas>' +
     '<label class="ok"><input type="checkbox" id="lu"> <span>J\'ai lu le contrat en entier et je l\'accepte.</span></label>' +
     '<div class="btns"><button class="b2" onclick="effacer()">Effacer</button><button class="b1" id="go" onclick="signer()">Je signe</button></div><div class="err" id="err"></div></div>';
   app.innerHTML = h;
-  if(!signe) pad();
+  if(!signe && document.getElementById("cv")) pad();
 }
 var vide = true, g = null, cv = null;
 function pad(){

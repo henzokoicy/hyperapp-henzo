@@ -39,6 +39,7 @@ window.ctListe = async function(){
   agSheet('ctListe', `<h3>Mes contrats</h3>
     <div class="ag-hint" style="margin-top:0">Un contrat clair protège tes deux côtés : ce qui est compris, l'acompte, l'annulation, la livraison, les droits sur les photos.</div>
     <button class="btn-primary" onclick="ctNouveau()">+ Nouveau contrat</button>
+    <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="ctPubModele()">Texte de l'article publication et droit à l'image</button>
     <div class="ct-list">${CT.liste.map(c => `<div class="ct-it" onclick="ctEditer(${c.id})"><div class="d"><b>${E(c.titre)}</b><span>${E((c.donnees || {}).client || '')}${(c.donnees || {}).date ? ' · ' + E(new Date(c.donnees.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) : ''}${(c.donnees || {}).prix ? ' · ' + agF(c.donnees.prix) : ''}</span></div><span class="ct-st ${c.statut}">${STATUTS[c.statut] || c.statut}</span></div>`).join('') || '<div class="ag-empty">Aucun contrat pour l\'instant.</div>'}</div>
     <div class="ag-hint">Ces modèles sont une base sérieuse, pas un avis d'avocat. Pour un gros contrat (entreprise, gros montant), fais-le relire par un juriste.</div>`);
 };
@@ -73,7 +74,7 @@ window.ctCreer = async function(){
   const sid = Number(document.getElementById('ctSh').value) || null, s = sid ? shoots.find(x => x.id === sid) : null;
   const cl = s && s.client_id ? clients.find(x => x.id === s.client_id) : null, pk = s ? ctPackDe(s) : null;
   const d = Object.assign(ctStudio(), { modele, client: cl ? cl.name : '', client_tel: cl ? cl.phone || '' : '', date: s ? String(s.date).slice(0, 10) : '', heure: s && String(s.date).length > 11 ? new Date(s.date).toTimeString().slice(0, 5) : '', lieu: s ? s.location || 'Studio, Ahougnansou, Bouaké' : '',
-    prix: s ? Number(s.price) || 0 : 0, acompte_pct: ctAcompte(pk), livrables: pk ? ctLignesPack(pk) : [], delai: (pk && pk.details && pk.details.livraison) || '7 jours', report_h: 72, acompte_remb: false, retard_min: 30, image_ok: true, galerie: true,
+    prix: s ? Number(s.price) || 0 : 0, acompte_pct: ctAcompte(pk), livrables: pk ? ctLignesPack(pk) : [], delai: (pk && pk.details && pk.details.livraison) || '7 jours', report_h: 72, acompte_remb: false, retard_min: 30, galerie: true, pub_niveau: s && s.pub_niveau || undefined, pub_date: s && s.pub_niveau ? s.pub_date : undefined,
     prestation: s && s.type ? (modele === 'mariage' ? 'la couverture de « ' + s.type + ' »' : 'une prestation « ' + s.type + ' »') : '' });
   const titre = 'Contrat ' + (CT_MODELES[modele] || {}).nom.split(/[,(]/)[0].trim().toLowerCase() + (d.client ? ' - ' + d.client : '');
   const r = await dbInsert('contrats', { titre, modele, client_id: cl ? cl.id : null, shoot_id: sid, donnees: d, articles: ctArticles(modele, d), statut: 'brouillon' });
@@ -82,6 +83,75 @@ window.ctCreer = async function(){
   agCloseSheet('ctNew'); agCloseSheet('ctListe');
   ctEditer(r.id);
 };
+
+// ---------- Autorisation de publication ----------
+// Le client choisit UN niveau. Le choix et sa date sont gardés dans le contrat (donnees.pub_niveau / pub_date)
+// et recopiés sur la séance (publication.js). Il est obligatoire pour signer, envoyer ou imprimer.
+function ctPubBloc(d, fige){
+  const niv = d.pub_niveau || null, aj = Number(d.pub_ajust) || 0;
+  const ligne = k => { const x = PUB_NIVEAUX[k]; return `<label class="ag-check ct-publ ${niv === k ? 'on' : ''}"><input type="checkbox" class="ct-pubc" data-n="${k}" ${niv === k ? 'checked' : ''} ${fige ? 'disabled' : ''} onchange="ctPubChoisir('${k}')"> <span><b style="color:${x.coul}">${x.lettre}. ${E(x.court)}</b> <small>${E(x.long)}</small></span></label>`; };
+  return `<div class="ct-pubbox" id="ctPubBloc"><label>Autorisation de publication (une seule case)</label>
+    ${ligne('tout')}${ligne('sans_visages')}${ligne('aucune')}
+    ${niv ? `<div class="ag-hint" style="margin-top:6px">Choix enregistré le ${E(d.pub_date ? new Date(d.pub_date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'jour même')}${aj ? ` · ${aj < 0 ? 'remise' : 'supplément'} de ${agF(Math.abs(aj))} (prix avant ajustement : ${agF((Number(d.prix) || 0) - aj)})` : ' · pas d\'ajustement de prix'}.</div>`
+      : `<div class="ag-hint warn" style="margin-top:6px">Choix obligatoire pour signer, envoyer ou imprimer. Sans choix, le niveau « aucune publication » s'applique.</div>`}</div>`;
+}
+window.ctPubChoisir = function(niv){
+  const c = CT.ed; if(!c || c.statut === 'signe') return;
+  ctLire();
+  const d = c.donnees, base = (Number(d.prix) || 0) - (Number(d.pub_ajust) || 0);
+  d.pub_niveau = d.pub_niveau === niv ? undefined : niv;
+  if(d.pub_niveau){
+    const a = typeof pubAjust === 'function' ? pubAjust(base, d.pub_niveau) : { montant: 0, regle: null };
+    d.prix_base = base; d.pub_ajust = a.montant; d.pub_regle = a.regle; d.prix = base + a.montant; d.pub_date = new Date().toISOString();
+  } else { d.prix = base; d.prix_base = base; d.pub_ajust = 0; d.pub_regle = null; d.pub_date = undefined; }
+  ctPubArticle();
+  if(!d.texte_modifie) c.articles = ctArticles(d.modele, d);
+  ctEdRendre();
+};
+// Met à jour (ou ajoute, pour un ancien contrat) l'article « publication » sans écraser les retouches du texte
+function ctPubArticle(){
+  const c = CT.ed, d = c.donnees; if(d.modele === 'collab') return;
+  if(!c.articles || !c.articles.length) c.articles = ctArticles(d.modele, d);
+  const A = c.articles, lettre = PUB_NIVEAUX[pubNiveau(d.pub_niveau)].lettre;
+  let i = A.findIndex(a => a.k === 'pub' || a.t === PUB_ARTICLE_TITRE);
+  if(i < 0){
+    i = A.findIndex(a => /droit à l'image/i.test(a.t));
+    const art = { t: PUB_ARTICLE_TITRE, k: 'pub', x: '' };
+    if(i >= 0) A.splice(i, 1, art); else { i = Math.max(0, A.length - 1); A.splice(i, 0, art); }
+    art.x = ctPubTexte(d.pub_niveau, i + 1);
+  } else {
+    A[i].k = 'pub';
+    A[i].x = A[i].x.replace(/^\[[ xX]\] ([ABC])\./gm, (m, l) => '[' + (l === lettre ? 'x' : ' ') + '] ' + l + '.');
+  }
+}
+// Garde-fou : pas de contrat final sans choix (sauf collaboration, et contrat déjà signé)
+function ctPubOk(){
+  const c = CT.ed, d = c.donnees;
+  if(d.modele === 'collab' || d.pub_niveau || c.statut === 'signe') return true;
+  CT.onglet = 'infos'; ctEdRendre();
+  agAlert('Choisis l\'autorisation de publication\nCoche une des trois cases (avec visages, sans visages, aucune) avant de signer, envoyer ou imprimer le contrat.');
+  const b = document.getElementById('ctPubBloc'); if(b && b.scrollIntoView) b.scrollIntoView({ block: 'center' });
+  return false;
+}
+// Texte de l'article : modifiable à un seul endroit (ici), valable pour les prochains contrats
+window.ctPubModele = function(){
+  agSheet('ctPubMod', `<h3>Texte de l'article publication</h3>
+    <div class="ag-hint" style="margin-top:0">Ce texte sert pour tous les nouveaux contrats. {N} = numéro de l'article. Garde {A}, {B} et {C} : ils deviennent la case cochée. Les contrats déjà faits ne changent pas.</div>
+    <textarea id="ctPubMt" rows="16">${E(window.CT_PUB_MODELE || PUB_ARTICLE_DEFAUT)}</textarea>
+    <div class="bg-btns"><button class="btn-primary" style="margin:0" onclick="ctPubModeleSave()">Enregistrer</button><button class="btn-ghost" style="margin:0" onclick="ctPubModeleReset()">Remettre le texte de base</button></div>`);
+};
+window.ctPubModeleSave = async function(){
+  const t = nd(document.getElementById('ctPubMt').value.trim());
+  if(!/\{A\}/.test(t) || !/\{B\}/.test(t) || !/\{C\}/.test(t)){ agAlert('Le texte doit garder {A}, {B} et {C} (les trois cases).'); return; }
+  const defaut = t === PUB_ARTICLE_DEFAUT;
+  window.CT_PUB_MODELE = defaut ? null : t;
+  try { defaut ? localStorage.removeItem('ct_pub_modele') : localStorage.setItem('ct_pub_modele', t); } catch(e){}
+  if(typeof crmSavePrefs === 'function') await crmSavePrefs({ pub_article: defaut ? null : t });
+  agCloseSheet('ctPubMod'); agToast('Texte de l\'article enregistré');
+};
+window.ctPubModeleReset = function(){ document.getElementById('ctPubMt').value = PUB_ARTICLE_DEFAUT; };
+try { window.CT_PUB_MODELE = localStorage.getItem('ct_pub_modele') || null; } catch(e){}
+(async function(){ try { const { data: u } = await sb.auth.getUser(); if(!u || !u.user) return; const { data } = await sb.from('user_settings').select('user_preferences').eq('user_id', u.user.id).maybeSingle(); const t = data && data.user_preferences && data.user_preferences.pub_article; if(t){ window.CT_PUB_MODELE = t; try { localStorage.setItem('ct_pub_modele', t); } catch(e){} } } catch(e){} })();
 
 // ---------- Éditer ----------
 const CHAMPS = [
@@ -96,6 +166,8 @@ const CHAMPS = [
 window.ctEditer = function(id){
   const c = CT.liste.find(x => x.id === id); if(!c) return;
   CT.ed = JSON.parse(JSON.stringify(c)); CT.ed.donnees = CT.ed.donnees || {}; CT.onglet = 'infos';
+  // Ancien contrat pas encore signé : l'article publication est ajouté (choix « non défini » tant que rien n'est coché)
+  if(CT.ed.statut !== 'signe' && CT.ed.donnees.modele !== 'collab' && Array.isArray(CT.ed.articles) && CT.ed.articles.length && !CT.ed.articles.some(a => a.k === 'pub' || a.t === PUB_ARTICLE_TITRE)) ctPubArticle();
   agSheet('ctEd', `<div id="ctEdIn"></div>`);
   ctEdRendre();
 };
@@ -114,7 +186,7 @@ function ctEdRendre(){
       ${champs.map(([k, l, t, ph]) => `<label for="ct_${k}">${l}</label><input id="ct_${k}" type="${t}" value="${E(d[k] == null ? '' : d[k])}" placeholder="${E(ph || '')}" ${t === 'number' ? 'inputmode="decimal"' : ''} ${fige ? 'disabled' : ''}>`).join('')}
       ${!collab ? `<label for="ct_livrables">Ce qui est compris (une ligne par élément)</label><textarea id="ct_livrables" rows="5" ${fige ? 'disabled' : ''}>${E((d.livrables || []).join('\n'))}</textarea>
       <label class="ag-check"><input type="checkbox" id="ct_acompte_remb" ${d.acompte_remb ? 'checked' : ''} ${fige ? 'disabled' : ''}> Rembourser l'acompte si le client annule à temps</label>
-      <label class="ag-check"><input type="checkbox" id="ct_image_ok" ${d.image_ok !== false ? 'checked' : ''} ${fige ? 'disabled' : ''}> Le client accepte que je montre quelques photos (portfolio, réseaux)</label>
+      ${ctPubBloc(d, fige)}
       <label class="ag-check"><input type="checkbox" id="ct_galerie" ${d.galerie !== false ? 'checked' : ''} ${fige ? 'disabled' : ''}> Livraison dans une galerie en ligne</label>` : ''}
       <label for="ct_particulieres">Conditions particulières (facultatif)</label><textarea id="ct_particulieres" rows="3" placeholder="Ex : 2 tenues maximum. Le maquillage est à la charge du client." ${fige ? 'disabled' : ''}>${E(d.particulieres || '')}</textarea>
       ${fige ? '' : `<div class="bg-btns"><button class="btn-primary" style="margin:0" onclick="ctSauver(true)">Enregistrer</button><button class="btn-ghost" style="margin:0" onclick="ctIA('verifier')">${agIcon('sparkles', 14)} Vérifier avec l'IA</button></div>`}
@@ -144,10 +216,11 @@ function ctLire(){
   let infos = false;
   CHAMPS.forEach(([k, , ty]) => { const el = document.getElementById('ct_' + k); if(el){ const v = ty === 'number' ? (el.value === '' ? '' : Number(el.value)) : nd(el.value.trim()); if(String(d[k] == null ? '' : d[k]) !== String(v)) infos = true; d[k] = v; } });
   const lv = document.getElementById('ct_livrables'); if(lv){ const v = lv.value.split('\n').map(x => nd(x.trim())).filter(Boolean); if(JSON.stringify(v) !== JSON.stringify(d.livrables || [])) infos = true; d.livrables = v; }
-  ['acompte_remb', 'image_ok', 'galerie'].forEach(k => { const el = document.getElementById('ct_' + k); if(el){ if(!!d[k] !== el.checked) infos = true; d[k] = el.checked; } });
+  ['acompte_remb', 'galerie'].forEach(k => { const el = document.getElementById('ct_' + k); if(el){ if(!!d[k] !== el.checked) infos = true; d[k] = el.checked; } });
+  if(d.pub_niveau && document.getElementById('ct_prix')) d.prix_base = (Number(d.prix) || 0) - (Number(d.pub_ajust) || 0);
   const pa = document.getElementById('ct_particulieres'); if(pa){ const v = nd(pa.value.trim()); if((d.particulieres || '') !== v) infos = true; d.particulieres = v; }
   const ats = document.querySelectorAll('#ctOn .ct-at'), axs = document.querySelectorAll('#ctOn .ct-ax');
-  if(ats.length){ c.articles = [...ats].map((a, i) => ({ t: nd(a.value.trim()), x: nd((axs[i] || {}).value || '') })); d.texte_modifie = true; }
+  if(ats.length){ const avant = c.articles || []; c.articles = [...ats].map((a, i) => { const o = { t: nd(a.value.trim()), x: nd((axs[i] || {}).value || '') }; if(avant[i] && avant[i].k) o.k = avant[i].k; return o; }); d.texte_modifie = true; }
   // Les infos ont changé et le texte n'a pas été retouché à la main : on refait le texte
   else if(infos && !d.texte_modifie) c.articles = ctArticles(d.modele, d);
 }
@@ -162,6 +235,7 @@ window.ctSauver = async function(toast){
   if(!r) return null;
   const i = CT.liste.findIndex(x => x.id === c.id); if(i >= 0) CT.liste[i] = r;
   CT.ed = JSON.parse(JSON.stringify(r));
+  if(typeof pubSyncContrat === 'function'){ try { await pubSyncContrat(r); } catch(e){ console.warn('pub sync', e); } }
   if(toast) agToast('Contrat enregistré');
   ctEdRendre();
   return r;
@@ -190,14 +264,14 @@ function ctPad(titre, nomDef, fn){
   };
 }
 window.ctSignerStudio = function(){
-  ctLire();
+  ctLire(); if(!ctPubOk()) return;
   ctPad('Ma signature (le Studio)', (CT.ed.signature_studio || {}).nom || 'Henzo', async s => {
     CT.ed.signature_studio = s; agCloseSheet('ctPad');
     if(await ctSauver()) agToast('Signé par le Studio');
   });
 };
 window.ctSignerIci = function(){
-  ctLire();
+  ctLire(); if(!ctPubOk()) return;
   ctPad('Signature du client', CT.ed.donnees.client || '', async s => {
     if(!await agConfirm(`${s.nom} a lu et accepte le contrat ?\nUne fois signé, le contrat ne peut plus être modifié.`, { ok: 'Oui, c\'est signé' })) return;
     const c = await ctSauver(); if(!c) return;
@@ -209,6 +283,7 @@ window.ctSignerIci = function(){
   });
 };
 window.ctEnvoyer = async function(){
+  ctLire(); if(!ctPubOk()) return;
   const c = await ctSauver(); if(!c) return;
   if(!c.signature_studio && !await agConfirm('Tu n\'as pas encore signé\nEnvoyer quand même ? Tu pourras signer après.', { ok: 'Envoyer' })) return;
   const r = await dbUpdate('contrats', c.id, { statut: 'envoye', envoye_le: new Date().toISOString() });
@@ -224,7 +299,7 @@ window.ctRafraichir = async function(){
   if(data){ const i = CT.liste.findIndex(x => x.id === data.id); if(i >= 0) CT.liste[i] = data; CT.ed = JSON.parse(JSON.stringify(data)); ctEdRendre(); agToast(data.statut === 'signe' ? 'Le client a signé' : 'Pas encore signé', 'info'); }
 };
 window.ctImprimer = function(){
-  if(CT.ed.statut !== 'signe') ctLire();
+  if(CT.ed.statut !== 'signe'){ ctLire(); if(!ctPubOk()) return; }
   const w = window.open('', '_blank'); if(!w){ agAlert('Autorise les fenêtres pour imprimer.'); return; }
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(CT.ed.titre)}</title><style>html,body{margin:0;background:#141c16}body{padding:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}${CT_CSS}@media print{@page{margin:12mm;background:#141c16}body{padding:0}}</style></head><body>${ctDocHtml(Object.assign({}, CT.ed, { marque: CT.ed.donnees.studio }))}<script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
   w.document.close();
@@ -287,6 +362,7 @@ if(window.CA_ITEMS) CA_ITEMS.push({ id: 'contrats', s: 'Séances', t: 'Contrats 
 .ct-art{margin:10px 0;padding:10px;border-radius:12px;background:var(--card2)}.ct-art .ct-at{font-weight:700;margin:0 0 6px}.ct-art textarea{margin:0}
 .ct-prev{max-height:60vh;overflow:auto;border-radius:14px;border:1px solid var(--border)}.ct-prev .ct-doc{padding:18px 14px;border-radius:0}
 .ct-acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}.ct-acts button{margin:0;width:100%}
+.ct-pubbox{margin:12px 0;padding:10px;border-radius:12px;background:var(--card2);border:1px solid var(--border)}.ct-publ small{display:block;color:var(--muted);font-size:12px}.ct-publ.on{background:var(--card3)}
 .ct-del{background:none;border:0;color:#ff6b5a;text-decoration:underline;cursor:pointer;padding:6px}
 .ct-cv{width:100%;height:auto;aspect-ratio:600/220;background:#fff;border-radius:12px;touch-action:none;display:block}`;
   document.head.appendChild(st);
