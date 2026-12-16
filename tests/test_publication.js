@@ -130,6 +130,13 @@ function stOuvrir(c){ _appels.push('stOuvrir'); } function stCoverTelecharger(){
   t('choix reporté sur la séance avec sa date', sy.n === 'aucune' && sy.d);
   t('historique : 1 ligne, source contrat', sy.h.length === 1 && sy.h[0].source === 'contrat' && sy.h[0].de === null && sy.h[0].vers === 'aucune');
   t('prix de la séance mis à jour (115 000, ajustement 15 000)', sy.price === 115000 && sy.aj === 15000);
+  const po = await ev(() => DB.contrats[0].donnees.pub_options);
+  t('lien à distance : 3 options enregistrées avec prix (90 000 / 100 000 / 115 000)', po && po.tout.prix === 90000 && po.sans_visages.prix === 100000 && po.aucune.prix === 115000 && po.tout.ajust === -10000);
+  t('options : texte du prix réécrit pour chaque niveau', /Prix total : 90 000 F CFA/.test(po.tout.prix_article) && /Prix total : 115 000 F CFA/.test(po.aucune.prix_article));
+  // le client coche sur le lien : la séance suit
+  const cli = await ev(async () => { const c = DB.contrats[0]; c.donnees.pub_niveau = 'tout'; c.donnees.pub_par = 'client'; c.donnees.pub_ajust = -10000; c.donnees.prix = 90000; await pubSyncContrat(c); const s = DB.shoots[0]; return { n: s.pub_niveau, h: s.pub_historique[s.pub_historique.length - 1], price: s.price }; });
+  t('choix du client sur le lien : reporté sur la séance avec la bonne note', cli.n === 'tout' && /par le client sur le lien/.test(cli.h.note) && cli.price === 90000);
+  await ev(async () => { const c = DB.contrats[0]; c.donnees.pub_niveau = 'aucune'; c.donnees.pub_par = undefined; c.donnees.pub_ajust = 15000; c.donnees.prix = 115000; await pubSyncContrat(c); });
   await p.waitForTimeout(300);
   const bg = await ev(() => { const b = document.querySelector('#shootsList .item-card[data-sh="1"] .sh-sum .pub-b'); return b && { n: b.dataset.n, c: b.style.getPropertyValue('--pc'), tx: b.textContent, fiche: document.querySelector('#shootsList .item-card[data-sh="1"] .pub-fiche').innerText }; });
   t('badge rouge « Aucune publication » sur la séance', bg && bg.n === 'aucune' && bg.c === '#ff6b5a' && /Aucune publication/.test(bg.tx));
@@ -146,11 +153,11 @@ function stOuvrir(c){ _appels.push('stOuvrir'); } function stCoverTelecharger(){
   t('case « mettre le prix à jour » proposée (115 000 → 100 000)', /115 000 F → 100 000 F/.test(await p.locator('#pubPrixTxt').innerText()) && await p.locator('#pubPrix').isChecked());
   await ev(() => pubChangerOk(1)); await p.waitForTimeout(300);
   const h2 = await ev(() => ({ s: DB.shoots[0], b: document.querySelector('#shootsList .item-card[data-sh="1"] .sh-sum .pub-b').dataset.n }));
-  t('niveau changé : sans visages, note gardée', h2.s.pub_niveau === 'sans_visages' && h2.s.pub_historique.length === 2 && h2.s.pub_historique[1].note === 'La mariée refuse les visages - demande WhatsApp' && h2.s.pub_historique[1].source === 'manuel');
+  t('niveau changé : sans visages, note gardée', h2.s.pub_niveau === 'sans_visages' && h2.s.pub_historique.length === 4 && h2.s.pub_historique[3].note === 'La mariée refuse les visages - demande WhatsApp' && h2.s.pub_historique[3].source === 'manuel');
   t('prix revenu à 100 000 (ajustement 0)', h2.s.price === 100000 && h2.s.pub_ajust === 0);
   t('badge orange', h2.b === 'sans_visages' && await ev(() => document.querySelector('#shootsList .item-card[data-sh="1"] .sh-sum .pub-b').style.getPropertyValue('--pc')) === '#f5a524');
   await ev(() => pubChanger(1)); const hist = await p.locator('#pubChg .pub-hist').innerText();
-  t('historique affiché avec la note', /demande WhatsApp/.test(hist) && /contrat/.test(hist) && await p.locator('#pubChg .pub-h').count() === 2);
+  t('historique affiché avec la note', /demande WhatsApp/.test(hist) && /contrat/.test(hist) && await p.locator('#pubChg .pub-h').count() === 4);
   await ev(() => agCloseSheet('pubChg'));
 
   // ---------- 5. Avertissements ----------

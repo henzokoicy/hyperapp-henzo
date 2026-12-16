@@ -29,6 +29,7 @@ button{border:0;border-radius:12px;padding:13px 16px;font:700 15px Inter,sans-se
 .err{color:#f4a597;font-size:13px;margin-top:8px;min-height:1em}
 .fini{max-width:760px;margin:16px auto 0;background:#1b261e;border:1px solid #8a9a5b;border-radius:14px;padding:16px;text-align:center}
 .fini b{font-family:"Libre Franklin",Arial,sans-serif;font-weight:500;letter-spacing:-.02em;display:block;font-size:17px;color:#b6d86a}.fini button{margin-top:10px;background:#b6d86a;color:#0f1610}
+.pubo{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #3d5142;border-radius:12px;margin:8px 0;font-size:14px;cursor:pointer}.pubo.on{border-color:#b6d86a;background:#213026}.pubo input{width:22px;height:22px;flex-shrink:0;margin-top:2px}.pubo small{display:block;color:#b9c3b0;font-size:12.5px;margin-top:2px}
 .vide{text-align:center;padding:60px 10px;color:#a9b4a0}
 @media print{@page{margin:12mm;background:#141c16}body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.info,.signer,.fini button{display:none}}
 </style>
@@ -59,7 +60,13 @@ function rendre(){
   var h = (signe ? '' : '<div class="info"><b>Votre contrat</b><br>Lisez-le tranquillement jusqu\'en bas. Si tout vous convient, écrivez votre nom et signez avec le doigt. Une question ? Écrivez à ' + esc(C.marque || 'votre photographe') + (C.phone ? ' sur WhatsApp (+' + esc(String(C.phone).replace(/\D/g, '')) + ')' : '') + ' avant de signer.</div>') +
     ctDocHtml(C);
   if(signe) h += '<div class="fini"><b>Contrat signé</b>Merci ! Gardez une copie : touchez le bouton ci-dessous, puis « Enregistrer en PDF ».<br><button onclick="window.print()">Télécharger / Imprimer</button></div>';
-  else if((C.donnees || {}).modele !== 'collab' && !(C.donnees || {}).pub_niveau) h += '<div class="info"><b>Un choix manque avant la signature</b><br>Votre photographe doit d\'abord enregistrer votre choix d\'autorisation de publication (article « Droit d\'auteur, droit à l\'image et publication »). Dites-lui votre choix, puis rouvrez ce lien.</div>';
+  else {
+    var d0 = C.donnees || {};
+    if(d0.modele !== 'collab' && d0.pub_options) h += blocPub();
+    else if(d0.modele !== 'collab' && !d0.pub_niveau) h += '<div class="info"><b>Un choix manque avant la signature</b><br>Votre photographe doit d\'abord enregistrer votre choix d\'autorisation de publication (article « Droit d\'auteur, droit à l\'image et publication »). Dites-lui votre choix, puis rouvrez ce lien.</div>';
+  }
+  if(signe) ;
+  else if(!(C.donnees || {}).pub_options && (C.donnees || {}).modele !== 'collab' && !(C.donnees || {}).pub_niveau) ;
   else h += '<div class="signer" id="sg"><h2>Signer le contrat</h2><p>En signant, vous dites avoir lu et accepté ce contrat.</p>' +
     '<label for="nom">Votre nom et prénom</label><input type="text" id="nom" autocomplete="name" value="' + esc((C.donnees || {}).client || '') + '">' +
     '<label>Votre signature (avec le doigt)</label><canvas id="cv" width="600" height="220"></canvas>' +
@@ -67,6 +74,27 @@ function rendre(){
     '<div class="btns"><button class="b2" onclick="effacer()">Effacer</button><button class="b1" id="go" onclick="signer()">Je signe</button></div><div class="err" id="err"></div></div>';
   app.innerHTML = h;
   if(!signe && document.getElementById("cv")) pad();
+}
+function blocPub(){
+  var d = C.donnees || {}, o = d.pub_options || {};
+  var h = '<div class="signer pubc" id="pubc"><h2>Votre autorisation de publication</h2><p>Cochez UNE seule case : elle décide de ce que le photographe a le droit de publier (article « Droit d\'auteur, droit à l\'image et publication »). Elle peut faire varier le prix.</p>';
+  ['tout', 'sans_visages', 'aucune'].forEach(function(k){
+    var x = PUB_NIVEAUX[k], a = o[k]; if(!a) return;
+    var aj = Number(a.ajust) || 0, pr = aj < 0 ? 'Remise de ' + ctF(-aj) + ' : prix ' + ctF(a.prix) : aj > 0 ? 'Supplément de ' + ctF(aj) + ' : prix ' + ctF(a.prix) : 'Prix inchangé : ' + ctF(a.prix);
+    h += '<label class="pubo' + (d.pub_niveau === k ? ' on' : '') + '"><input type="checkbox" data-n="' + k + '"' + (d.pub_niveau === k ? ' checked' : '') + ' onchange="choisir(\'' + k + '\')"><span><b style="color:' + x.coul + '">' + x.lettre + '. ' + esc(x.court) + '</b><small>' + esc(x.long) + '</small><small>' + esc(pr) + '</small></span></label>';
+  });
+  return h + '<div class="err" id="errp"></div></div>';
+}
+async function choisir(k){
+  var d = C.donnees || {}, e = document.getElementById('errp'), nomEl = document.getElementById('nom'), nom = nomEl ? nomEl.value : '', lu = document.getElementById('lu') && document.getElementById('lu').checked;
+  if(d.pub_niveau === k){ var me = document.querySelector('#pubc input[data-n="' + k + '"]'); if(me) me.checked = true; return; }
+  document.querySelectorAll('#pubc input').forEach(function(i){ i.disabled = true; });
+  try {
+    var r = await sb.rpc('contrat_choisir_pub', { p_token: TOKEN, p_niveau: k });
+    if(!r || r.error || !r.data || !r.data.ok) throw new Error('refus');
+    var x = await sb.rpc('contrat_lire', { p_token: TOKEN }); if(x && x.data) C = x.data;
+    rendre(); var n2 = document.getElementById('nom'); if(n2 && nom) n2.value = nom; var l2 = document.getElementById('lu'); if(l2 && lu) l2.checked = true;
+  } catch(err){ document.querySelectorAll('#pubc input').forEach(function(i){ i.disabled = false; i.checked = d.pub_niveau === i.dataset.n; }); if(e) e.textContent = 'Votre choix n\'a pas pu être enregistré. Vérifiez votre connexion et réessayez.'; }
 }
 var vide = true, g = null, cv = null;
 function pad(){
@@ -82,6 +110,7 @@ async function signer(){
   var nom = document.getElementById('nom').value.trim(), err = document.getElementById('err'), b = document.getElementById('go');
   if(!nom){ err.textContent = 'Écrivez votre nom et prénom.'; return; }
   if(vide){ err.textContent = 'Signez dans le cadre avec votre doigt.'; return; }
+  if((C.donnees || {}).modele !== 'collab' && !(C.donnees || {}).pub_niveau){ err.textContent = 'Cochez votre autorisation de publication (une case) plus haut.'; return; }
   if(!document.getElementById('lu').checked){ err.textContent = 'Cochez « J\'ai lu le contrat » pour signer.'; return; }
   err.textContent = ''; b.disabled = true; b.textContent = 'Signature...';
   try {

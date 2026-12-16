@@ -26,6 +26,8 @@ const STATUTS = { brouillon: 'Brouillon', envoye: 'Envoyé au client', signe: 'S
 async function ctCharger(){
   try { const { data, error } = await sb.from('contrats').select('*').order('created_at', { ascending: false }); if(!error) CT.liste = data || []; } catch(e){}
   CT.charge = true;
+  // Choix de publication fait par un client sur le lien : on le reporte sur la séance
+  if(typeof pubSyncContrat === 'function') CT.liste.filter(c => c.shoot_id && (c.donnees || {}).pub_par === 'client').forEach(c => { try { pubSyncContrat(c); } catch(e){} });
 }
 function ctStudio(){
   const p = typeof PX !== 'undefined' && PX.page ? PX.page : {};
@@ -92,14 +94,14 @@ function ctPubBloc(d, fige){
   const ligne = k => { const x = PUB_NIVEAUX[k]; return `<label class="ag-check ct-publ ${niv === k ? 'on' : ''}"><input type="checkbox" class="ct-pubc" data-n="${k}" ${niv === k ? 'checked' : ''} ${fige ? 'disabled' : ''} onchange="ctPubChoisir('${k}')"> <span><b style="color:${x.coul}">${x.lettre}. ${E(x.court)}</b> <small>${E(x.long)}</small></span></label>`; };
   return `<div class="ct-pubbox" id="ctPubBloc"><label>Autorisation de publication (une seule case)</label>
     ${ligne('tout')}${ligne('sans_visages')}${ligne('aucune')}
-    ${niv ? `<div class="ag-hint" style="margin-top:6px">Choix enregistré le ${E(d.pub_date ? new Date(d.pub_date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'jour même')}${aj ? ` · ${aj < 0 ? 'remise' : 'supplément'} de ${agF(Math.abs(aj))} (prix avant ajustement : ${agF((Number(d.prix) || 0) - aj)})` : ' · pas d\'ajustement de prix'}.</div>`
+    ${niv ? `<div class="ag-hint" style="margin-top:6px">Choix ${d.pub_par === 'client' ? 'fait par le client sur le lien, ' : ''}enregistré le ${E(d.pub_date ? new Date(d.pub_date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'jour même')}${aj ? ` · ${aj < 0 ? 'remise' : 'supplément'} de ${agF(Math.abs(aj))} (prix avant ajustement : ${agF((Number(d.prix) || 0) - aj)})` : ' · pas d\'ajustement de prix'}.</div>`
       : `<div class="ag-hint warn" style="margin-top:6px">Choix obligatoire pour signer, envoyer ou imprimer. Sans choix, le niveau « aucune publication » s'applique.</div>`}</div>`;
 }
 window.ctPubChoisir = function(niv){
   const c = CT.ed; if(!c || c.statut === 'signe') return;
   ctLire();
   const d = c.donnees, base = (Number(d.prix) || 0) - (Number(d.pub_ajust) || 0);
-  d.pub_niveau = d.pub_niveau === niv ? undefined : niv;
+  d.pub_niveau = d.pub_niveau === niv ? undefined : niv; d.pub_par = undefined;
   if(d.pub_niveau){
     const a = typeof pubAjust === 'function' ? pubAjust(base, d.pub_niveau) : { montant: 0, regle: null };
     d.prix_base = base; d.pub_ajust = a.montant; d.pub_regle = a.regle; d.prix = base + a.montant; d.pub_date = new Date().toISOString();
@@ -123,6 +125,20 @@ function ctPubArticle(){
     A[i].k = 'pub';
     A[i].x = A[i].x.replace(/^\[[ xX]\] ([ABC])\./gm, (m, l) => '[' + (l === lettre ? 'x' : ' ') + '] ' + l + '.');
   }
+}
+// Pour le lien à distance : le prix et le texte du prix de chacun des 3 niveaux (grille en vigueur à l'envoi).
+// Le client choisit parmi ces 3 options seulement (fonction SQL contrat_choisir_pub).
+function ctPubOptions(){
+  const c = CT.ed, d = c.donnees;
+  if(d.modele === 'collab' || typeof pubAjust !== 'function'){ delete d.pub_options; return; }
+  const base = (Number(d.prix) || 0) - (Number(d.pub_ajust) || 0), o = {};
+  const cur = (c.articles || []).find(a => a.t === 'Prix et paiement'), gen = ctArticles(d.modele, d).find(a => a.t === 'Prix et paiement');
+  const sur = !cur || !gen || cur.x === gen.x;   // le texte du prix n'a pas été retouché à la main : on peut le réécrire
+  ['tout', 'sans_visages', 'aucune'].forEach(k => {
+    const a = pubAjust(base, k), d2 = Object.assign({}, d, { pub_niveau: k, pub_ajust: a.montant, prix: base + a.montant }), pa = sur ? ctArticles(d.modele, d2).find(x => x.t === 'Prix et paiement') : null;
+    o[k] = { ajust: a.montant, prix: base + a.montant, libelle: a.libelle, prix_article: pa ? pa.x : null };
+  });
+  d.pub_options = o;
 }
 // Garde-fou : pas de contrat final sans choix (sauf collaboration, et contrat déjà signé)
 function ctPubOk(){
@@ -170,6 +186,7 @@ window.ctEditer = function(id){
   if(CT.ed.statut !== 'signe' && CT.ed.donnees.modele !== 'collab' && Array.isArray(CT.ed.articles) && CT.ed.articles.length && !CT.ed.articles.some(a => a.k === 'pub' || a.t === PUB_ARTICLE_TITRE)) ctPubArticle();
   agSheet('ctEd', `<div id="ctEdIn"></div>`);
   ctEdRendre();
+  if(CT.ed.statut === 'envoye') ctRafraichir(true);   // le client a peut-être déjà coché son choix : on repart de la version à jour
 };
 function ctEdRendre(){
   const c = CT.ed, d = c.donnees, el = document.getElementById('ctEdIn'); if(!el) return;
@@ -230,7 +247,7 @@ window.ctRegenerer = async function(){
 };
 window.ctSauver = async function(toast){
   const c = CT.ed; if(!c) return null;
-  if(c.statut !== 'signe') ctLire();
+  if(c.statut !== 'signe'){ ctLire(); ctPubOptions(); }
   const r = await dbUpdate('contrats', c.id, { titre: c.titre, donnees: c.donnees, articles: c.articles, signature_studio: c.signature_studio || null, updated_at: new Date().toISOString() });
   if(!r) return null;
   const i = CT.liste.findIndex(x => x.id === c.id); if(i >= 0) CT.liste[i] = r;
@@ -294,9 +311,10 @@ window.ctEnvoyer = async function(){
   window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank');
   ctEdRendre(); agToast('Lien du contrat envoyé');
 };
-window.ctRafraichir = async function(){
+window.ctRafraichir = async function(silencieux){
   const { data } = await sb.from('contrats').select('*').eq('id', CT.ed.id).maybeSingle();
-  if(data){ const i = CT.liste.findIndex(x => x.id === data.id); if(i >= 0) CT.liste[i] = data; CT.ed = JSON.parse(JSON.stringify(data)); ctEdRendre(); agToast(data.statut === 'signe' ? 'Le client a signé' : 'Pas encore signé', 'info'); }
+  if(data){ const i = CT.liste.findIndex(x => x.id === data.id); if(i >= 0) CT.liste[i] = data; CT.ed = JSON.parse(JSON.stringify(data)); ctEdRendre(); if(silencieux !== true) agToast(data.statut === 'signe' ? 'Le client a signé' : 'Pas encore signé', 'info');
+    if(typeof pubSyncContrat === 'function'){ try { await pubSyncContrat(data); } catch(e){} } }
 };
 window.ctImprimer = function(){
   if(CT.ed.statut !== 'signe'){ ctLire(); if(!ctPubOk()) return; }

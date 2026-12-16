@@ -150,7 +150,7 @@ window.pubSyncContrat = async function(c){
   const d = (c && c.donnees) || {}; if(!c || !c.shoot_id || !d.pub_niveau) return;
   const s = shootDe(c.shoot_id); if(!s || s.pub_niveau === d.pub_niveau) return;
   const accord = Number.isFinite(Number(d.prix_base)) && Math.round((Number(s.price) || 0) - (Number(s.pub_ajust) || 0)) === Math.round(Number(d.prix_base));
-  const r = await pubDefinir(s.id, d.pub_niveau, { source: 'contrat', note: 'Choix inscrit au contrat « ' + (c.titre || '') + ' »', date: d.pub_date, appliquerPrix: accord });
+  const r = await pubDefinir(s.id, d.pub_niveau, { source: 'contrat', note: d.pub_par === 'client' ? 'Choix fait par le client sur le lien du contrat « ' + (c.titre || '') + ' »' : 'Choix inscrit au contrat « ' + (c.titre || '') + ' »', date: d.pub_date, appliquerPrix: accord });
   if(r && typeof agToast === 'function') agToast('Niveau de publication reporté sur la séance');
 };
 const SRC = { contrat: 'contrat', manuel: 'à la main' };
