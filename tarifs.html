@@ -535,8 +535,17 @@ function upHtml(t, c){
   var u = packSup(t, c); if(!u) return '';
   var L = enPlus(t, u), b = bonusDe(c); if(b && b.pack_id === u.id) L.unshift('Bonus offert : ' + b.texte);
   if(!L.length) return '';
-  return '<div class="up"><b>Pour seulement +' + F(Number(u.price) - Number(t.price)) + ', passez au ' + esc(nomPack(u)) + '</b><ul>' + L.slice(0, 4).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
-    '<button type="button" onclick="pick(' + u.id + ',' + c.id + ')">Choisir ' + esc(nomPack(u)) + '</button></div>';
+  // Phrase qui change d'un pack à l'autre (toujours la même pour un même pack, pour que l'écran ne saute pas)
+  var d = F(Number(u.price) - Number(t.price)), nom = esc(nomPack(u)), k = (Number(t.id) * 7 + Number(u.id)) % 5;
+  var T = [
+    'Pour ' + d + ' de plus, vous avez le ' + nom,
+    'Envie d\'aller plus loin ? Le ' + nom + ' pour seulement +' + d,
+    '+' + d + ' et le ' + nom + ' ajoute :',
+    'Beaucoup choisissent le ' + nom + ' (+' + d + ')',
+    'Avec ' + d + ' de plus, passez au ' + nom
+  ], B = ['Je prends le ' + nom, 'Choisir ' + nom, 'Passer au ' + nom, 'Oui, ' + nom, 'Je veux le ' + nom];
+  return '<div class="up"><b>' + T[k] + '</b><ul>' + L.slice(0, 4).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+    '<button type="button" onclick="pick(' + u.id + ',' + c.id + ')">' + B[k] + '</button></div>';
 }
 
 // ---------- Ecran ----------

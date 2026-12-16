@@ -138,7 +138,7 @@ pxRenderPartage = function(el){
         <label class="ag-check"><input type="checkbox" id="tvPrem" ${V.premium ? 'checked' : ''}> Montrer le pack le plus complet en premier</label>
         <div class="ag-hint" style="margin-top:-2px">À côté du grand pack, celui du milieu paraît plus raisonnable. Pense aussi à « Le plus choisi » dans la fiche du pack.</div>
         <label class="ag-check"><input type="checkbox" id="tvEco" ${V.economies !== false ? 'checked' : ''}> Afficher « Vous économisez X F » (packs avec un prix barré)</label>
-        <label class="ag-check"><input type="checkbox" id="tvMont" ${V.montee !== false ? 'checked' : ''}> Quand le client choisit un pack : « Pour seulement +X F, passez au pack au-dessus » avec ce qu'il gagne en plus</label>
+        <label class="ag-check"><input type="checkbox" id="tvMont" ${V.montee !== false ? 'checked' : ''}> Quand le client choisit un pack : une petite phrase (qui change d'un pack à l'autre) pour proposer le pack au-dessus, avec ce qu'il gagne en plus</label>
         <label for="tvGar">Ton engagement (facultatif)</label><textarea id="tvGar" rows="2" placeholder="Ex : Si une photo ne vous plaît pas, nous refaisons la retouche gratuitement.">${E(V.garantie || '')}</textarea>
         <label>Avis de vrais clients (facultatif, 6 au plus)</label>
         <div id="tvAvis"></div>
