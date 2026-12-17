@@ -19,6 +19,8 @@ async function dbInsert(tb,o){ if(window._echec) return null; return Object.assi
 function aqDevine(l){ return /taxi/i.test(l)?'Transport':'Autre'; }
 function refreshAll(){}
 function agRenderDashMini(){}
+window._bk=[]; window._bkEchec=false; async function otCloudSave(l){ if(window._bkEchec) throw new Error('hors ligne'); window._bk.push([l, txs.length]); }
+var sb={ from(){ const o={ select(){return o;}, order(){return o;}, limit(){ return Promise.resolve({ data:[{ created_at:new Date().toISOString() }] }); } }; return o; } };
 window.CA_ITEMS=[]; window._prefs=[]; function crmSavePrefs(p){ window._prefs.push(p); }
 </script><script src="/remise-niveau.js"></script>`;
 (async () => {
@@ -54,6 +56,9 @@ window.CA_ITEMS=[]; window._prefs=[]; function crmSavePrefs(p){ window._prefs.pu
   const nb = await ev(() => txs.length);
   await p.locator('.rn-ok').click(); await p.waitForTimeout(500);
   const apres = await ev(() => accounts.map(a => agAccountBalance(a)));
+  const bk = await ev(() => _bk.slice());
+  t('sauvegarde en ligne faite AVANT les ajustements (« Avant remise à niveau »)', bk.length === 1 && bk[0][0] === 'Avant remise à niveau' && bk[0][1] === nb);
+  t('l\'accueil dit que les comptes sont sauvegardés automatiquement', /sauvegardés automatiquement : aujourd'hui/.test(await p.locator('#rnCarte').innerText()));
   t('soldes = soldes réels tapés', apres[0] === 120000 && apres[1] === 50000 && apres[2] === 15000);
   t('seulement 2 ajustements créés (compte juste : rien)', await ev(() => txs.length) === nb + 2);
   const aj = await ev(() => txs.filter(x => x.category === 'Ajustement'));
@@ -75,6 +80,10 @@ window.CA_ITEMS=[]; window._prefs=[]; function crmSavePrefs(p){ window._prefs.pu
   await p.locator('.rn-l[data-id="1"] .rn-in').fill('119000'); await ev(() => { _echec = true; }); await p.locator('.rn-ok').click(); await p.waitForTimeout(300);
   t('échec d\'enregistrement : message, pointage NON marqué comme fait de façon fausse', await ev(() => _alerts.length) === 1 && (await p.locator('#rnAss').count()) === 1);
   await ev(() => { _echec = false; agCloseSheet('rnAss'); });
+  // sauvegarde impossible (hors ligne) : le pointage continue quand même
+  await ev(() => { _bkEchec = true; rnOuvrir(); }); await p.locator('.rn-l[data-id="1"] .rn-in').fill('118000'); const nb2 = await ev(() => txs.length); await p.locator('.rn-ok').click(); await p.waitForTimeout(400);
+  t('sauvegarde impossible : le pointage se fait quand même', await ev(() => txs.length) === nb2 + 1 && (await p.locator('#rnBil').count()) === 1);
+  await ev(() => { _bkEchec = false; agCloseSheet('rnBil'); });
 
   // ---- rappel sobre : règles de fenêtre
   const D = (iso, h) => p.evaluate(([i, hh]) => { const d = new Date(i + 'T00:00:00'); d.setHours(hh); return agRemise.doitPopup(d); }, [iso, h]);

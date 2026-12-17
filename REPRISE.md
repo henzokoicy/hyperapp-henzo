@@ -720,3 +720,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Thème par défaut = Graphite** (celui que Henzo a choisi : gris anthracite + vert citron `#b6f23a`). Avant : « Henzo Studio » olive. Changé dans `argent.js` (`agGetTheme`, `agApplyTheme`), `theme-perso.js` (retour au thème par défaut), `index.html` (`data-theme`, `theme-color`). Les personnes qui ont déjà choisi un thème gardent le leur (`ag_theme`). Le thème olive « Henzo Studio » reste disponible dans Thèmes.
 - **Dossier `design/look-henzo/`** : `SKILL.md` (le look décrit pour une IA, format skill Claude), `tokens.css`, `exemple.html` (reproduit l'écran du coffre), `PROMPT-A-COLLER.md`, et `design/LISEZ-MOI.md`. À tenir à jour si le look change.
 - **Non touché** : les pages publiques clientes (tarifs, réservation, contrat) gardent leur propre thème (réglage « pages »).
+
+## 102. Sauvegarde automatique des comptes
+- **Existait déjà** (`outils.js`, `otAutoBackup`) : une sauvegarde en ligne par jour à l'ouverture de l'app (table `app_backups`), qui contient tous les comptes (`tables.accounts`) et mouvements. Vérifié en base : 60 sauvegardes depuis le 19/10, la dernière contient les 5 comptes et les 88 mouvements.
+- **Ajouté** (`remise-niveau.js`) : sauvegarde « Avant remise à niveau » juste avant de valider un pointage (si elle échoue, le pointage continue) ; ligne « Comptes sauvegardés automatiquement : aujourd'hui à 18:03 » sur la carte « Soldes justes ? ». Correctif : l'assistant se ferme après validation (il restait ouvert sous le bilan).
+- **Test** : `tests/test_remise_niveau.js` (40).
+- **À savoir** : environ 1,4 Mo par sauvegarde, 21 Mo au total ; le nettoyage des anciennes se fait à la main (Stockage). Restauration : Mes données.

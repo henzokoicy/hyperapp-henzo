@@ -21,6 +21,17 @@ const comptes = () => { try { return typeof agActiveAccounts === 'function' ? ag
 const lesTx = () => { try { return typeof txs !== 'undefined' ? txs : []; } catch(e){ return []; } };
 const solde = a => agAccountBalance(a);
 
+const SAUV = { date: null, vu: 0 };
+async function lireSauvegarde(){
+  if(Date.now() - SAUV.vu < 600000 || typeof sb === 'undefined') return;
+  SAUV.vu = Date.now();
+  try { const { data } = await sb.from('app_backups').select('created_at').order('created_at', { ascending: false }).limit(1); if(data && data[0]) SAUV.date = new Date(data[0].created_at); majCarte(); } catch(e){}
+}
+function sauvTexte(){
+  if(!SAUV.date) return '';
+  const j = Math.floor((Date.now() - SAUV.date.getTime()) / J), h = SAUV.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return 'Comptes sauvegardés automatiquement : ' + (j <= 0 && SAUV.date.toDateString() === new Date().toDateString() ? 'aujourd\'hui à ' + h : j <= 1 ? 'hier' : 'il y a ' + j + ' jours');
+}
 let S = { dernier: null, historique: [], snooze: null, passe: null, popup: null };
 function lire(){ try { S = Object.assign(S, JSON.parse(localStorage.getItem(CLE) || '{}')); } catch(e){} }
 function ecrire(){
@@ -86,6 +97,8 @@ function rnMaj(){
 async function rnValider(){
   const L = rnLire().filter(x => x.diff !== null);
   if(!L.length){ toast('Tape au moins un solde'); return; }
+  // Filet de sécurité : une sauvegarde en ligne juste avant de toucher aux soldes (si elle échoue, on continue : rien n'est effacé de toute façon)
+  try { if(typeof otCloudSave === 'function') await otCloudSave('Avant remise à niveau'); SAUV.date = new Date(); } catch(e){ console.warn('Sauvegarde avant pointage :', e.message || e); }
   const ins = typeof _agDbInsert === 'function' ? _agDbInsert : dbInsert, aujd = typeof todayStr === 'function' ? todayStr() : jour();
   const ecarts = {}; let total = 0;
   for(const x of L){
@@ -97,6 +110,7 @@ async function rnValider(){
   }
   S.dernier = jour(); S.passe = null; S.snooze = null; S.historique.push({ date: S.dernier, total, ecarts }); ecrire();
   if(typeof refreshAll === 'function') refreshAll();
+  agCloseSheet('rnAss');
   rnBilan(L, total);
   majCarte();
 }
@@ -187,7 +201,8 @@ function majCarte(){
   const e = etat();
   c.style.cssText = 'background:var(--card);border:1px solid ' + (e.ton === 'alerte' ? 'var(--accent)' : 'var(--border)') + ';border-radius:var(--radius-md,12px);padding:14px 16px;margin:0 0 14px';
   c.innerHTML = '<div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600">Soldes justes ?</div><div style="font-size:14px;font-weight:600;line-height:1.4;margin:6px 0 10px">' + esc(e.texte) + '</div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rn-b1" style="min-height:44px;flex:1 1 40%;border-radius:12px;font-weight:700;border:' + (e.ton === 'alerte' ? '0;background:var(--accent);color:var(--on-accent,#000)' : '1px solid var(--border);background:transparent;color:inherit') + '">Pointer mes comptes</button><button class="rn-b2" style="min-height:44px;flex:1 1 40%;border-radius:12px;font-weight:600;border:1px solid var(--border);background:transparent;color:inherit">Noter en un geste</button></div>';
+    + (sauvTexte() ? '<div class="ag-hint" style="margin:-4px 0 10px">' + esc(sauvTexte()) + '</div>' : '') + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rn-b1" style="min-height:44px;flex:1 1 40%;border-radius:12px;font-weight:700;border:' + (e.ton === 'alerte' ? '0;background:var(--accent);color:var(--on-accent,#000)' : '1px solid var(--border);background:transparent;color:inherit') + '">Pointer mes comptes</button><button class="rn-b2" style="min-height:44px;flex:1 1 40%;border-radius:12px;font-weight:600;border:1px solid var(--border);background:transparent;color:inherit">Noter en un geste</button></div>';
+  lireSauvegarde();
   c.onclick = ev => { const b = ev.target.closest('button'); if(!b) return; if(b.classList.contains('rn-b1')) rnOuvrir(); if(b.classList.contains('rn-b2')) rnRapide(); };
 }
 
