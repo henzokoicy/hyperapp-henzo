@@ -455,17 +455,56 @@ async function otImportRun(){
   }
 }
 
-// Sauvegarde en ligne automatique, une fois par jour (a l'ouverture de l'app)
+// Sauvegarde en ligne automatique
+//  - au moins une par jour (a l'ouverture de l'app) ;
+//  - en plus, toutes les 6 heures environ SI quelque chose a change depuis la derniere (app ouverte : verification toutes les 30 min) ;
+//  - les sauvegardes « fréquentes » de plus de 2 jours sont nettoyees : on garde la derniere de chaque jour (rien d'autre n'est jamais supprime).
+const OT_BK_FREQ = 'Automatique (fréquente)', OT_BK_H = 6;
+// Quoi faire selon l'age de la derniere sauvegarde : 'jour' | 'frequente' | null (fonction pure, testee a part)
+function otBackupDecision(ageMs, changed){
+  if(ageMs === null || ageMs >= 24 * 3600 * 1000) return 'jour';
+  if(ageMs >= OT_BK_H * 3600 * 1000 && changed) return 'frequente';
+  return null;
+}
+// Quelles sauvegardes « fréquentes » supprimer : celles de plus de 2 jours, sauf la derniere de chaque jour (fonction pure)
+function otBackupPrune(liste, maintenant){
+  const lim = (maintenant || Date.now()) - 2 * 24 * 3600 * 1000, gardees = {};
+  const fr = (liste || []).filter(b => b.label === OT_BK_FREQ && new Date(b.created_at).getTime() < lim);
+  fr.forEach(b => { const j = String(b.created_at).slice(0, 10), g = gardees[j]; if(!g || new Date(b.created_at) > new Date(g.created_at)) gardees[j] = b; });
+  return fr.filter(b => gardees[String(b.created_at).slice(0, 10)] !== b).map(b => b.id);
+}
+// Empreinte légère de ce qui compte (si elle change, il y a du nouveau à sauvegarder)
+function otBackupSig(){
+  const g = f => { try { return f() || []; } catch(e){ return []; } };
+  const tx = g(() => txs), somme = tx.reduce((a, t) => a + (Number(t.amount) || 0) + (t.cancelled ? 1 : 0), 0);
+  return [tx.length, somme, g(() => accounts).length, g(() => shoots).length, g(() => clients).length, g(() => coffres).length, g(() => notes).length].join('|');
+}
+let _otBkOccupe = false;
 async function otAutoBackup(){
+  if(_otBkOccupe) return; _otBkOccupe = true;
   try {
     const uid = await otUid(); if(!uid) return;
     const { data } = await sb.from('app_backups').select('created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(1);
-    const last = data && data[0] ? new Date(data[0].created_at) : null;
-    if(last && Date.now() - last.getTime() < 24 * 3600 * 1000) return;
-    await otCloudSave('Automatique du jour');
+    const age = data && data[0] ? Date.now() - new Date(data[0].created_at).getTime() : null;
+    let sig = ''; try { sig = otBackupSig(); } catch(e){}
+    let vu = ''; try { vu = localStorage.getItem('hz_bk_sig') || ''; } catch(e){}
+    const quoi = otBackupDecision(age, sig !== vu);
+    if(!quoi) return;
+    await otCloudSave(quoi === 'jour' ? 'Automatique du jour' : OT_BK_FREQ);
+    try { localStorage.setItem('hz_bk_sig', sig); } catch(e){}
+    try { window.dispatchEvent(new CustomEvent('hz-sauvegarde')); } catch(e){}
+    // Nettoyage des sauvegardes fréquentes devenues inutiles
+    try {
+      const { data: L } = await sb.from('app_backups').select('id,label,created_at').eq('user_id', uid).eq('label', OT_BK_FREQ).order('created_at', { ascending: false }).limit(300);
+      const ids = otBackupPrune(L || []);
+      if(ids.length) await sb.from('app_backups').delete().in('id', ids);
+    } catch(e){}
   } catch(e){ console.warn('Sauvegarde auto :', e.message || e); }
+  finally { _otBkOccupe = false; }
 }
 setTimeout(otAutoBackup, 20000);
+setInterval(otAutoBackup, 30 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(otAutoBackup, 4000); });
 
 async function otWipe(tables, uid){
   const order = ['projets_argent', 'preparations', 'kits', 'contrats', 'manquants', 'equipe_bonus', 'equipe_defis_suivi', 'equipe_defis', 'equipe_taches', 'messages_programmes', 'equipe_evals', 'charges_paiements', 'ecole_progres', 'negociations', 'coach_journal', 'coach_plans', 'transactions', 'client_suivi', 'client_messages', 'reservations', 'devis', 'proformas', 'shoots', 'goal_reminders', 'payment_links', 'notes', 'reminders', 'saved_ideas', 'inspirations', 'promos', 'tarifs', 'tarif_collections', 'tarif_page', 'mood_feedback', 'mood_images', 'mood_boards', 'materiel', 'creations', 'charges_fixes', 'budgets', 'clients', 'goals', 'accounts'];

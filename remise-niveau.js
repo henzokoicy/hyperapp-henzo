@@ -27,6 +27,7 @@ async function lireSauvegarde(){
   SAUV.vu = Date.now();
   try { const { data } = await sb.from('app_backups').select('created_at').order('created_at', { ascending: false }).limit(1); if(data && data[0]) SAUV.date = new Date(data[0].created_at); majCarte(); } catch(e){}
 }
+try { window.addEventListener('hz-sauvegarde', () => { SAUV.vu = 0; lireSauvegarde(); }); } catch(e){}
 function sauvTexte(){
   if(!SAUV.date) return '';
   const j = Math.floor((Date.now() - SAUV.date.getTime()) / J), h = SAUV.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

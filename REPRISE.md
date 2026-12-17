@@ -726,3 +726,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Ajouté** (`remise-niveau.js`) : sauvegarde « Avant remise à niveau » juste avant de valider un pointage (si elle échoue, le pointage continue) ; ligne « Comptes sauvegardés automatiquement : aujourd'hui à 18:03 » sur la carte « Soldes justes ? ». Correctif : l'assistant se ferme après validation (il restait ouvert sous le bilan).
 - **Test** : `tests/test_remise_niveau.js` (40).
 - **À savoir** : environ 1,4 Mo par sauvegarde, 21 Mo au total ; le nettoyage des anciennes se fait à la main (Stockage). Restauration : Mes données.
+
+## 103. Sauvegarde automatique plus fréquente
+- **`outils.js`** (`otAutoBackup`) : au moins une sauvegarde par jour (« Automatique du jour »), PLUS une « Automatique (fréquente) » toutes les 6 h environ **si quelque chose a changé** (empreinte `otBackupSig` : mouvements, montants, comptes, séances, clients, coffres, notes, gardée dans `localStorage hz_bk_sig`). Vérification à l'ouverture (20 s), toutes les 30 min app ouverte, et au retour sur l'app.
+- **Nettoyage** (`otBackupPrune`) : seules les sauvegardes « fréquentes » de plus de 2 jours sont supprimées, en gardant la dernière de chaque jour. Les « du jour », « Avant remise à niveau », « Automatique avant restauration/réinitialisation » et les manuelles ne sont jamais supprimées automatiquement.
+- Coût : ~1,4 Mo par sauvegarde ; au plus ~4 par jour pendant 2 jours puis 1 par jour.
+- **Test** : `tests/test_sauvegarde_auto.js` (13, fonctions pures). Non testé de bout en bout : le cycle réel avec la base en ligne.

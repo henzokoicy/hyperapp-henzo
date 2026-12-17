@@ -25,6 +25,7 @@ Chaque test doit finir par `N OK, 0 ECHEC`.
 | `test_publication.js` | autorisation de publication : texte unique de l'article, grille (aperçu des prix), contrat (3 cases, choix obligatoire, prix), séance (badge, historique, synchro), avertissements, facture (ligne remise/supplément, mention, PDF), anciens contrats |
 | `test_depots.js` | dépôt de fichiers (écran Super App) : créer un portail, partager (WhatsApp), lister, télécharger, fermer, nouveau code, supprimer. Le serveur et la page de dépôt se testent dans le dépôt galerie-clients (`tests/test_depot_serveur.js`, `tests/test_depot_page.js`) |
 | `test_remise_niveau.js` | pointer ses comptes (écarts en direct, ajustements datés, rien d'effacé), bilan du dimanche, alerte d'écart, compte silencieux, saisie en un geste (« taxi 1000 wave »), règles du rappel (une fenêtre par jour, plus tard, pas cette semaine, jamais pendant une saisie) |
+| `test_sauvegarde_auto.js` | sauvegarde automatique : quand sauvegarder (une par jour, + toutes les 6 h si du nouveau), quoi nettoyer (jamais les sauvegardes du jour, manuelles ou « avant... ») |
 | `test_contrat_client.js` | `contrat.html` : le client coche lui-même sa publication sur le lien (3 cases, prix, signature refusée sans choix, anciens liens) |
 | `test_sw.js` | service worker (`OneSignalSDKWorker.js`) : copie d'abord, mise à jour derrière, hors ligne |
 
