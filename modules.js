@@ -2860,6 +2860,13 @@ async function reactivateShoot(id){
   showToast('Séance réactivée');
 }
 
+// Notes d'une séance : une ligne par information, le nom de l'information en plus clair (au lieu d'un bloc collé)
+function shootNotesHtml(txt){
+  return String(txt || '').split(/\r?\n| \| /).map(l => l.trim()).filter(Boolean).map((l, i) => {
+    const m = l.match(/^([A-Za-zÀ-ÿ'’ ]{2,34}) : (.+)$/);
+    return '<div style="' + (i ? 'margin-top:4px' : '') + '">' + (m ? '<b style="color:var(--text,#fff);font-weight:600">' + escH(m[1]) + ' :</b> ' + escH(m[2]) : escH(l)) + '</div>';
+  }).join('');
+}
 function renderShoots(){
   const el = document.getElementById('shootsList');
   if(!el) return;
@@ -3202,7 +3209,7 @@ function renderShoots(){
       ${metaInfo ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">${metaInfo}</div>` : ''}
       ${financeBlock}
       ${isCancelled && s.cancel_reason ? `<div style="font-size:12px;color:var(--red);margin-top:6px;font-style:italic">❌ Raison : ${s.cancel_reason}</div>` : ''}
-      ${s.notes ? `<div style="font-size:12px;color:var(--muted);margin-top:4px">${escH(s.notes)}</div>` : ''}
+      ${s.notes ? `<div style="font-size:13px;line-height:1.5;color:var(--muted);margin-top:8px">${shootNotesHtml(s.notes)}</div>` : ''}
       ${typeof exChecklistBtn === 'function' ? exChecklistBtn(s) : ''}
       <div class="actions" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">${actionButtons}</div>
     </div>`;
