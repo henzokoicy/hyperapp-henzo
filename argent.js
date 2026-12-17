@@ -1098,9 +1098,9 @@ const AG_TAB_ICONS = { dash: 'home', argent: 'wallet', coffres: 'lock', objectif
 // Couleurs : les 5 premiers sont écrits dans theme.css ; les autres sont
 // calculés ici à partir de 5 couleurs (fond, cartes, accent, clair, foncé).
 const AG_THEMES = {
-  henzo:      { label: 'Henzo Studio',        desc: 'Charte officielle, sombre', sw: ['#0d0f0c', '#161913', '#8a9a5b', '#f4f2ec'] },
+  henzo:      { label: 'Henzo Studio',        desc: 'Charte officielle olive, sombre', sw: ['#0d0f0c', '#161913', '#8a9a5b', '#f4f2ec'] },
   'henzo-clair': { label: 'Henzo Studio clair', desc: 'Charte officielle, clair', sw: ['#f4f2ec', '#eae7df', '#5f6e3a', '#13150f'], clair: true },
-  graphite:   { label: 'Graphite',    desc: 'Gris anthracite et vert citron', sw: ['#141414', '#262626', '#b6f23a', '#e9e9e9'] }
+  graphite:   { label: 'Graphite',    desc: 'Gris anthracite et vert citron (par défaut)', sw: ['#141414', '#262626', '#b6f23a', '#e9e9e9'] }
 };
 function agHex(h){ h = String(h || '').replace('#', ''); if(h.length === 3) h = h.split('').map(c => c + c).join(''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) || 0); }
 function agMix(a, b, t){ const A = agHex(a), B = agHex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
@@ -1237,9 +1237,9 @@ function agAppliquerApparence(a){
 }
 agAppliquerApparence();
 
-function agGetTheme(){ try { return localStorage.getItem('ag_theme') || 'henzo'; } catch(e){ return 'henzo'; } }
+function agGetTheme(){ try { return localStorage.getItem('ag_theme') || 'graphite'; } catch(e){ return 'graphite'; } }
 function agApplyTheme(t){
-  if(!AG_THEMES[t]) t = 'henzo';
+  if(!AG_THEMES[t]) t = 'graphite';
   document.documentElement.setAttribute('data-theme', t);
   document.documentElement.setAttribute('data-clair', AG_THEMES[t].clair ? '1' : '0');
   try { localStorage.setItem('ag_theme', t); } catch(e){}

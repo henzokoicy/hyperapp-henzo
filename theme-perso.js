@@ -68,7 +68,7 @@ window.agPersoDelete = async function(){
   const k = agGetTheme(); if(!AG_PERSO[k]) return;
   if(typeof agConfirm === 'function' && !(await agConfirm('Supprimer le thème « ' + AG_PERSO[k].label + ' » ?'))) return;
   delete AG_PERSO[k]; delete AG_THEMES[k];
-  agApplyTheme('henzo'); agSavePerso(); agSaveThemeRemote('henzo');
+  agApplyTheme('graphite'); agSavePerso(); agSaveThemeRemote('graphite');
   agCloseSheet('agPerso'); agOpenThemes();
 };
 })();

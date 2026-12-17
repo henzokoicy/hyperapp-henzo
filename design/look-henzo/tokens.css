@@ -1,0 +1,85 @@
+/* ============================================================
+   LOOK SUPER APP HENZO (thème « Graphite »)
+   Gris anthracite + vert citron. Sombre, arrondi, aéré, très lisible sur téléphone.
+   Colle ce fichier tel quel dans le projet, puis utilise les classes ci-dessous.
+   Police : Inter (400/500/600/700/800). Icônes : traits fins arrondis (voir SKILL.md).
+   ============================================================ */
+:root{
+  /* Fonds et cartes (du plus sombre au plus clair) */
+  --bg:#141414; --bg-2:#1a1a1a; --card:#202020; --card2:#262626; --card3:#2e2e2e;
+  /* Texte */
+  --text:#ffffff; --text-2:#dcdcdc; --muted:#8e8e8e;
+  /* Accent : vert citron (UNE seule couleur forte par écran) */
+  --accent:#b6f23a; --accent-2:#c9f76a; --accent-dk:#7fae1c; --on-accent:#0d0f0c;
+  /* Signaux */
+  --green:#b6f23a; --red:#ff7b7b; --yellow:#f5c542;
+  /* Traits très discrets : blanc transparent, jamais de gris plein */
+  --border:rgba(255,255,255,.07); --border-2:rgba(255,255,255,.11);
+  /* Grande carte (héros) */
+  --hero-1:#2c2c2c; --hero-2:#1f1f1f; --hero-3:#171717; --hero-border:#333; --glow:#b6f23a;
+  /* Rayons */
+  --r-pill:999px; --r-xl:28px; --r-lg:24px; --r-md:18px; --r-sm:14px; --r-xs:12px;
+  --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);font-size:15px;line-height:1.45;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 100% -10%,color-mix(in srgb,var(--accent) 8%,transparent),transparent 60%),
+             radial-gradient(900px 500px at -10% 110%,color-mix(in srgb,var(--accent-2) 6%,transparent),transparent 60%),var(--bg)}
+h1,h2,h3{margin:0;letter-spacing:-.3px}
+h3{font-size:18px;font-weight:700}
+.h-page{font-size:26px;font-weight:800;letter-spacing:-.5px}
+
+/* Feuille qui monte du bas (modale mobile) */
+.sheet{background:linear-gradient(180deg,var(--card) 0%,var(--bg-2) 100%);border-top:1px solid var(--border-2);border-radius:28px 28px 0 0;padding:20px 20px 60px;box-shadow:0 -16px 48px rgba(0,0,0,.5);position:relative}
+.sheet .close{position:absolute;right:20px;top:20px;background:none;border:0;color:var(--muted);font-size:26px;cursor:pointer}
+
+/* Pastille d'aide en haut (contour fin, texte muted) */
+.pill{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid var(--border-2);border-radius:var(--r-pill);color:var(--muted);font-weight:600;font-size:15px;background:transparent}
+
+/* Grande carte « héros » : dégradé gris, halo vert citron en haut à droite, chiffre énorme */
+.hero{position:relative;overflow:hidden;padding:22px;border-radius:var(--r-lg);background:linear-gradient(160deg,var(--hero-1) 0%,var(--hero-2) 55%,var(--hero-3) 100%);border:1px solid var(--hero-border);margin:16px 0}
+.hero:after{content:"";position:absolute;right:-50px;top:-50px;width:190px;height:190px;border-radius:50%;background:radial-gradient(var(--glow),transparent 70%);opacity:.22;pointer-events:none}
+.hero .lbl{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#fff;opacity:.8}
+.hero .amt{font-size:44px;font-weight:800;letter-spacing:-.5px;margin:8px 0 18px}
+.hero .amt small{font-size:18px;font-weight:500;opacity:.7;margin-left:4px}
+.hero .meta{display:flex;gap:28px;flex-wrap:wrap}
+.hero .meta span{display:block;color:var(--muted);font-size:15px}
+.hero .meta b{display:block;font-size:19px;font-weight:700;margin-top:2px}
+.eye{position:absolute;right:20px;top:20px;width:52px;height:52px;border-radius:var(--r-sm);border:1px solid var(--border-2);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);display:grid;place-items:center}
+
+/* Bandeau d'info : tirets fins teintés citron */
+.tip{display:flex;justify-content:center;align-items:center;gap:10px;padding:18px;margin:14px 0;border:1px dashed color-mix(in srgb,var(--accent) 55%,transparent);border-radius:var(--r-md);background:color-mix(in srgb,var(--accent) 8%,transparent);font-weight:700;color:var(--text)}
+
+/* Boutons */
+.btn-primary,.btn-ghost,.btn-danger{font:inherit;cursor:pointer;border-radius:var(--r-md);padding:14px 18px;min-height:52px;display:inline-flex;align-items:center;justify-content:center;gap:10px;transition:transform .2s,box-shadow .2s,background .2s}
+.btn-primary{background:var(--accent);color:var(--on-accent);border:0;font-weight:700;box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 35%,transparent)}
+.btn-primary:active{transform:scale(.98)}
+.btn-ghost{background:transparent;border:1px solid var(--border-2);color:var(--text);font-weight:500;font-size:18px}
+.btn-ghost:hover{background:var(--card2)}
+.btn-danger{background:transparent;border:1px solid rgba(255,123,123,.45);color:var(--red);font-weight:700;font-size:18px;box-shadow:0 8px 24px rgba(255,123,123,.12)}
+/* Les 3 gros boutons d'action : pastille ronde allongée + petit libellé dessous (le principal est citron en dégradé) */
+.actions3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;text-align:center;color:var(--muted)}
+.actions3 button{width:100%;height:64px;border-radius:var(--r-xl);border:1px solid var(--border-2);background:var(--card);color:var(--text);cursor:pointer;display:grid;place-items:center}
+.actions3 .main button{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent);border:0}
+.actions3 span{display:block;margin-top:8px;font-size:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+
+/* Liste : cartes arrondies avec tuile d'icône à gauche et montant à droite */
+.section{font-size:26px;font-weight:800;margin:28px 2px 14px}
+.item{display:flex;align-items:center;gap:16px;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:var(--r-md);margin-bottom:10px}
+.item .ico{width:48px;height:48px;border-radius:var(--r-sm);background:var(--card3);display:grid;place-items:center;color:var(--text-2);flex:none}
+.item .t{font-weight:700;font-size:19px}
+.item .s{color:var(--muted);font-size:15px;margin-top:2px}
+.item .m{margin-left:auto;font-weight:800;font-size:22px;white-space:nowrap}
+.neg{color:var(--red)} .pos{color:var(--accent)}
+
+/* Champs de saisie */
+input,select,textarea{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--border-2);border-radius:var(--r-xs);padding:13px 14px;width:100%}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+label{display:block;margin:14px 2px 6px;font-size:13px;color:var(--muted);font-weight:600}
+.hint{font-size:13px;color:var(--muted);line-height:1.45;margin-top:8px}
+/* Étiquettes d'état : fond plein très doux, texte sombre ou clair selon le fond */
+.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:var(--r-pill);font-weight:700;font-size:13px}
+.badge.ok{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent)}
+.badge.warn{background:color-mix(in srgb,var(--yellow) 22%,transparent);color:var(--yellow)}
+.badge.bad{background:color-mix(in srgb,var(--red) 22%,transparent);color:var(--red)}

@@ -715,3 +715,8 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Dernier pointage** lu dans `user_preferences.argent_pointage.dernier` (écrit par `remise-niveau.js`) et dans la dernière ligne « Ajustement » nommée « Remise à niveau… ».
 - **Test** : logique de décision testée à part (9 cas) ; test à blanc réel via `net.http_post` avec `{"dry":true,"now":"..."}` (dimanche → bilan, mardi sans pointage → retard). Aucun envoi réel testé (OneSignal) : première vraie notification attendue le prochain matin concerné.
 - **Limite** : « Pas cette semaine » (bouton de la fenêtre dans l'app) reste local à l'appareil et ne coupe pas la notification du matin.
+
+## 101. Look Graphite par défaut + kit de style pour les IA
+- **Thème par défaut = Graphite** (celui que Henzo a choisi : gris anthracite + vert citron `#b6f23a`). Avant : « Henzo Studio » olive. Changé dans `argent.js` (`agGetTheme`, `agApplyTheme`), `theme-perso.js` (retour au thème par défaut), `index.html` (`data-theme`, `theme-color`). Les personnes qui ont déjà choisi un thème gardent le leur (`ag_theme`). Le thème olive « Henzo Studio » reste disponible dans Thèmes.
+- **Dossier `design/look-henzo/`** : `SKILL.md` (le look décrit pour une IA, format skill Claude), `tokens.css`, `exemple.html` (reproduit l'écran du coffre), `PROMPT-A-COLLER.md`, et `design/LISEZ-MOI.md`. À tenir à jour si le look change.
+- **Non touché** : les pages publiques clientes (tarifs, réservation, contrat) gardent leur propre thème (réglage « pages »).
