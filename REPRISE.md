@@ -701,3 +701,10 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
   - État dans `localStorage hz_rn` + `user_preferences.argent_pointage` (via `crmSavePrefs`).
 - **Non fait** : notification poussée du matin (il faudrait modifier la fonction Supabase `rappel-argent`, déjà active à 20 h) ; saisie par WhatsApp (il faudrait un serveur).
 - **Test** : `tests/test_remise_niveau.js` (37). Non vérifié : sur le vrai téléphone, avec les vraies données, et la dictée vocale (dépend du navigateur).
+
+## 99. Autorisation de publication dans la réservation en ligne
+- **Demande de Henzo** : pour les séances studio (souvent sans contrat), le client choisit dès la réservation.
+- **Page `reserver.html`** : bloc « Vos photos sur nos réseaux » avec 3 cases (une seule), **choix obligatoire** (message sinon). Envoi par `creer_reservation4` (nouvelle fonction, enveloppe `creer_reservation3`) ; si elle n'existe pas encore, repli sur 3 puis 2 en ajoutant le choix dans le message. Pas d'effet sur le prix affiché au client (la grille de prix est dans les préférences privées).
+- **SQL** : `supabase/publication-reservation.sql` (colonne `reservations.pub_niveau` + `creer_reservation4`), testé en transaction annulée puis appliqué. Additif.
+- **App (`outils.js`)** : le détail d'une demande montre « Publication » ; à l'acceptation (`otAcceptResa`), la séance créée reprend `pub_niveau`, `pub_date` et une ligne d'historique (source « réservation en ligne »). Le badge de la séance est donc rempli d'office ; le contrat peut le confirmer ou le changer. Le prix n'est pas ajusté tout seul (bouton « Changer le niveau » > mettre à jour le prix).
+- **Test** : `tests/test_tenues_client.js` (25, dont blocage sans choix, 3 cases, une seule cochée, envoi `p_pub`). Non testé automatiquement : l'acceptation d'une demande dans l'app (relue seulement).

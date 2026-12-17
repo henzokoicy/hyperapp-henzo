@@ -141,7 +141,7 @@ var SUPABASE_KEY = 'sb_publishable_L4Udla2VCbZsNjdm9IRuJw_ExshPrPc';
 TN.qtyOf = function(k){ return S.qty[k] || 0; };
 TN.rerender = function(){ var y = window.scrollY; render(); window.scrollTo(0, y); };
 var UNITS = { personne: 'par personne', tirage: 'par tirage', photo: 'par photo', heure: 'par heure', tenue: 'par tenue' };
-var S = { page: null, cols: [], col: null, all: [], allO: [], f: [], o: [], sel: null, qty: {}, promo: null, code: '', par: '', parNom: '', sent: null, form: { prenom: '', nom: '', genre: '', tel: '', sansWa: false, date: '', msg: '', source: '', autre: '' } };
+var S = { page: null, cols: [], col: null, all: [], allO: [], f: [], o: [], sel: null, qty: {}, promo: null, code: '', par: '', parNom: '', sent: null, form: { prenom: '', nom: '', genre: '', pub: '', tel: '', sansWa: false, date: '', msg: '', source: '', autre: '' } };
 // Valeurs gardees telles quelles dans la base (memes noms que dans l'app)
 var SOURCES = [['Facebook', 'Facebook'], ['Instagram', 'Instagram'], ['TikTok', 'TikTok'], ['Statut WhatsApp', 'Statut WhatsApp'], ['Google Maps', 'Google Maps'],
   ['Bouche à oreille / un ami', 'Un ami, la famille'], ['Recommandé par un client', 'Un client m\'a recommandé'], ['Déjà client', 'Je suis déjà client'], ['Affiche / flyer', 'Une affiche, un flyer'], ['Autre', 'Autre']];
@@ -291,6 +291,14 @@ function parHtml(){
   if(!S.parNom) return '';
   return '<div class="par"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div><div><b>Recommandé par ' + esc(S.parNom) + '</b><span>Merci de faire confiance à Henzo Studio.</span></div></div>';
 }
+var PUB_CH = [['tout', 'Vous pouvez publier mes photos, visage visible'], ['sans_visages', 'Vous pouvez publier, mais sans montrer mon visage'], ['aucune', 'Ne rien publier : photos pour moi seulement']];
+function setPub(v){ var y = window.scrollY; S.form.pub = S.form.pub === v ? '' : v; S.just = S.form.pub ? { g: 'pub', id: v } : null; if(S.just) buzz(); render(); window.scrollTo(0, y); }
+function pubHtml(){
+  return '<label>Vos photos sur nos réseaux (Instagram, Facebook, site)</label><p class="telaide" style="margin:-2px 0 8px">Choisissez ce que vous nous autorisez à publier. Vous pourrez le confirmer dans votre contrat.</p><div data-g="pub">' + PUB_CH.map(function(x){
+    var on = S.form.pub === x[0];
+    return '<button type="button" class="nowa' + (on ? ' on' : '') + (J('pub', x[0]) ? ' just' : '') + '" aria-pressed="' + on + '" onclick="setPub(\'' + x[0] + '\')"><span class="bx">' + (on ? tick : '') + '</span>' + x[1] + '</button>';
+  }).join('') + '</div>';
+}
 function srcHtml(){
   var fm = S.form;
   return '<label>Comment nous avez-vous connu ? (facultatif)</label><div class="src" data-g="src">' + SOURCES.map(function(x){
@@ -336,7 +344,7 @@ function render(){
     '<p class="telaide">' + (fm.sansWa ? 'Nous vous appellerons ou vous enverrons un SMS pour confirmer votre rendez-vous.' : 'C\'est sur WhatsApp que nous vous écrivons pour confirmer votre rendez-vous et vous envoyer vos photos.') + '</p>' +
     '<button type="button" class="nowa' + (fm.sansWa ? ' on' : '') + (J('nowa', 1) ? ' just' : '') + '" aria-pressed="' + !!fm.sansWa + '" onclick="setSansWa()"><span class="bx">' + (fm.sansWa ? tick : '') + '</span>Je n\'ai pas WhatsApp</button>' +
     '<label>Date et heure souhaitées</label><input id="date" type="datetime-local" value="' + esc(fm.date) + '" oninput="S.form.date=this.value">' +
-    '<label>Un message ? (facultatif)</label><textarea id="msg" rows="3" oninput="S.form.msg=this.value" placeholder="Nombre de personnes, idée de photos...">' + esc(fm.msg) + '</textarea>' + srcHtml();
+    '<label>Un message ? (facultatif)</label><textarea id="msg" rows="3" oninput="S.form.msg=this.value" placeholder="Nombre de personnes, idée de photos...">' + esc(fm.msg) + '</textarea>' + pubHtml() + srcHtml();
   h += '<div class="sum">' + c.l.map(function(x){ return '<div class="l"><span>' + esc(x.n) + (x.q > 1 ? ' x' + x.q : '') + '</span><span>' + F(x.p * x.q) + '</span></div>'; }).join('') +
     (c.rem ? '<div class="l"><span>Code ' + esc(S.promo.code) + '</span><span>-' + F(c.rem) + '</span></div>' : '') +
     '<div class="t"><span>Total estimé</span><b>' + F(c.tot - c.rem) + '</b></div></div>' +
@@ -358,6 +366,7 @@ async function envoyer(){
   if(S.f.length && !S.sel){ err.textContent = S.cols.length ? 'Choisissez un pack.' : 'Choisissez une formule.'; return; }
   if(fm.prenom.trim().length < 2){ err.textContent = 'Indiquez votre prénom.'; return; }
   if(fm.tel.replace(/\D/g, '').length < 8){ err.textContent = fm.sansWa ? 'Indiquez votre numéro de téléphone.' : 'Indiquez votre numéro WhatsApp (ou touchez « Je n\'ai pas WhatsApp »).'; return; }
+  if(!fm.pub){ err.textContent = 'Choisissez ce que nous pouvons publier de vos photos (une des 3 cases).'; try { document.querySelector('[data-g=pub]').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(e){} return; }
   var b = document.getElementById('go'); b.disabled = true; b.textContent = 'Envoi...';
   var opts = S.o.filter(function(x){ return S.qty[x.id]; }).map(function(x){ return { id: x.id, qty: S.qty[x.id] }; });
   try {
@@ -366,8 +375,9 @@ async function envoyer(){
       p_date: fm.date ? new Date(fm.date).toISOString() : '', p_message: [curCol() ? 'Collection : ' + curCol().nom : '', fm.sansWa ? 'Numéro sans WhatsApp : appeler ou envoyer un SMS.' : '', TN.lignes(function(k){ return S.qty[k] > 0; }, true).join('\n'), fm.msg.trim()].filter(Boolean).join('\n'), p_code: S.promo && S.promo.valid ? S.code : '',
       p_parrain: S.parNom ? S.par : '', p_source: srcValue() };
     // creer_reservation3 garde aussi le prénom et le genre ; si elle n'existe pas encore, on retombe sur l'ancienne (la demande part quand même)
-    var r = await sb.rpc('creer_reservation3', Object.assign({}, args, { p_prenom: fm.prenom.trim(), p_genre: fm.genre || '' }));
-    if(r.error && /creer_reservation3|Could not find|schema cache/i.test(String(r.error.message || ''))) r = await sb.rpc('creer_reservation2', args);
+    var r = await sb.rpc('creer_reservation4', Object.assign({}, args, { p_prenom: fm.prenom.trim(), p_genre: fm.genre || '', p_pub: fm.pub || '' }));
+    if(r.error && /creer_reservation4|Could not find|schema cache/i.test(String(r.error.message || ''))) r = await sb.rpc('creer_reservation3', Object.assign({}, args, { p_prenom: fm.prenom.trim(), p_genre: fm.genre || '', p_message: args.p_message + '\nAutorisation de publication : ' + (PUB_CH.filter(function(x){ return x[0] === fm.pub; })[0] || ['', ''])[1] }));
+    if(r.error && /creer_reservation3|Could not find|schema cache/i.test(String(r.error.message || ''))) r = await sb.rpc('creer_reservation2', Object.assign({}, args, { p_message: args.p_message + '\nAutorisation de publication : ' + (PUB_CH.filter(function(x){ return x[0] === fm.pub; })[0] || ['', ''])[1] }));
     if(r.error) throw new Error(r.error.message);
     S.sent = r.data; if(r.data && r.data.id) notif({ type: 'resa', id: r.data.id }); render();
   } catch(e){ err.textContent = (e.message || 'Erreur') .replace(/^.*?:\s*/, '') || 'Erreur, réessayez.'; b.disabled = false; b.textContent = 'Envoyer ma demande'; }

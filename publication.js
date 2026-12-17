@@ -153,7 +153,7 @@ window.pubSyncContrat = async function(c){
   const r = await pubDefinir(s.id, d.pub_niveau, { source: 'contrat', note: d.pub_par === 'client' ? 'Choix fait par le client sur le lien du contrat « ' + (c.titre || '') + ' »' : 'Choix inscrit au contrat « ' + (c.titre || '') + ' »', date: d.pub_date, appliquerPrix: accord });
   if(r && typeof agToast === 'function') agToast('Niveau de publication reporté sur la séance');
 };
-const SRC = { contrat: 'contrat', manuel: 'à la main' };
+const SRC = { contrat: 'contrat', manuel: 'à la main', reservation: 'réservation en ligne' };
 const nomNiv = n => pubLabel(n, true);
 
 window.pubChanger = function(id){

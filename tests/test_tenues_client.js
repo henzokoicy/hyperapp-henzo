@@ -77,7 +77,17 @@ const STUB = `window.supabase = { createClient(){
   await pr.click('.tn-i img >> nth=0'); await pr.waitForTimeout(100);
   t('Réservation : choisir une autre tenue (quantité 2)', await pr.locator('.tn-i.sel').count() === 2);
   await pr.fill('#prenom', 'Awa'); await pr.fill('#tel', '0700000000');
+  await pr.click('#go'); await pr.waitForTimeout(300);
+  t('Réservation : sans choix de publication, la demande ne part pas et un message le dit', /publier/i.test(await pr.locator('#err').innerText()) && (await pr.evaluate(() => (window.__rpc || []).filter(x => /creer_reservation/.test(x[0])).length)) === 0);
+  t('Réservation : 3 cases de publication proposées', await pr.locator('[data-g=pub] button').count() === 3);
+  await pr.click('[data-g=pub] button >> nth=1'); await pr.waitForTimeout(100);
+  t('Réservation : une seule case cochée (sans visages)', await pr.locator('[data-g=pub] button.on').count() === 1 && /sans montrer/.test(await pr.locator('[data-g=pub] button.on').innerText()));
+  await pr.click('[data-g=pub] button >> nth=2'); await pr.waitForTimeout(100);
+  t('Réservation : changer de case décoche la précédente', await pr.locator('[data-g=pub] button.on').count() === 1 && /Ne rien publier/.test(await pr.locator('[data-g=pub] button.on').innerText()));
+  await pr.click('[data-g=pub] button >> nth=1'); await pr.waitForTimeout(100);
   await pr.click('#go'); await pr.waitForTimeout(400);
+  const pubArgs = await pr.evaluate(() => (window.__rpc || []).filter(x => /creer_reservation/.test(x[0])).map(x => [x[0], x[1].p_pub]));
+  t('Réservation : envoyée avec le choix (creer_reservation4, sans_visages)', pubArgs.length >= 1 && pubArgs[0][0] === 'creer_reservation4' && pubArgs[0][1] === 'sans_visages');
   const rpc = await pr.evaluate(() => (window.__rpc || []).filter(x => /creer_reservation/.test(x[0])).map(x => x[1].p_message));
   t('Réservation : la demande contient les tenues choisies avec la photo', rpc.length >= 1 && (rpc[0].match(/Tenue choisie \(Tenues traditionnelles\) : n°\d \[img:/g) || []).length === 2);
   t('Aucune erreur JavaScript', errs.length === 0); if(errs.length) console.log(errs);

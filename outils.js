@@ -675,6 +675,7 @@ function otOpenResa(id){
       <div><span>Prix</span><b>${agF(r.prix_estime)}</b></div>
       ${r.code ? `<div><span>Code ${agEsc(r.code)}</span><b>-${agF(r.remise)}</b></div>` : ''}
       <div><span>À payer</span><b>${agF(total)}</b></div>
+      ${r.pub_niveau ? `<div><span>Publication</span><b>${agEsc(typeof pubLabel === 'function' ? pubLabel(r.pub_niveau) : r.pub_niveau)}</b></div>` : ''}
       ${otTenuesDe(r.message).imgs.length ? `<div><span>Tenues choisies</span><b>${otTenuesDe(r.message).imgs.map(x => `<a href="${agEsc(x.u)}" target="_blank" rel="noopener" style="display:inline-block;margin:2px 6px 2px 0;text-align:center;text-decoration:none"><img src="${agEsc(x.u)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;display:block"><small>${agEsc(x.l)}</small></a>`).join('')}</b></div>` : ''}
       ${otTenuesDe(r.message).texte ? `<div><span>Message</span><b>${agEsc(otTenuesDe(r.message).texte)}</b></div>` : ''}
       ${r.source ? `<div><span>Nous a connu par</span><b>${agEsc(typeof crmSrcLabel === 'function' ? crmSrcLabel(r.source) : r.source)}</b></div>` : ''}
@@ -733,7 +734,9 @@ async function otAcceptResa(id){
   }
   const notes = ['Réservation en ligne', r.formule ? 'Formule : ' + r.formule : '', (r.options || []).length ? 'Options : ' + r.options.map(o => o.name + (o.qty > 1 ? ' x' + o.qty : '')).join(', ') : '',
     r.code ? `Code ${r.code} : -${agN(r.remise)} F (prix normal ${agN(r.prix_estime)} F)` : '', r.message ? 'Message : ' + otSansImg(r.message) : ''].filter(Boolean).join('\n');
-  const s = await dbInsert('shoots', { client_id: c.id, type: r.formule || 'Séance', date, price, payment: 'impaye', notes, status: 'planifie', status_updated_at: new Date().toISOString(), shoot_expenses: [] });
+  const pubN = ['tout', 'sans_visages', 'aucune'].includes(r.pub_niveau) ? r.pub_niveau : null;
+  const pubExtra = pubN ? { pub_niveau: pubN, pub_date: new Date().toISOString(), pub_historique: [{ at: new Date().toISOString(), de: null, vers: pubN, source: 'reservation', note: 'Choisi par le client à la réservation en ligne' }] } : {};
+  const s = await dbInsert('shoots', Object.assign({ client_id: c.id, type: r.formule || 'Séance', date, price, payment: 'impaye', notes, status: 'planifie', status_updated_at: new Date().toISOString(), shoot_expenses: [] }, pubExtra));
   if(!s) return;
   shoots.unshift(s);
   if(r.code) await otPromoUse(r.code, c.id, s.id);
