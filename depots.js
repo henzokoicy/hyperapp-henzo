@@ -133,9 +133,10 @@ window.depotsSupprPortail = async function(){
     const b = document.getElementById('galBody'); if(!b || document.getElementById('depotsEntree')) return;
     if(typeof galCurrent !== 'undefined' && galCurrent) return;
     if(!b.firstElementChild || b.querySelector('.ag-onb')) return;
-    const d = document.createElement('button'); d.id = 'depotsEntree'; d.className = 'btn-ghost'; d.style.cssText = 'width:100%;margin:0 0 10px';
-    d.innerHTML = agIcon('plus', 17) + ' Dépôt de fichiers (recevoir des gros fichiers)'; d.onclick = () => depotsOuvrir();
-    b.insertBefore(d, b.firstChild);
+    const d = document.createElement('div'); d.id = 'depotsEntree'; d.className = 'ag-coffre'; d.style.cssText = 'margin:0 0 14px';
+    d.innerHTML = '<div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">Recevoir des fichiers</div><div class="tag">Lien + code : on te dépose de gros fichiers</div></div></div></div>';
+    d.onclick = () => depotsOuvrir();
+    const ac = b.querySelector('.ag-actions'); if(ac && ac.nextSibling) b.insertBefore(d, ac.nextSibling); else b.insertBefore(d, b.firstChild);
   };
   new MutationObserver(add).observe(document.body, { childList: true, subtree: true }); add();
 })();
