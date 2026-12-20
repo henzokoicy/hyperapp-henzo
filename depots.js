@@ -61,7 +61,7 @@ function depotsDetailDessine(){
   const p = D.cur; if(!p) return;
   const fs = D.fichiers;
   const total = fs ? fs.reduce((a, f) => a + (f.taille || 0), 0) : 0;
-  const lignes = !fs ? '<div class="ag-hint">Chargement…</div>' : (fs.length ? fs.map((f, i) => '<div class="item-card" style="margin:6px 0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0"><b style="word-break:break-all">' + esc(f.nom) + '</b><div class="ag-hint" style="margin:2px 0 0">' + oct(f.taille) + (f.date ? ' · ' + dateC(f.date) : '') + '</div></div><div style="display:flex;gap:6px;flex-shrink:0"><button class="btn-ghost ag-ibtn" title="Télécharger" onclick="depotsTelecharger(' + i + ')">' + agIcon('download', 17) + '</button><button class="btn-ghost ag-ibtn" title="Supprimer" onclick="depotsSupprFichier(' + i + ')">' + agIcon('trash', 17) + '</button></div></div></div>').join('') : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>');
+  const lignes = !fs ? '<div class="ag-hint">Chargement…</div>' : (fs.length ? fs.map((f, i) => '<div class="item-card" style="margin:6px 0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' + miniHtml(f, i) + '<div style="min-width:0;flex:1"><b style="word-break:break-all">' + esc(f.nom) + '</b><div class="ag-hint" style="margin:2px 0 0">' + oct(f.taille) + (f.date ? ' · ' + dateC(f.date) : '') + '</div></div><div style="display:flex;gap:6px;flex-shrink:0">' + (typeFich(f) ? '<button class="btn-ghost ag-ibtn" title="Ouvrir" onclick="depotsOuvrirFichier(' + i + ')">' + agIcon('eye', 17) + '</button>' : '') + '<button class="btn-ghost ag-ibtn" title="Télécharger" onclick="depotsTelecharger(' + i + ')">' + agIcon('download', 17) + '</button><button class="btn-ghost ag-ibtn" title="Supprimer" onclick="depotsSupprFichier(' + i + ')">' + agIcon('trash', 17) + '</button></div></div></div>').join('') : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>');
   const cours = D.enCours.length ? '<div class="ag-hint warn">' + D.enCours.length + ' envoi(s) en cours ou interrompu(s) : ' + D.enCours.map(e => esc(e.nom)).join(', ') + '. Ils apparaîtront ici dès qu\'ils seront terminés.</div>' : '';
   agSheet('depots', '<h3>' + esc(p.nom) + '</h3>' +
     '<div class="item-card" style="margin:6px 0"><div class="ag-hint" style="margin:0">Lien</div><div style="word-break:break-all;font-size:13px">' + esc(p.lien) + '</div><div class="ag-hint" style="margin:8px 0 0">Code</div><div style="font-size:26px;letter-spacing:6px;font-weight:700">' + esc(p.code) + '</div></div>' +
@@ -71,7 +71,34 @@ function depotsDetailDessine(){
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-ghost" style="flex:1" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="flex:1" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="flex:1" onclick="depotsNouveauCode()">Nouveau code</button></div>' +
     '<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="depotsSupprPortail()">Supprimer le portail et ses fichiers</button>' +
     '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRecharger2()">Retour à la liste</button>');
+  chargeMinis();
 }
+// Miniatures et ouverture des fichiers reçus (photos, vidéos, PDF). Les RAW ne s'affichent pas dans un navigateur : icône + extension.
+function extF(f){ const m = /\.([a-z0-9]+)$/i.exec(f.nom || ''); return m ? m[1].toLowerCase() : ''; }
+function typeFich(f){ const e = extF(f); if(['jpg','jpeg','png','webp','gif'].includes(e)) return 'img'; if(['mp4','mov','m4v','webm'].includes(e)) return 'vid'; if(e === 'pdf') return 'pdf'; return ''; }
+function miniHtml(f, i){
+  const t = typeFich(f), e = extF(f).toUpperCase() || 'FICHIER';
+  const box = 'width:56px;height:56px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(128,128,128,.18);font-size:11px;font-weight:700;text-align:center;';
+  if(t === 'img' && (f.taille || 0) <= 15 * 1048576) return '<div class="dp-mini" data-i="' + i + '" style="' + box + '">' + e + '</div>';
+  return '<div style="' + box + '">' + (t === 'vid' ? 'VIDÉO' : e) + '</div>';
+}
+async function chargeMinis(){
+  const id = D.cur && D.cur.id; if(!id) return;
+  for(const el of Array.from(document.querySelectorAll('.dp-mini'))){
+    const f = D.fichiers && D.fichiers[+el.dataset.i]; if(!f) continue;
+    try {
+      const j = await api('/' + id + '/lien?f=' + encodeURIComponent(f.cle)); if(!D.cur || D.cur.id !== id || !el.isConnected) return;
+      const im = new Image(); im.decoding = 'async'; im.alt = ''; im.style.cssText = 'width:100%;height:100%;object-fit:cover';
+      im.onload = () => { el.textContent = ''; el.appendChild(im); }; im.src = j.url;
+    } catch(e){}
+  }
+}
+window.depotsOuvrirFichier = async function(i){
+  const f = D.fichiers && D.fichiers[i]; if(!f) return;
+  const w = window.open('', '_blank');
+  try { const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); if(w) w.location.href = j.url; else location.href = j.url; }
+  catch(e){ if(w) w.close(); agAlert('Ouverture impossible : ' + e.message); }
+};
 window.depotsActualiser = () => D.cur && depotsDetail(D.cur.id);
 window.depotsWhatsapp = function(){ if(D.cur) window.open('https://wa.me/?text=' + encodeURIComponent(msgPartage(D.cur)), '_blank'); };
 window.depotsCopier = async function(){ if(!D.cur) return; try { await navigator.clipboard.writeText(msgPartage(D.cur)); toast('Lien et code copiés'); } catch(e){ agAlert(msgPartage(D.cur)); } };
