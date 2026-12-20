@@ -25,7 +25,16 @@ async function depotsRecharger(){
   try { D.liste = (await api('')).depots || []; } catch(e){ D.liste = []; if(!D.etat || D.etat.r2) agToast('Liste indisponible : ' + e.message); }
   depotsDessine();
 }
+async function depotsSection(charger){
+  const d = document.getElementById('depotsEntree'); if(!d) return;
+  if(charger){ try { D.liste = (await api('')).depots || []; D.okSection = true; } catch(e){ D.okSection = false; } }
+  const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (D.liste.length ? D.liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + ' · créé le ' + dateC(p.cree) + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">Aucun portail. Crée un lien + un code pour qu\'on te dépose de gros fichiers.</div>');
+  d.innerHTML = '<div class="ag-sec"><h3>Réception de fichiers</h3><button onclick="depotsNouveauDirect()">+ Nouveau</button></div>' + items;
+}
+window.depotsOuvrirPortail = async function(id){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsDetail(id); };
+window.depotsNouveauDirect = async function(){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsNouveau(); };
 function depotsDessine(){
+  depotsSection();
   const r2 = D.etat && D.etat.r2;
   const items = D.liste.map(p => '<div class="item-card" style="margin:8px 0;cursor:pointer" onclick="depotsDetail(\'' + p.id + '\')"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>' + esc(p.nom) + '</b><div class="ag-hint" style="margin:2px 0 0">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + ' · créé le ' + dateC(p.cree) + '</div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('');
   agSheet('depots', '<h3>Dépôt de fichiers</h3>' +
@@ -133,10 +142,11 @@ window.depotsSupprPortail = async function(){
     const b = document.getElementById('galBody'); if(!b || document.getElementById('depotsEntree')) return;
     if(typeof galCurrent !== 'undefined' && galCurrent) return;
     if(!b.firstElementChild || b.querySelector('.ag-onb')) return;
-    const d = document.createElement('div'); d.id = 'depotsEntree'; d.className = 'ag-coffre'; d.style.cssText = 'margin:0 0 14px';
-    d.innerHTML = '<div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">Recevoir des fichiers</div><div class="tag">Lien + code : on te dépose de gros fichiers</div></div></div></div>';
-    d.onclick = () => depotsOuvrir();
-    const ac = b.querySelector('.ag-actions'); if(ac && ac.nextSibling) b.insertBefore(d, ac.nextSibling); else b.insertBefore(d, b.firstChild);
+    const d = document.createElement('div'); d.id = 'depotsEntree'; d.style.cssText = 'margin-top:22px';
+    const bx = document.getElementById('galListBox');
+    if(bx && !document.getElementById('depotsTitreGal')){ const t = document.createElement('div'); t.id = 'depotsTitreGal'; t.className = 'ag-sec'; t.innerHTML = '<h3>Galeries pour mes clients</h3>'; bx.parentNode.insertBefore(t, bx); }
+    if(bx) bx.parentNode.insertBefore(d, bx.nextSibling); else b.appendChild(d);
+    depotsSection(true);
   };
   new MutationObserver(add).observe(document.body, { childList: true, subtree: true }); add();
 })();
