@@ -104,8 +104,9 @@ function galDaysLeft(g){
   return Math.ceil((new Date(g.dateExpiration) - new Date()) / 86400000);
 }
 function galRenderList(){
-  const totPhotos = galList.reduce((s, g) => s + (g.nbPhotos || 0), 0);
-  const actives = galList.filter(g => (galDaysLeft(g) ?? 1) > 0).length;
+  const vives = galList.filter(g => !g.dateCorbeille);
+  const totPhotos = vives.reduce((s, g) => s + (g.nbPhotos || 0), 0);
+  const actives = vives.filter(g => (galDaysLeft(g) ?? 1) > 0).length;
   const q = galSearch.toLowerCase();
   const list = galList.filter(g => !q || (galTitre(g) + ' ' + g.nomClient + ' ' + g.code).toLowerCase().includes(q))
     .sort((a, b) => String(b.dateCreation).localeCompare(String(a.dateCreation)));
@@ -130,18 +131,34 @@ function galRenderListOnly(){
     .sort((a, b) => String(b.dateCreation).localeCompare(String(a.dateCreation)));
   const box = document.getElementById('galListBox'); if(box) box.innerHTML = galListHtml(list);
 }
-function galListHtml(list){
-  if(!list.length) return '<div class="ag-list"><div class="ag-empty">Aucune galerie. Crée la première avec le bouton Nouvelle.</div></div>';
-  return list.map(g => {
-    const d = galDaysLeft(g);
-    const etat = d === null ? '' : d > 0 ? `${d} jour${d > 1 ? 's' : ''} restant${d > 1 ? 's' : ''}` : 'Expirée';
-    const libre = (g.options || {}).type === 'libre';
-    return `<div class="ag-coffre" onclick="galOpen('${agEsc(g.code)}')">
+function galCarte(g, actions){
+  const d = galDaysLeft(g);
+  const etat = d === null ? '' : d > 0 ? `${d} jour${d > 1 ? 's' : ''} restant${d > 1 ? 's' : ''}` : 'Expirée';
+  const libre = (g.options || {}).type === 'libre';
+  return `<div class="ag-coffre" onclick="galOpen('${agEsc(g.code)}')">
       <div class="h"><div class="t"><div class="e">${agIcon(libre ? 'sparkles' : 'image')}</div>
         <div style="min-width:0"><div class="nm">${agEsc(galTitre(g))}${libre ? ' <span class="gal-badge">Libre</span>' : ''}</div><div class="tag">Code ${agEsc(g.code)}${g.protege ? ' · protégée' : ''}${etat ? ' · ' + etat : (!g.dateExpiration ? ' · sans limite' : '')}</div></div></div>
       <div><div class="v">${g.nbPhotos || 0}</div><div class="goal">photos</div></div></div>
+      ${actions || ''}
     </div>`;
-  }).join('');
+}
+function galListHtml(list){
+  const corb = list.filter(g => g.dateCorbeille);
+  const vives = list.filter(g => !g.dateCorbeille);
+  const exp = vives.filter(g => (galDaysLeft(g) ?? 1) <= 0), ok = vives.filter(g => !((galDaysLeft(g) ?? 1) <= 0));
+  const btn = (txt, fn, code, danger) => `<button class="btn-ghost" style="flex:1;padding:8px;font-size:12.5px;${danger ? 'color:var(--danger,#ff6b5a)' : ''}" onclick="event.stopPropagation();${fn}('${agEsc(code)}')">${txt}</button>`;
+  let h = ok.length ? ok.map(g => galCarte(g)).join('') : (!exp.length && !corb.length ? '<div class="ag-list"><div class="ag-empty">Aucune galerie. Crée la première avec le bouton Nouvelle.</div></div>' : '<div class="ag-hint" style="margin:0 2px 10px">Aucune galerie active.</div>');
+  if(exp.length){
+    h += `<div class="ag-sec" style="margin-top:20px"><h3>Galeries expirées (${exp.length})</h3><button onclick="galToutCorbeille()">Tout mettre à la corbeille</button></div>` +
+      exp.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Corbeille', 'galCorbeille', g.code)}${btn('Supprimer pour de bon', 'galSupprDef', g.code, true)}</div>`)).join('');
+  }
+  if(corb.length){
+    h += `<details style="margin-top:20px"><summary class="ag-sec" style="cursor:pointer;list-style:none"><h3>Corbeille (${corb.length})</h3><span style="font-size:12.5px;color:var(--light)">Afficher</span></summary>` +
+      `<div class="ag-hint" style="margin:0 2px 10px">Rien n'est supprimé tout seul. Restaure une galerie ou supprime-la pour de bon.</div>` +
+      corb.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Restaurer', 'galRestaurer', g.code)}${btn('Supprimer définitivement', 'galSupprDef', g.code, true)}</div>`)).join('') +
+      `<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="galViderCorbeille()">Vider la corbeille (suppression définitive)</button></details>`;
+  }
+  return h;
 }
 
 // ---------- Creation ----------
@@ -452,7 +469,8 @@ async function galOpen(code){
       <button data-t="stats" onclick="galTab(this)">Statistiques</button>
     </div>
     <div id="galTabBody"><div class="ag-empty">Chargement...</div></div>
-    <button class="btn-danger" style="width:100%;padding:12px;margin-top:16px" onclick="galDelete('${agEsc(code)}')">Supprimer cette galerie</button>`;
+    <button class="btn-ghost" style="width:100%;padding:12px;margin-top:16px" onclick="galCorbeille('${agEsc(code)}')">Mettre à la corbeille (récupérable)</button>
+    <button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="galDelete('${agEsc(code)}')">Supprimer définitivement</button>`;
   const tab0 = window.__galTab || 'photos';
   if(tab0 !== 'photos'){ const bt = el.querySelector(`.ag-gal-tabs button[data-t="${tab0}"]`); if(bt) agPick(bt); }
   galShowTab(tab0);
@@ -614,6 +632,37 @@ async function galDelete(code){
     await galApi('/api/admin/galeries/' + encodeURIComponent(code), { method: 'DELETE' });
     galList = galList.filter(x => x.code !== code); galCurrent = null; galRenderList(); agToast('Galerie supprimée');
   } catch(e){ alert(e.message); }
+}
+// ---------- Corbeille des galeries ----------
+// Rien n'est jamais supprimé tout seul : les galeries expirées depuis plus de 30 jours sont rangées dans la corbeille par le serveur.
+async function galCorbeille(code, silencieux){
+  const g = galList.find(x => x.code === code); if(!g) return false;
+  try { await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/mettre-corbeille', { method: 'POST' }); g.dateCorbeille = new Date().toISOString(); if(!silencieux){ galCurrent = null; galRenderList(); agToast('Galerie mise à la corbeille'); } return true; }
+  catch(e){ if(!silencieux) alert(e.message); return false; }
+}
+async function galRestaurer(code){
+  const g = galList.find(x => x.code === code); if(!g) return;
+  try { await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/restaurer-galerie', { method: 'POST' }); g.dateCorbeille = null; galRenderList(); agToast(galDaysLeft(g) !== null && galDaysLeft(g) <= 0 ? 'Galerie restaurée (elle reste expirée : prolonge sa durée pour que le client la revoie)' : 'Galerie restaurée'); }
+  catch(e){ alert(e.message); }
+}
+async function galSupprDef(code){
+  const g = galList.find(x => x.code === code); if(!g) return;
+  if(!await agConfirm(`Supprimer DÉFINITIVEMENT la galerie « ${galTitre(g)} » et ses ${g.nbPhotos || 0} photos ? Impossible à annuler.`)) return;
+  try { await galApi('/api/admin/galeries/' + encodeURIComponent(code), { method: 'DELETE' }); galList = galList.filter(x => x.code !== code); galRenderList(); agToast('Galerie supprimée pour de bon'); }
+  catch(e){ alert(e.message); }
+}
+async function galToutCorbeille(){
+  const l = galList.filter(g => !g.dateCorbeille && (galDaysLeft(g) ?? 1) <= 0); if(!l.length) return;
+  if(!await agConfirm(`Mettre ${l.length} galerie${l.length > 1 ? 's' : ''} expirée${l.length > 1 ? 's' : ''} à la corbeille ? Tu pourras les restaurer.`)) return;
+  let n = 0; for(const g of l){ if(await galCorbeille(g.code, true)) n++; }
+  galRenderList(); agToast(n + ' galerie' + (n > 1 ? 's' : '') + ' à la corbeille');
+}
+async function galViderCorbeille(){
+  const l = galList.filter(g => g.dateCorbeille); if(!l.length) return;
+  const ph = l.reduce((a, g) => a + (g.nbPhotos || 0), 0);
+  if(!await agConfirm(`Supprimer DÉFINITIVEMENT les ${l.length} galerie${l.length > 1 ? 's' : ''} de la corbeille (${ph} photos) ? Impossible à annuler.`)) return;
+  let n = 0; for(const g of l){ try { await galApi('/api/admin/galeries/' + encodeURIComponent(g.code), { method: 'DELETE' }); galList = galList.filter(x => x.code !== g.code); n++; } catch(e){} }
+  galRenderList(); agToast(n + ' galerie' + (n > 1 ? 's' : '') + ' supprimée' + (n > 1 ? 's' : '') + ' pour de bon');
 }
 
 // ---------- Message au client ----------
