@@ -258,7 +258,78 @@ async function chargeMinis(){
     } catch(e){}
   }
 }
-window.depotsOuvrirFichier = async function(i){
+// ---------- Visionneuse : défiler, zoomer, comme une vraie galerie ----------
+const V = { liste: [], k: 0, s: 1, x: 0, y: 0, ptr: new Map(), d0: 0, s0: 1, dep: null, dx: 0, tap: 0 };
+async function urlVisu(f){
+  const raw = typeFich(f) === 'raw', cle = 'v:' + f.cle;
+  if(D.urls[cle]) return D.urls[cle];
+  const j = await api('/' + D.cur.id + (raw ? '/apercu?t=grand&f=' : '/lien?f=') + encodeURIComponent(f.cle));
+  return (D.urls[cle] = j.url);
+}
+window.depotsVisu = function(i){
+  const f = D.fichiers[i]; if(!f) return;
+  V.liste = D.fichiers.map((x, n) => n).filter(n => ['img', 'raw', 'vid'].includes(typeFich(D.fichiers[n])));
+  V.k = Math.max(0, V.liste.indexOf(i)); if(document.getElementById('dpVisu')) return;
+  const o = document.createElement('div'); o.id = 'dpVisu';
+  o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden';
+  o.innerHTML = '<div id="dpVHaut" style="position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(#000a,#0000)"><button id="dpVX" aria-label="Fermer" style="width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:20px;padding:0;margin:0">✕</button><div style="flex:1;min-width:0"><div id="dpVNom" style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="dpVNb" style="font-size:12px;opacity:.7"></div></div><button id="dpVDl" aria-label="Télécharger" style="width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:18px;padding:0;margin:0">⬇</button></div>' +
+    '<div id="dpVScene" style="position:absolute;inset:0;display:grid;place-items:center"></div>' +
+    '<button id="dpVP" aria-label="Précédente" style="position:absolute;left:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:22px;padding:0;z-index:3">‹</button><button id="dpVN" aria-label="Suivante" style="position:absolute;right:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:22px;padding:0;z-index:3">›</button>';
+  document.body.appendChild(o);
+  const $ = id => document.getElementById(id);
+  $('dpVX').onclick = depotsVisuFin; $('dpVP').onclick = () => depotsVisuAller(-1); $('dpVN').onclick = () => depotsVisuAller(1);
+  $('dpVDl').onclick = () => { const n = V.liste[V.k]; depotsTelechargerUn(n); };
+  const sc = $('dpVScene');
+  sc.addEventListener('pointerdown', e => { if(e.target.tagName === 'VIDEO') return; sc.setPointerCapture(e.pointerId); V.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); if(V.ptr.size === 2){ const [a, b] = [...V.ptr.values()]; V.d0 = Math.hypot(a.x - b.x, a.y - b.y); V.s0 = V.s; } else { V.dep = { x: e.clientX, y: e.clientY, tx: V.x, ty: V.y, t: Date.now() }; V.dx = 0; } });
+  sc.addEventListener('pointermove', e => {
+    const p = V.ptr.get(e.pointerId); if(!p) return; p.x = e.clientX; p.y = e.clientY;
+    if(V.ptr.size === 2){ const [a, b] = [...V.ptr.values()]; V.s = Math.min(6, Math.max(1, V.s0 * Math.hypot(a.x - b.x, a.y - b.y) / (V.d0 || 1))); if(V.s === 1){ V.x = 0; V.y = 0; } depotsVisuMaj(); return; }
+    if(!V.dep) return; const dx = e.clientX - V.dep.x, dy = e.clientY - V.dep.y;
+    if(V.s > 1){ V.x = V.dep.tx + dx; V.y = V.dep.ty + dy; depotsVisuMaj(); } else { V.dx = dx; depotsVisuMaj(); }
+  });
+  const fin = e => {
+    if(!V.ptr.has(e.pointerId)) return; V.ptr.delete(e.pointerId);
+    if(V.ptr.size) return;
+    const dep = V.dep; V.dep = null;
+    if(dep && V.s === 1){
+      if(Math.abs(V.dx) > 60){ const d = V.dx < 0 ? 1 : -1; V.dx = 0; depotsVisuAller(d); return; }
+      V.dx = 0; depotsVisuMaj();
+      if(Math.abs(e.clientX - dep.x) < 8 && Math.abs(e.clientY - dep.y) < 8){ const t = Date.now(); if(t - V.tap < 320){ V.tap = 0; depotsVisuZoom(e.clientX, e.clientY); } else V.tap = t; }
+    } else if(dep && V.s > 1 && Math.abs(e.clientX - dep.x) < 8 && Math.abs(e.clientY - dep.y) < 8){ const t = Date.now(); if(t - V.tap < 320){ V.tap = 0; depotsVisuZoom(e.clientX, e.clientY); } else V.tap = t; }
+  };
+  sc.addEventListener('pointerup', fin); sc.addEventListener('pointercancel', fin);
+  sc.addEventListener('wheel', e => { e.preventDefault(); V.s = Math.min(6, Math.max(1, V.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); if(V.s === 1){ V.x = 0; V.y = 0; } depotsVisuMaj(); }, { passive: false });
+  document.addEventListener('keydown', depotsVisuTouche);
+  depotsVisuCharge();
+};
+function depotsVisuMaj(){ const im = document.getElementById('dpVImg'); if(im) im.style.transform = 'translate(' + (V.x + V.dx) + 'px,' + V.y + 'px) scale(' + V.s + ')'; }
+function depotsVisuZoom(cx, cy){ if(V.s > 1){ V.s = 1; V.x = 0; V.y = 0; } else { V.s = 2.5; const r = document.getElementById('dpVScene').getBoundingClientRect(); V.x = (r.width / 2 - (cx - r.left)) * 1.5; V.y = (r.height / 2 - (cy - r.top)) * 1.5; } depotsVisuMaj(); }
+window.depotsVisuAller = function(d){ const k = V.k + d; if(k < 0 || k >= V.liste.length) { V.dx = 0; depotsVisuMaj(); return; } V.k = k; depotsVisuCharge(); };
+window.depotsVisuFin = function(){ const o = document.getElementById('dpVisu'); if(o) o.remove(); document.removeEventListener('keydown', depotsVisuTouche); V.ptr.clear(); };
+function depotsVisuTouche(e){ if(e.key === 'Escape') depotsVisuFin(); else if(e.key === 'ArrowRight') depotsVisuAller(1); else if(e.key === 'ArrowLeft') depotsVisuAller(-1); }
+async function depotsVisuCharge(){
+  const n = V.liste[V.k], f = D.fichiers[n], sc = document.getElementById('dpVScene'); if(!f || !sc) return;
+  V.s = 1; V.x = 0; V.y = 0; V.dx = 0; const mon = ++V.tour || (V.tour = 1);
+  document.getElementById('dpVNom').textContent = f.nom; document.getElementById('dpVNb').textContent = (V.k + 1) + ' / ' + V.liste.length + ' · ' + oct(f.taille);
+  document.getElementById('dpVP').style.visibility = V.k > 0 ? '' : 'hidden'; document.getElementById('dpVN').style.visibility = V.k < V.liste.length - 1 ? '' : 'hidden';
+  sc.innerHTML = '<div style="opacity:.7;font-size:14px">' + (typeFich(f) === 'raw' ? 'Aperçu du fichier RAW en préparation…' : 'Chargement…') + '</div>';
+  try {
+    const u = await urlVisu(f); if(V.tour !== mon || !document.getElementById('dpVisu')) return;
+    if(typeFich(f) === 'vid'){ sc.innerHTML = '<video controls playsinline autoplay src="' + u + '" style="max-width:100%;max-height:100%"></video>'; return; }
+    const im = new Image(); im.id = 'dpVImg'; im.alt = ''; im.draggable = false; im.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;transition:transform .12s;transform-origin:center;will-change:transform;touch-action:none';
+    im.onload = () => { if(V.tour !== mon) return; sc.innerHTML = ''; sc.appendChild(im); depotsVisuMaj(); };
+    im.onerror = () => { if(V.tour === mon) sc.innerHTML = '<div style="opacity:.8;padding:20px;text-align:center">Impossible d\'afficher ce fichier. Tu peux le télécharger avec le bouton en haut à droite.</div>'; };
+    im.src = u;
+    const sui = V.liste[V.k + 1]; if(sui !== undefined && typeFich(D.fichiers[sui]) !== 'vid') urlVisu(D.fichiers[sui]).then(x => { const p = new Image(); p.src = x; }).catch(() => {});
+  } catch(e){ if(V.tour === mon) sc.innerHTML = '<div style="opacity:.8;padding:20px;text-align:center">' + esc(typeFich(f) === 'raw' ? 'Pas d\'aperçu dans ce fichier RAW. Tu peux le télécharger.' : 'Impossible : ' + e.message) + '</div>'; }
+}
+window.depotsTelechargerUn = async function(n){
+  const f = D.fichiers[n]; if(!f) return;
+  try { const a = document.createElement('a'); a.href = await lienDe(f); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch(e){ agAlert('Téléchargement impossible : ' + e.message); }
+};
+
+window.depotsOuvrirFichier = function(i){ const f = D.fichiers && D.fichiers[i]; if(!f) return; if(typeFich(f) === 'pdf'){ depotsOuvrirPdf(i); return; } depotsVisu(i); };
+window.depotsOuvrirPdf = async function(i){
   const f = D.fichiers && D.fichiers[i]; if(!f) return;
   const w = window.open('', '_blank');
   try { const raw = typeFich(f) === 'raw'; const j = await api('/' + D.cur.id + (raw ? '/apercu?t=grand&f=' : '/lien?f=') + encodeURIComponent(f.cle)); if(w) w.location.href = j.url; else location.href = j.url; }
