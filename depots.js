@@ -2,7 +2,7 @@
 // Les fichiers vont directement dans le stockage R2 de la galerie (reprise automatique côté dépôt). Ici : créer, partager, récupérer, supprimer.
 (function(){
 if(window.__depotsOk) return; window.__depotsOk = true;
-const D = { liste: [], etat: null, cur: null, fichiers: null, enCours: [] };
+const D = { filtre: (function(){ try { return localStorage.getItem('depFiltre') || 'tous'; } catch(e){ return 'tous'; } })(), liste: [], etat: null, cur: null, fichiers: null, enCours: [] };
 const SELECT_DUREE = '<select id="dpExp" onchange="document.getElementById(\'dpExpAutre\').style.display = this.value === \'x\' ? \'\' : \'none\'"><option value="0">Sans délai (jamais d\'expiration)</option><option value="1">1 jour</option><option value="3">3 jours</option><option value="7">7 jours</option><option value="14">14 jours</option><option value="30">30 jours</option><option value="90">90 jours</option><option value="x">Autre nombre de jours…</option></select><input id="dpExpAutre" type="number" min="1" max="3650" inputmode="numeric" placeholder="Nombre de jours" style="display:none;margin-top:8px">';
 const api = (p, o) => { if(typeof galApi !== 'function') throw new Error('La galerie n\'est pas disponible.'); return galApi('/api/admin/depots' + p, o); };
 const oct = n => { n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(2).replace('.', ',') + ' Go' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : n >= 1024 ? Math.round(n / 1024) + ' Ko' : n + ' o'; };
@@ -69,10 +69,16 @@ window.depotsAlertes = async function(){
 async function depotsSection(charger){
   const d = document.getElementById('depotsEntree'); if(!d) return;
   if(charger){ try { D.liste = (await api('')).depots || []; D.okSection = true; } catch(e){ D.okSection = false; } }
-  const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (D.liste.length ? D.liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + (typeof p.nb === 'number' ? ' · ' + p.nb + ' fichier' + (p.nb > 1 ? 's' : '') + (p.octets ? ' · ' + oct(p.octets) : '') : '') + (p.sansCode ? ' · sans code' : '') + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">Aucun portail. Crée un lien + un code pour qu\'on te dépose de gros fichiers.</div>');
-  d.innerHTML = '<div class="ag-sec"><h3>Réception de fichiers</h3><button onclick="depotsNouveauDirect()">+ Nouveau</button></div>' + items +
+  const etatP = p => p.ouvert ? 'ouverts' : (p.actif === false ? 'fermes' : 'expires');
+  const cnt = { tous: D.liste.length, ouverts: 0, fermes: 0, expires: 0 }; D.liste.forEach(p => cnt[etatP(p)]++);
+  const filtres = '<div class="ag-pills" style="margin:0 0 12px">' + [['tous', 'Tous'], ['ouverts', 'Ouverts'], ['fermes', 'Fermés'], ['expires', 'Expirés']].map(([k, t]) => '<button type="button" class="' + (D.filtre === k ? 'on' : '') + '" onclick="depotsFiltre(\'' + k + '\')">' + t + ' (' + cnt[k] + ')</button>').join('') + '</div>';
+  const liste = D.filtre === 'tous' ? D.liste : D.liste.filter(p => etatP(p) === D.filtre);
+  const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (liste.length ? liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + (typeof p.nb === 'number' ? ' · ' + p.nb + ' fichier' + (p.nb > 1 ? 's' : '') + (p.octets ? ' · ' + oct(p.octets) : '') : '') + (p.sansCode ? ' · sans code' : '') + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">' + (D.liste.length ? 'Aucun portail dans cette catégorie.' : 'Aucun portail. Crée un lien (avec ou sans code) pour qu\'on te dépose de gros fichiers.') + '</div>');
+  d.innerHTML = '<div class="ag-sec"><h3>Dépôt de fichiers lourds</h3><button onclick="depotsNouveauDirect()">+ Nouveau</button></div>' + filtres + items +
     '<button class="btn-ghost" style="width:100%;margin-top:4px" onclick="depotsAlertes()">' + (alerteOn() ? 'Alertes de réception : activées (toucher pour couper)' : 'Me prévenir quand on m\'envoie des fichiers') + '</button>';
+  if(typeof galAppliqueVue === 'function') galAppliqueVue();
 }
+window.depotsFiltre = k => { D.filtre = k; try { localStorage.setItem('depFiltre', k); } catch(e){} depotsSection(); };
 window.depotsOuvrirPortail = async function(id){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsDetail(id); };
 window.depotsNouveauDirect = async function(){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsNouveau(); };
 function titreFich(){ const fs = D.fichiers; return 'Fichiers reçus' + (fs ? ' (' + fs.length + ' · ' + oct(fs.reduce((a, f) => a + (f.taille || 0), 0)) + ')' : ''); }
@@ -289,7 +295,7 @@ window.depotsSupprPortail = async function(){
     if(!b.firstElementChild || b.querySelector('.ag-onb')) return;
     const d = document.createElement('div'); d.id = 'depotsEntree'; d.style.cssText = 'margin-top:22px';
     const bx = document.getElementById('galListBox');
-    if(bx && !document.getElementById('depotsTitreGal')){ const t = document.createElement('div'); t.id = 'depotsTitreGal'; t.className = 'ag-sec'; t.innerHTML = '<h3>Galeries pour mes clients</h3>'; bx.parentNode.insertBefore(t, bx); }
+    d.style.cssText = 'margin-top:0';
     if(bx) bx.parentNode.insertBefore(d, bx.nextSibling); else b.appendChild(d);
     depotsSection(true);
   };

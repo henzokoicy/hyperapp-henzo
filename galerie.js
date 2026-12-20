@@ -113,7 +113,7 @@ function galRenderList(){
   galBody().innerHTML = `
     <div class="ag-total">
       <div class="lbl">Galeries clients</div>
-      <div class="amt">${galList.length} <small>galerie${galList.length > 1 ? 's' : ''}</small></div>
+      <div class="amt">${vives.length} <small>galerie${vives.length > 1 ? 's' : ''}</small></div>
       <div class="split"><div>Actives<b>${actives}</b></div><div>Photos livrées<b>${totPhotos}</b></div></div>
     </div>
     <div class="ag-actions">
@@ -122,43 +122,98 @@ function galRenderList(){
       <button class="ag-act" onclick="galLoad()"><span>${agIcon('refresh')}</span>Actualiser</button>
       <button class="ag-act" onclick="window.open('${galApiBase()}/admin.html','_blank')"><span>${agIcon('link')}</span>Ancien admin</button>
     </div>
+    <div class="ag-pills" id="galVues" style="margin:0 0 14px"><button type="button" data-v="clients" onclick="galVueSet('clients')">Galeries clients</button><button type="button" data-v="fichiers" onclick="galVueSet('fichiers')">Dépôt de fichiers lourds</button></div>
+    <div id="galFiltres" class="ag-pills" style="margin:0 0 12px"></div>
     <input id="galQ" placeholder="Rechercher un client ou un code" value="${agEsc(galSearch)}" oninput="galSearch=this.value;galRenderListOnly()" style="margin-bottom:12px">
     <div id="galListBox">${galListHtml(list)}</div>`;
+  galAppliqueVue(); galCouvCharge();
 }
+// ---------- Menu : Galeries clients / Fichiers reçus, et filtres ----------
+let galVue = 'clients', galFiltre = 'toutes';
+try { galFiltre = localStorage.getItem('galFiltre') || 'toutes'; } catch(e){}   // l'onglet s'ouvre toujours sur Galeries clients
+function galEtatDe(g){ return g.dateCorbeille ? 'corbeille' : ((galDaysLeft(g) ?? 1) <= 0 ? 'expirees' : 'cours'); }
+function galFiltresHtml(){
+  const n = { toutes: 0, cours: 0, expirees: 0, corbeille: 0 };
+  galList.forEach(g => { const e = galEtatDe(g); n[e]++; if(e !== 'corbeille') n.toutes++; });
+  const L = [['toutes', 'Toutes'], ['cours', 'En cours'], ['expirees', 'Expirées'], ['corbeille', 'Corbeille']];
+  return L.map(([k, t]) => `<button type="button" class="${galFiltre === k ? 'on' : ''}" onclick="galFiltreSet('${k}')">${t} (${n[k]})</button>`).join('');
+}
+window.galFiltreSet = function(k){ galFiltre = k; try { localStorage.setItem('galFiltre', k); } catch(e){} galRenderListOnly(); };
+window.galVueSet = function(v){ galVue = v; galAppliqueVue(); };
+window.galAppliqueVue = function(){
+  const c = galVue === 'clients', box = id => document.getElementById(id);
+  document.querySelectorAll('#galVues button').forEach(b => b.classList.toggle('on', b.dataset.v === galVue));
+  ['galListBox', 'galFiltres', 'galQ'].forEach(id => { const e = box(id); if(e) e.style.display = c ? '' : 'none'; });
+  const d = box('depotsEntree'); if(d) d.style.display = c ? 'none' : '';
+  const f = box('galFiltres'); if(f) f.innerHTML = galFiltresHtml();
+};
 function galRenderListOnly(){
   const q = galSearch.toLowerCase();
   const list = galList.filter(g => !q || (g.nomClient + ' ' + g.code).toLowerCase().includes(q))
     .sort((a, b) => String(b.dateCreation).localeCompare(String(a.dateCreation)));
   const box = document.getElementById('galListBox'); if(box) box.innerHTML = galListHtml(list);
+  const f = document.getElementById('galFiltres'); if(f) f.innerHTML = galFiltresHtml();
+  galCouvCharge();
 }
 function galCarte(g, actions){
   const d = galDaysLeft(g);
   const etat = d === null ? '' : d > 0 ? `${d} jour${d > 1 ? 's' : ''} restant${d > 1 ? 's' : ''}` : 'Expirée';
   const libre = (g.options || {}).type === 'libre';
   return `<div class="ag-coffre" onclick="galOpen('${agEsc(g.code)}')">
-      <div class="h"><div class="t"><div class="e">${agIcon(libre ? 'sparkles' : 'image')}</div>
+      <div class="h"><div class="t"><div class="e galmin" data-code="${agEsc(g.code)}" style="width:56px;height:56px;border-radius:14px;overflow:hidden;flex-shrink:0;display:grid;place-items:center">${agIcon(libre ? 'sparkles' : 'image')}</div>
+        <div style="min-width:0"><div class="nm">${agEsc(galTitre(g))}${libre ? ' <span class="gal-badge">Libre</span>' : ''}</div><div class="tag">Code ${agEsc(g.code)}${g.protege ? ' · protégée' : ''}${etat ? ' · ' + etat : (!g.dateExpiration ? ' · sans limite' : '')}</div></div></div>
+      <div><div class="v">${g.nbPhotos || 0}</div><div class="goal">photos</div></div></div>
+      ${actions || ''}
+    </div>`;
+}
+// Miniature = vraie photo : couverture choisie, sinon la 1re photo. Chargée petit à petit (3 à la fois) et gardée en mémoire.
+let galCouvCache = {};
+try { galCouvCache = JSON.parse(localStorage.getItem('galCouvCache') || '{}'); } catch(e){}
+let galCouvEnCours = false;
+function galCouvMet(el, g, f){
+  el.innerHTML = ''; const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.style.cssText = 'width:100%;height:100%;object-fit:cover';
+  im.onerror = () => { delete galCouvCache[g.code]; try { localStorage.setItem('galCouvCache', JSON.stringify(galCouvCache)); } catch(e){} el.innerHTML = agIcon('image'); };
+  im.src = galPhotoUrl(g.dossier, f, 'thumb'); el.appendChild(im);
+}
+async function galCouvCharge(){
+  if(galCouvEnCours) return; galCouvEnCours = true;
+  try {
+    const els = Array.from(document.querySelectorAll('.galmin[data-code]')).filter(e => !e.querySelector('img'));
+    const aFaire = [];
+    for(const el of els){
+      const g = galList.find(x => x.code === el.dataset.code); if(!g || !(g.nbPhotos > 0)) continue;
+      const f = (g.options || {}).couverture || galCouvCache[g.code];
+      if(f) galCouvMet(el, g, f); else aFaire.push([el, g]);
+    }
+    let k = 0;
+    const tr = async () => { while(k < aFaire.length){ const [el, g] = aFaire[k++]; if(!el.isConnected) continue;
+      try { const r = await galApi('/api/admin/galeries/' + encodeURIComponent(g.code) + '/photos'); const f = (r.photos || [])[0]; if(f){ galCouvCache[g.code] = f; try { localStorage.setItem('galCouvCache', JSON.stringify(galCouvCache)); } catch(e){} if(el.isConnected) galCouvMet(el, g, f); } } catch(e){} } };
+    await Promise.all([tr(), tr(), tr()]);
+  } finally { galCouvEnCours = false; }
+}
+function galCarte(g, actions){
+  const d = galDaysLeft(g);
+  const etat = d === null ? '' : d > 0 ? `${d} jour${d > 1 ? 's' : ''} restant${d > 1 ? 's' : ''}` : 'Expirée';
+  const libre = (g.options || {}).type === 'libre';
+  return `<div class="ag-coffre" onclick="galOpen('${agEsc(g.code)}')">
+      <div class="h"><div class="t"><div class="e galmin" data-code="${agEsc(g.code)}" style="width:56px;height:56px;border-radius:14px;overflow:hidden;flex-shrink:0;display:grid;place-items:center">${agIcon(libre ? 'sparkles' : 'image')}</div>
         <div style="min-width:0"><div class="nm">${agEsc(galTitre(g))}${libre ? ' <span class="gal-badge">Libre</span>' : ''}</div><div class="tag">Code ${agEsc(g.code)}${g.protege ? ' · protégée' : ''}${etat ? ' · ' + etat : (!g.dateExpiration ? ' · sans limite' : '')}</div></div></div>
       <div><div class="v">${g.nbPhotos || 0}</div><div class="goal">photos</div></div></div>
       ${actions || ''}
     </div>`;
 }
 function galListHtml(list){
-  const corb = list.filter(g => g.dateCorbeille);
-  const vives = list.filter(g => !g.dateCorbeille);
-  const exp = vives.filter(g => (galDaysLeft(g) ?? 1) <= 0), ok = vives.filter(g => !((galDaysLeft(g) ?? 1) <= 0));
   const btn = (txt, fn, code, danger) => `<button class="btn-ghost" style="flex:1;padding:8px;font-size:12.5px;${danger ? 'color:var(--danger,#ff6b5a)' : ''}" onclick="event.stopPropagation();${fn}('${agEsc(code)}')">${txt}</button>`;
-  let h = ok.length ? ok.map(g => galCarte(g)).join('') : (!exp.length && !corb.length ? '<div class="ag-list"><div class="ag-empty">Aucune galerie. Crée la première avec le bouton Nouvelle.</div></div>' : '<div class="ag-hint" style="margin:0 2px 10px">Aucune galerie active.</div>');
-  if(exp.length){
-    h += `<div class="ag-sec" style="margin-top:20px"><h3>Galeries expirées (${exp.length})</h3><button onclick="galToutCorbeille()">Tout mettre à la corbeille</button></div>` +
-      exp.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Corbeille', 'galCorbeille', g.code)}${btn('Supprimer pour de bon', 'galSupprDef', g.code, true)}</div>`)).join('');
-  }
-  if(corb.length){
-    h += `<details style="margin-top:20px"><summary class="ag-sec" style="cursor:pointer;list-style:none"><h3>Corbeille (${corb.length})</h3><span style="font-size:12.5px;color:var(--light)">Afficher</span></summary>` +
-      `<div class="ag-hint" style="margin:0 2px 10px">Rien n'est supprimé tout seul. Restaure une galerie ou supprime-la pour de bon.</div>` +
-      corb.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Restaurer', 'galRestaurer', g.code)}${btn('Supprimer définitivement', 'galSupprDef', g.code, true)}</div>`)).join('') +
-      `<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="galViderCorbeille()">Vider la corbeille (suppression définitive)</button></details>`;
-  }
-  return h;
+  const f = galFiltre, vide = t => `<div class="ag-list"><div class="ag-empty">${t}</div></div>`;
+  const de = g => galEtatDe(g);
+  let l = list.filter(g => f === 'toutes' ? de(g) !== 'corbeille' : de(g) === f);
+  if(!l.length) return f === 'corbeille' ? vide('La corbeille est vide.') : f === 'expirees' ? vide('Aucune galerie expirée.') : f === 'cours' ? vide('Aucune galerie en cours.') : (galList.length ? vide('Aucune galerie trouvée.') : vide('Aucune galerie. Crée la première avec le bouton Nouvelle.'));
+  if(f === 'expirees') return `<div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn-ghost" style="flex:1" onclick="galToutCorbeille()">Tout mettre à la corbeille</button></div>` +
+    l.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Corbeille', 'galCorbeille', g.code)}${btn('Supprimer pour de bon', 'galSupprDef', g.code, true)}</div>`)).join('');
+  if(f === 'corbeille') return `<div class="ag-hint" style="margin:0 2px 10px">Rien n'est supprimé tout seul. Restaure une galerie ou supprime-la pour de bon.</div>` +
+    l.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Restaurer', 'galRestaurer', g.code)}${btn('Supprimer définitivement', 'galSupprDef', g.code, true)}</div>`)).join('') +
+    `<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="galViderCorbeille()">Vider la corbeille (suppression définitive)</button>`;
+  return l.map(g => galCarte(g)).join('');
 }
 
 // ---------- Creation ----------
