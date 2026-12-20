@@ -85,7 +85,7 @@ function titreFich(){ const fs = D.fichiers; return 'Fichiers reçus' + (fs ? ' 
 function grilleMaj(){
   const g = document.getElementById('dpGrille'); if(!g) return false; const fs = D.fichiers || [];
   document.getElementById('dpTitre').textContent = titreFich(); document.getElementById('dpBarre').innerHTML = fs.length ? barreHtml() : '';
-  g.innerHTML = fs.length ? grilleHtml() : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>'; chargeMinis(); return true;
+  g.innerHTML = fs.length ? grilleHtml() : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>'; if(!D.apercus) chargeMinis(); majApercusBox(); observerPlus(); return true;
 }
 function coursHtml(){
   const e = D.enCours || []; if(!e.length) return '';
@@ -98,6 +98,38 @@ function coursHtml(){
   return '<h4 style="margin:14px 0 4px">En cours de réception (' + e.length + ')</h4><div class="ag-hint" style="margin:0 0 4px">Mise à jour toute seule. La barre avance par morceaux de 16 Mo.</div>' + lignes;
 }
 let suiviTimer = null;
+// Aperçus préparés par le serveur : on garde la 1re adresse reçue de chaque miniature (les suivantes ne changent que la signature)
+function fusionApercus(j){
+  D.apercus = j.apercus || D.apercus; const par = {}; (j.fichiers || []).forEach(x => { par[x.cle] = x; });
+  let neuf = false;
+  (D.fichiers || []).forEach(f => { const x = par[f.cle]; if(!x) return; if(x.mini && !f.mini){ f.mini = x.mini; neuf = true; } f.sansApercu = !!x.sansApercu; f.attend = !!x.attend; });
+  if(neuf) minisMaj(); return neuf;
+}
+function minisMaj(){
+  document.querySelectorAll('.dp-ph').forEach(el => {
+    const f = D.fichiers && D.fichiers[+el.dataset.i]; if(!f) return;
+    const a = el.querySelector('img');
+    if(f.mini && !a){ const im = new Image(); im.decoding = 'async'; im.alt = ''; im.style.cssText = 'width:100%;height:100%;object-fit:cover'; im.onload = () => { el.textContent = ''; el.appendChild(im); }; im.src = f.mini; }
+    else if(!f.mini && a){ el.innerHTML = libelleTuile(f); }
+  });
+}
+function libelleTuile(f){ const t = typeFich(f), e = extF(f).toUpperCase() || 'FICHIER'; return (t === 'vid' ? 'VIDÉO' : t === 'pdf' ? 'PDF' : e) + (f.attend ? '<br><span style="font-weight:400;opacity:.7">aperçu…</span>' : ''); }
+function apercusHtml(){
+  const a = D.apercus, fs = D.fichiers || []; if(!a || !fs.some(f => typeFich(f) === 'raw' || typeFich(f) === 'img')) return '';
+  const sans = fs.filter(f => f.sansApercu).length;
+  if(a.actif){
+    const pc = a.total ? Math.min(100, Math.floor(a.faits * 100 / a.total)) : 0;
+    return '<div class="item-card" style="margin:8px 0"><b>Préparation des aperçus</b><div style="height:8px;border-radius:6px;background:rgba(128,128,128,.25);overflow:hidden;margin:8px 0 4px"><div style="height:100%;width:' + pc + '%;background:var(--lime,#b6d86a);transition:width .5s"></div></div><div class="ag-hint" style="margin:0">' + (a.faits + a.echecs) + ' sur ' + a.total + ' · ' + pc + ' %' + (a.echecs ? ' · ' + a.echecs + ' sans aperçu' : '') + '</div></div>';
+  }
+  return '<div style="display:flex;gap:8px;align-items:center;margin:8px 0"><div class="ag-hint" style="flex:1;margin:0">' + (sans ? sans + ' fichier' + (sans > 1 ? 's' : '') + ' sans aperçu possible.' : 'Aperçus prêts.') + '</div><button class="btn-ghost" style="width:auto;margin:0;padding:8px 12px;font-size:13px" onclick="depotsRegenApercus()">Régénérer les aperçus</button></div>';
+}
+function majApercusBox(){ const b = document.getElementById('dpApercus'); if(b) b.innerHTML = apercusHtml(); }
+window.depotsRegenApercus = async function(){
+  const p = D.cur; if(!p) return;
+  if(!(await agConfirm('Recalculer tous les aperçus de ce portail ? Les miniatures vont se refaire une par une (quelques minutes si tu as beaucoup de fichiers).'))) return;
+  try { const j = await api('/' + p.id + '/apercus/regenerer', { method: 'POST' }); D.apercus = j.apercus; (D.fichiers || []).forEach(f => { f.mini = null; f.sansApercu = false; f.attend = true; }); minisMaj(); majApercusBox(); toast('Aperçus relancés'); }
+  catch(e){ agAlert('Impossible : ' + e.message); }
+};
 function suivi(){
   if(suiviTimer) return;
   suiviTimer = setInterval(async () => {
@@ -108,9 +140,10 @@ function suivi(){
       const j = await api('/' + id + '/fichiers'); if(!D.cur || D.cur.id !== id) return;
       const avant = (D.enCours || []).map(u => u.nom), apres = (j.enCours || []).map(u => u.nom);
       const finis = avant.filter(n => !apres.includes(n));
-      D.enCours = j.enCours || [];
+      D.enCours = j.enCours || []; fusionApercus(j);
       if(finis.length || (j.fichiers || []).length !== (D.fichiers || []).length){ D.fichiers = j.fichiers || []; if(finis.length) toast('Reçu en entier : ' + finis.join(', ')); boite.innerHTML = coursHtml(); if(!grilleMaj()) depotsDetailDessine(); }
       else boite.innerHTML = coursHtml();
+      majApercusBox();
     } catch(e){}
   }, 3000);
 }
@@ -157,7 +190,7 @@ function msgPartage(p){ return 'Bonjour 👋 Voici le lien pour déposer les fic
 window.depotsDetail = async function(id){
   D.cur = D.liste.find(x => x.id === id); if(!D.cur) return;
   D.fichiers = null; D.sel = new Set(); D.nbVus = PAGE; D.urls = {}; depotsDetailDessine();
-  try { const j = await api('/' + id + '/fichiers'); D.fichiers = j.fichiers || []; D.enCours = j.enCours || []; } catch(e){ D.fichiers = []; D.enCours = []; toast('Fichiers indisponibles : ' + e.message); }
+  try { const j = await api('/' + id + '/fichiers'); D.fichiers = j.fichiers || []; D.enCours = j.enCours || []; D.apercus = j.apercus || null; } catch(e){ D.fichiers = []; D.enCours = []; toast('Fichiers indisponibles : ' + e.message); }
   depotsDetailDessine();
 };
 function depotsDetailDessine(){
@@ -166,29 +199,30 @@ function depotsDetailDessine(){
   const total = fs ? fs.reduce((a, f) => a + (f.taille || 0), 0) : 0;
   const lignes = !fs ? '<div class="ag-hint">Chargement…</div>' : (fs.length ? grilleHtml() : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>');
   const cours = '<div id="dpCours">' + coursHtml() + '</div>';
-  agSheet('depots', '<h3>' + esc(p.nom) + '</h3>' +
-    '<div class="item-card" style="margin:6px 0"><div class="ag-hint" style="margin:0">Lien</div><div style="word-break:break-all;font-size:13px">' + esc(p.lien) + '</div>' + (p.code ? '<div class="ag-hint" style="margin:8px 0 0">Code</div><div style="font-size:26px;letter-spacing:6px;font-weight:700">' + esc(p.code) + '</div>' : '<div class="ag-hint" style="margin:8px 0 0">Sans code : toute personne qui a le lien peut déposer.</div>') + '</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn-primary" style="flex:1" onclick="depotsWhatsapp()">Envoyer sur WhatsApp</button><button class="btn-ghost" style="flex:1" onclick="depotsCopier()">Copier</button></div>' +
+  agSheet('depots', '<div style="display:flex;align-items:center;gap:10px"><button class="btn-ghost" aria-label="Retour à la liste" style="width:40px;height:40px;padding:0;margin:0;flex-shrink:0;display:grid;place-items:center" onclick="depotsRecharger2()">' + ico('g', 20) + '</button><h3 style="margin:0;flex:1;min-width:0;word-break:break-word">' + esc(p.nom) + '</h3></div>' +
+    '<div class="item-card" style="margin:10px 0 6px"><div class="ag-hint" style="margin:0">Lien</div><div style="word-break:break-all;font-size:13px">' + esc(p.lien) + '</div>' + (p.code ? '<div class="ag-hint" style="margin:8px 0 0">Code</div><div style="font-size:26px;letter-spacing:6px;font-weight:700">' + esc(p.code) + '</div>' : '<div class="ag-hint" style="margin:8px 0 0">Sans code : toute personne qui a le lien peut déposer.</div>') + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn-primary" style="flex:1" onclick="depotsWhatsapp()">Envoyer sur WhatsApp</button><button class="btn-ghost" style="flex:1" onclick="depotsCopier()">Copier</button></div>' +
     '<div class="ag-hint">' + (p.ouvert ? 'Le portail est <b>ouvert</b>' + (p.expire ? ' jusqu\'au ' + dateC(p.expire) : '') + '.' : 'Le portail est <b>fermé</b> : personne ne peut déposer.') + '</div>' +
-    '<h4 id="dpTitre" style="margin:14px 0 4px">' + titreFich() + '</h4>' + cours + '<div id="dpBarre">' + (fs && fs.length ? barreHtml() : '') + '</div><div id="dpGrille">' + lignes + '</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-ghost" style="flex:1" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="flex:1" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="flex:1" onclick="depotsNouveauCode()">' + (p.code ? 'Nouveau code' : 'Ajouter un code') + '</button></div>' + '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsDelai()">Modifier le délai</button>' + (p.code ? '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRetirerCode()">Retirer le code (le lien suffira)</button>' : '') +
-    '<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="depotsSupprPortail()">Supprimer le portail et ses fichiers</button>' +
-    '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRecharger2()">Retour à la liste</button>');
-  chargeMinis(); suivi(); barreFixe();
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0"><button class="btn-ghost" style="margin:0" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="margin:0" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="margin:0" onclick="depotsNouveauCode()">' + (p.code ? 'Nouveau code' : 'Ajouter un code') + '</button><button class="btn-ghost" style="margin:0" onclick="depotsDelai()">Délai</button></div>' +
+    '<details style="margin:0 0 6px"><summary class="ag-hint" style="cursor:pointer;margin:0">Plus d\'options</summary><div style="display:grid;gap:6px;margin-top:8px">' + (p.code ? '<button class="btn-ghost" style="margin:0" onclick="depotsRetirerCode()">Retirer le code (le lien suffira)</button>' : '') + '<button class="btn-ghost" style="margin:0;color:var(--danger,#ff6b5a)" onclick="depotsSupprPortail()">Supprimer le portail et ses fichiers</button></div></details>' +
+    '<div id="dpApercus">' + apercusHtml() + '</div>' +
+    '<h4 id="dpTitre" style="margin:12px 0 4px">' + titreFich() + '</h4>' + cours + '<div id="dpBarre">' + (fs && fs.length ? barreHtml() : '') + '</div><div id="dpGrille">' + lignes + '</div>');
+  if(!D.apercus) chargeMinis();
+  suivi(); barreFixe(); observerPlus();
 }
 // Miniatures et ouverture des fichiers reçus (photos, vidéos, PDF). Les RAW ne s'affichent pas dans un navigateur : icône + extension.
 function extF(f){ const m = /\.([a-z0-9]+)$/i.exec(f.nom || ''); return m ? m[1].toLowerCase() : ''; }
 const RAW_EXT = ['dng','cr2','cr3','crw','nef','nrw','arw','srf','sr2','orf','rw2','rwl','raf','pef','srw','x3f','3fr','fff','iiq','mrw','erf','mef','mos','kdc','dcr','raw','gpr','cap','rwz','bay','ari','braw'];
 function typeFich(f){ const e = extF(f); if(RAW_EXT.includes(e)) return 'raw'; if(['jpg','jpeg','png','webp','gif'].includes(e)) return 'img'; if(['mp4','mov','m4v','webm'].includes(e)) return 'vid'; if(e === 'pdf') return 'pdf'; return ''; }
-function miniHtml(f, i){
-  const t = typeFich(f), e = extF(f).toUpperCase() || 'FICHIER';
-  const box = 'aspect-ratio:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(128,128,128,.18);font-size:12px;font-weight:700;text-align:center;cursor:pointer;';
-  const cl = ((t === 'img' && (f.taille || 0) <= 15 * 1048576) || (t === 'raw' && (f.taille || 0) <= 200 * 1048576)) ? ' class="dp-mini"' : '';
-  return '<div' + cl + ' data-i="' + i + '" style="' + box + '" onclick="depotsTuile(' + i + ')">' + (t === 'vid' ? 'VIDÉO' : t === 'pdf' ? 'PDF' : e) + '</div>';
-}
 const IC = { x: '<path d="M6 6l12 12M18 6L6 18"/>', dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', tr: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', g: '<path d="M15 5l-7 7 7 7"/>', d: '<path d="M9 5l7 7-7 7"/>' };
 const ico = (k, t) => '<svg viewBox="0 0 24 24" width="' + (t || 22) + '" height="' + (t || 22) + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
-const PAGE = 30; D.sel = new Set(); D.nbVus = PAGE; D.urls = {};
+const PAGE = 60; D.sel = new Set(); D.nbVus = PAGE; D.urls = {};
+function miniHtml(f, i){
+  const t = typeFich(f), box = 'aspect-ratio:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(128,128,128,.18);font-size:12px;font-weight:700;text-align:center;cursor:pointer;';
+  const legacy = !D.apercus && ((t === 'img' && (f.taille || 0) <= 15 * 1048576) || (t === 'raw' && (f.taille || 0) <= 200 * 1048576));
+  const contenu = f.mini ? '<img src="' + f.mini + '" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">' : libelleTuile(f);
+  return '<div class="dp-ph' + (legacy ? ' dp-mini' : '') + '" data-i="' + i + '" style="' + box + '" onclick="depotsTuile(' + i + ')">' + contenu + '</div>';
+}
 function grilleHtml(){
   const fs = D.fichiers, vus = fs.slice(0, D.nbVus); let h = '', jour = null;
   vus.forEach((f, i) => {
@@ -197,7 +231,7 @@ function grilleHtml(){
     h += tuileHtml(f, i);
   });
   if(jour !== null) h += '</div>';
-  if(fs.length > D.nbVus) h += '<button class="btn-ghost" style="width:100%;margin-top:12px" onclick="depotsPlus()">Voir plus (' + (fs.length - D.nbVus) + ' autres)</button>';
+  if(fs.length > D.nbVus) h += '<button id="dpPlusBtn" class="btn-ghost" style="width:100%;margin-top:12px" onclick="depotsPlus()">Charger la suite (' + (fs.length - D.nbVus) + ' autres)</button>';
   return h;
 }
 function tuileHtml(f, i){
@@ -234,7 +268,14 @@ function barreFixe(){
 window.D_selFin = () => { D.sel.clear(); majSel(); };
 window.depotsSel = i => { const f = D.fichiers[i]; if(!f) return; D.sel.has(f.cle) ? D.sel.delete(f.cle) : D.sel.add(f.cle); majSel(); };
 window.depotsToutSel = () => { const fs = D.fichiers || []; if(D.sel.size === fs.length) D.sel.clear(); else fs.forEach(f => D.sel.add(f.cle)); majSel(); };
-window.depotsPlus = () => { D.nbVus += PAGE; depotsDetailDessine(); };
+function conteneurScroll(){ let e = document.getElementById('dpGrille'); while(e && e !== document.body){ const o = getComputedStyle(e).overflowY; if((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e; e = e.parentElement; } return document.scrollingElement; }
+let obsPlus = null;
+function observerPlus(){
+  if(obsPlus){ obsPlus.disconnect(); obsPlus = null; }
+  const btn = document.getElementById('dpPlusBtn'); if(!btn || !('IntersectionObserver' in window)) return;
+  obsPlus = new IntersectionObserver(es => { if(es.some(e => e.isIntersecting)) depotsPlus(); }, { rootMargin: '800px' }); obsPlus.observe(btn);
+}
+window.depotsPlus = () => { const sc = conteneurScroll(), st = sc ? sc.scrollTop : 0; D.nbVus += PAGE; if(!grilleMaj()) depotsDetailDessine(); if(sc) sc.scrollTop = st; };
 window.depotsTuile = i => { const f = D.fichiers[i]; if(!f) return; if(D.sel.size || !typeFich(f)) depotsSel(i); else depotsOuvrirFichier(i); };
 async function lienDe(f){ const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); return j.url; }
 window.depotsTelechargerSel = async function(){
@@ -336,7 +377,7 @@ async function depotsVisuCharge(){
     im.onload = () => { if(V.tour !== mon) return; sc.innerHTML = ''; sc.appendChild(im); depotsVisuMaj(); };
     im.onerror = () => { if(V.tour === mon) sc.innerHTML = '<div style="opacity:.8;padding:20px;text-align:center">Impossible d\'afficher ce fichier. Tu peux le télécharger avec le bouton en haut à droite.</div>'; };
     im.src = u;
-    const sui = V.liste[V.k + 1]; if(sui !== undefined && typeFich(D.fichiers[sui]) !== 'vid') urlVisu(D.fichiers[sui]).then(x => { const p = new Image(); p.src = x; }).catch(() => {});
+    [1, 2].forEach(d => { const sui = V.liste[V.k + d]; if(sui !== undefined && typeFich(D.fichiers[sui]) !== 'vid') urlVisu(D.fichiers[sui]).then(x => { const p = new Image(); p.src = x; }).catch(() => {}); });
   } catch(e){ if(V.tour === mon) sc.innerHTML = '<div style="opacity:.8;padding:20px;text-align:center">' + esc(typeFich(f) === 'raw' ? 'Pas d\'aperçu dans ce fichier RAW. Tu peux le télécharger.' : 'Impossible : ' + e.message) + '</div>'; }
 }
 function depotsVisuBouton(){ const b = document.getElementById('dpVSel'), f = D.fichiers[V.liste[V.k]]; if(!b || !f) return; const on = D.sel.has(f.cle); b.style.background = on ? 'var(--lime,#b6d86a)' : 'transparent'; b.textContent = on ? '✓' : ''; }
