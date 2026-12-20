@@ -2157,3 +2157,9 @@ body:not(.logged-out) #loginScreen{display:none;}
 .modal-bg button > .ag-i.ne:only-child{margin:0}
 .type-toggle button{display:flex;align-items:center;justify-content:center;gap:6px}
 .type-toggle button .ag-i.ne{margin:0}
+
+/* Croix de fermeture : toujours au-dessus (la puce Légende la recouvrait) et zone de toucher 44px */
+.modal-wrap > .close{z-index:30;touch-action:manipulation;width:40px;height:40px}
+.modal-wrap > .close::after{inset:-6px}
+.modal-wrap .lg-bar{padding-right:48px;pointer-events:none}
+.modal-wrap .lg-bar .lg-link{pointer-events:auto}

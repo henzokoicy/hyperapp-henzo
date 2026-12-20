@@ -4,6 +4,9 @@ Ce fichier sert à reprendre le travail dans une NOUVELLE conversation (ou un au
 Dépôt : `henzokoicy/hyperapp-henzo`. Site : https://hyperapp-henzo.vercel.app (Vercel déploie depuis `main`). Base : Supabase `lzxvktkryxizclkdetaa`.
 Lis d'abord la section 0 (l'état exact), puis la section 1 (règles de Henzo), puis la section 7 (message de démarrage).
 
+## PRÉFÉRENCES DE HENZO (à lire en premier)
+Voir `PREFERENCES.md` (look, rangement des boutons, menus, façon de travailler). Une IA doit le lire avant toute modification d'interface, et le compléter quand Henzo valide une correction. Skill : `.claude/skills/henzo-preferences/SKILL.md`.
+
 ## 0. ÉTAT ACTUEL (mis à jour le 2 décembre 2026)
 **Tout ce qui est décrit dans ce fichier est dans `main` (donc en ligne), sauf mention contraire.** Dernier commit déployé au moment de l'écriture : « Ouverture rapide... » (voir `git log -1`). Les sections 8 à 24 racontent, dans l'ordre, ce qui a été construit.
 **Numéros de version (`?v=`)** : ne pas les recopier d'ici, les relire dans le code : `grep -o "[a-z0-9.-]*\.\(js\|css\)?v=[0-9]*" index.html argent.js membre.html tarifs.html reserver.html crm.js`. Au moment de l'écriture : `argent.js` v140, `app.js` v6, `snap-donnees.js` v1, `chargement.js` v4, `modules.js` v30, `styles.css` v8, `theme.css` v12 (dans `index.html`) ; `portail-admin.js` v8, `preparation.js` v40, `galerie.js` v10, `genre-prenom.js` v3, `tel-whatsapp.js` v2, `equipe.js` v5, `crm.js` v43 (dans `argent.js`) ; `membre.js` v8 (dans `membre.html`) ; `pages-theme.js` v4 et `charte-pages.css` v6 (dans `tarifs.html` et `reserver.html`).
