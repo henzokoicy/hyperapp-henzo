@@ -123,7 +123,7 @@ function galRenderList(){
       <button class="ag-act" onclick="window.open('${galApiBase()}/admin.html','_blank')"><span>${agIcon('link')}</span>Ancien admin</button>
     </div>
     <div class="ag-pills" id="galVues" style="margin:0 0 14px"><button type="button" data-v="clients" onclick="galVueSet('clients')">Galeries clients</button><button type="button" data-v="fichiers" onclick="galVueSet('fichiers')">Dépôt de fichiers lourds</button></div>
-    <div id="galFiltres" class="ag-pills" style="margin:0 0 12px"></div>
+    <div id="galFiltres" style="margin:0 0 10px"></div>
     <input id="galQ" placeholder="Rechercher un client ou un code" value="${agEsc(galSearch)}" oninput="galSearch=this.value;galRenderListOnly()" style="margin-bottom:12px">
     <div id="galListBox">${galListHtml(list)}</div>`;
   galAppliqueVue(); galCouvCharge();
@@ -136,7 +136,7 @@ function galFiltresHtml(){
   const n = { toutes: 0, cours: 0, expirees: 0, corbeille: 0 };
   galList.forEach(g => { const e = galEtatDe(g); n[e]++; if(e !== 'corbeille') n.toutes++; });
   const L = [['toutes', 'Toutes'], ['cours', 'En cours'], ['expirees', 'Expirées'], ['corbeille', 'Corbeille']];
-  return L.map(([k, t]) => `<button type="button" class="${galFiltre === k ? 'on' : ''}" onclick="galFiltreSet('${k}')">${t} (${n[k]})</button>`).join('');
+  return `<select id="galFiltreSel" aria-label="Filtre" onchange="galFiltreSet(this.value)">${L.map(([k, t]) => `<option value="${k}"${galFiltre === k ? ' selected' : ''}>Filtre : ${t} (${n[k]})</option>`).join('')}</select>`;
 }
 window.galFiltreSet = function(k){ galFiltre = k; try { localStorage.setItem('galFiltre', k); } catch(e){} galRenderListOnly(); };
 window.galVueSet = function(v){ galVue = v; galAppliqueVue(); };
