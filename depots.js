@@ -178,11 +178,12 @@ function depotsDetailDessine(){
 }
 // Miniatures et ouverture des fichiers reçus (photos, vidéos, PDF). Les RAW ne s'affichent pas dans un navigateur : icône + extension.
 function extF(f){ const m = /\.([a-z0-9]+)$/i.exec(f.nom || ''); return m ? m[1].toLowerCase() : ''; }
-function typeFich(f){ const e = extF(f); if(['jpg','jpeg','png','webp','gif'].includes(e)) return 'img'; if(['mp4','mov','m4v','webm'].includes(e)) return 'vid'; if(e === 'pdf') return 'pdf'; return ''; }
+const RAW_EXT = ['dng','cr2','cr3','crw','nef','nrw','arw','srf','sr2','orf','rw2','rwl','raf','pef','srw','x3f','3fr','fff','iiq','mrw','erf','mef','mos','kdc','dcr','raw','gpr','cap','rwz','bay','ari','braw'];
+function typeFich(f){ const e = extF(f); if(RAW_EXT.includes(e)) return 'raw'; if(['jpg','jpeg','png','webp','gif'].includes(e)) return 'img'; if(['mp4','mov','m4v','webm'].includes(e)) return 'vid'; if(e === 'pdf') return 'pdf'; return ''; }
 function miniHtml(f, i){
   const t = typeFich(f), e = extF(f).toUpperCase() || 'FICHIER';
   const box = 'aspect-ratio:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(128,128,128,.18);font-size:12px;font-weight:700;text-align:center;cursor:pointer;';
-  const cl = (t === 'img' && (f.taille || 0) <= 15 * 1048576) ? ' class="dp-mini"' : '';
+  const cl = ((t === 'img' && (f.taille || 0) <= 15 * 1048576) || (t === 'raw' && (f.taille || 0) <= 200 * 1048576)) ? ' class="dp-mini"' : '';
   return '<div' + cl + ' data-i="' + i + '" style="' + box + '" onclick="depotsTuile(' + i + ')">' + (t === 'vid' ? 'VIDÉO' : t === 'pdf' ? 'PDF' : e) + '</div>';
 }
 const PAGE = 30; D.sel = new Set(); D.nbVus = PAGE; D.urls = {};
@@ -239,20 +240,29 @@ window.depotsSupprSel = async function(){
 };
 async function chargeMinis(){
   const id = D.cur && D.cur.id; if(!id) return;
-  for(const el of Array.from(document.querySelectorAll('.dp-mini'))){
+  // photos d'abord (rapides), puis les RAW (le serveur sort l'aperçu du fichier la première fois : quelques secondes chacun)
+  const tous = Array.from(document.querySelectorAll('.dp-mini')), brut = el => { const f = D.fichiers && D.fichiers[+el.dataset.i]; return f && typeFich(f) === 'raw'; };
+  for(const el of tous.filter(e => !brut(e)).concat(tous.filter(brut))){
     const f = D.fichiers && D.fichiers[+el.dataset.i]; if(!f) continue;
     try {
-      const u = D.urls[f.cle] || (D.urls[f.cle] = (await api('/' + id + '/lien?f=' + encodeURIComponent(f.cle))).url); const j = { url: u }; if(!D.cur || D.cur.id !== id || !el.isConnected) return;
+      const raw = typeFich(f) === 'raw', cle = (raw ? 'm:' : '') + f.cle;
+      if(D.urls[cle] === '') continue;
+      let u = D.urls[cle];
+      if(!u){
+        try { u = D.urls[cle] = (await api('/' + id + (raw ? '/apercu?t=mini&f=' : '/lien?f=') + encodeURIComponent(f.cle))).url; }
+        catch(e){ if(raw){ D.urls[cle] = ''; continue; } throw e; }
+      }
+      if(!D.cur || D.cur.id !== id || !el.isConnected) return;
       const im = new Image(); im.decoding = 'async'; im.alt = ''; im.style.cssText = 'width:100%;height:100%;object-fit:cover';
-      im.onload = () => { el.textContent = ''; el.appendChild(im); }; im.src = j.url;
+      im.onload = () => { el.textContent = ''; el.appendChild(im); }; im.src = u;
     } catch(e){}
   }
 }
 window.depotsOuvrirFichier = async function(i){
   const f = D.fichiers && D.fichiers[i]; if(!f) return;
   const w = window.open('', '_blank');
-  try { const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); if(w) w.location.href = j.url; else location.href = j.url; }
-  catch(e){ if(w) w.close(); agAlert('Ouverture impossible : ' + e.message); }
+  try { const raw = typeFich(f) === 'raw'; const j = await api('/' + D.cur.id + (raw ? '/apercu?t=grand&f=' : '/lien?f=') + encodeURIComponent(f.cle)); if(w) w.location.href = j.url; else location.href = j.url; }
+  catch(e){ if(w) w.close(); agAlert(typeFich(f) === 'raw' ? 'Aperçu impossible : ' + e.message + ' Tu peux quand même télécharger le fichier.' : 'Ouverture impossible : ' + e.message); }
 };
 window.depotsActualiser = () => D.cur && depotsDetail(D.cur.id);
 window.depotsWhatsapp = function(){ if(D.cur) window.open('https://wa.me/?text=' + encodeURIComponent(msgPartage(D.cur)), '_blank'); };
