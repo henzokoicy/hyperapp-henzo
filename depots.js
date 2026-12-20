@@ -25,14 +25,21 @@ async function depotsRecharger(){
   try { D.liste = (await api('')).depots || []; } catch(e){ D.liste = []; if(!D.etat || D.etat.r2) agToast('Liste indisponible : ' + e.message); }
   depotsDessine();
 }
+setInterval(() => { if(!document.hidden && document.getElementById('depotsEntree') && !document.getElementById('dpCours')) depotsSection(true); }, 8000);
 async function depotsSection(charger){
   const d = document.getElementById('depotsEntree'); if(!d) return;
   if(charger){ try { D.liste = (await api('')).depots || []; D.okSection = true; } catch(e){ D.okSection = false; } }
-  const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (D.liste.length ? D.liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + ' · créé le ' + dateC(p.cree) + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">Aucun portail. Crée un lien + un code pour qu\'on te dépose de gros fichiers.</div>');
+  const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (D.liste.length ? D.liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + (typeof p.nb === 'number' ? ' · ' + p.nb + ' fichier' + (p.nb > 1 ? 's' : '') + (p.octets ? ' · ' + oct(p.octets) : '') : '') + (p.sansCode ? ' · sans code' : '') + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">Aucun portail. Crée un lien + un code pour qu\'on te dépose de gros fichiers.</div>');
   d.innerHTML = '<div class="ag-sec"><h3>Réception de fichiers</h3><button onclick="depotsNouveauDirect()">+ Nouveau</button></div>' + items;
 }
 window.depotsOuvrirPortail = async function(id){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsDetail(id); };
 window.depotsNouveauDirect = async function(){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsNouveau(); };
+function titreFich(){ const fs = D.fichiers; return 'Fichiers reçus' + (fs ? ' (' + fs.length + ' · ' + oct(fs.reduce((a, f) => a + (f.taille || 0), 0)) + ')' : ''); }
+function grilleMaj(){
+  const g = document.getElementById('dpGrille'); if(!g) return false; const fs = D.fichiers || [];
+  document.getElementById('dpTitre').textContent = titreFich(); document.getElementById('dpBarre').innerHTML = fs.length ? barreHtml() : '';
+  g.innerHTML = fs.length ? grilleHtml() : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>'; chargeMinis(); return true;
+}
 function coursHtml(){
   const e = D.enCours || []; if(!e.length) return '';
   const lignes = e.map(u => {
@@ -55,7 +62,7 @@ function suivi(){
       const avant = (D.enCours || []).map(u => u.nom), apres = (j.enCours || []).map(u => u.nom);
       const finis = avant.filter(n => !apres.includes(n));
       D.enCours = j.enCours || [];
-      if(finis.length || (j.fichiers || []).length !== (D.fichiers || []).length){ D.fichiers = j.fichiers || []; if(finis.length) toast('Reçu en entier : ' + finis.join(', ')); depotsDetailDessine(); }
+      if(finis.length || (j.fichiers || []).length !== (D.fichiers || []).length){ D.fichiers = j.fichiers || []; if(finis.length) toast('Reçu en entier : ' + finis.join(', ')); boite.innerHTML = coursHtml(); if(!grilleMaj()) depotsDetailDessine(); }
       else boite.innerHTML = coursHtml();
     } catch(e){}
   }, 3000);
@@ -74,6 +81,7 @@ window.depotsNouveau = function(){
   agSheet('depots', '<h3>Nouveau portail</h3>' +
     '<label class="ag-lbl">Nom (visible par la personne)</label><input id="dpNom" placeholder="Ex. Rushs mariage Koné" maxlength="80">' +
     '<label class="ag-lbl">Message pour elle (facultatif)</label><textarea id="dpNote" rows="2" maxlength="400" placeholder="Ex. Mets tous les fichiers, même les ratés."></textarea>' +
+    '<label class="ag-lbl">Protection</label><select id="dpCode"><option value="1">Avec un code à 6 chiffres (recommandé)</option><option value="0">Sans code : le lien suffit</option></select>' +
     '<label class="ag-lbl">Durée</label><select id="dpExp"><option value="0">Jusqu\'à ce que je le ferme</option><option value="7">7 jours</option><option value="30">30 jours</option></select>' +
     '<button class="btn-primary" style="width:100%;margin-top:12px" onclick="depotsCreer()">Créer</button>' +
     '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRecharger2()">Retour</button>');
@@ -82,14 +90,14 @@ window.depotsRecharger2 = () => depotsRecharger();
 window.depotsCreer = async function(){
   const nom = (document.getElementById('dpNom').value || '').trim(); if(!nom){ agAlert('Donne un nom au portail.'); return; }
   try {
-    const j = await api('', { method: 'POST', json: { nom, note: document.getElementById('dpNote').value, expireJours: Number(document.getElementById('dpExp').value) || 0 } });
+    const j = await api('', { method: 'POST', json: { nom, note: document.getElementById('dpNote').value, expireJours: Number(document.getElementById('dpExp').value) || 0, sansCode: document.getElementById('dpCode').value === '0' } });
     D.liste.unshift(j.depot); depotsDetail(j.depot.id);
   } catch(e){ agAlert('Création impossible : ' + e.message); }
 };
-function msgPartage(p){ return 'Bonjour 👋 Voici le lien pour déposer les fichiers (' + p.nom + ') :\n' + p.lien + '\nCode : ' + p.code + '\nTu peux envoyer de gros fichiers, si ça coupe ça reprend.'; }
+function msgPartage(p){ return 'Bonjour 👋 Voici le lien pour déposer les fichiers (' + p.nom + ') :\n' + p.lien + (p.code ? '\nCode : ' + p.code : '') + '\nTu peux envoyer de gros fichiers, si ça coupe ça reprend.'; }
 window.depotsDetail = async function(id){
   D.cur = D.liste.find(x => x.id === id); if(!D.cur) return;
-  D.fichiers = null; depotsDetailDessine();
+  D.fichiers = null; D.sel = new Set(); D.nbVus = PAGE; D.urls = {}; depotsDetailDessine();
   try { const j = await api('/' + id + '/fichiers'); D.fichiers = j.fichiers || []; D.enCours = j.enCours || []; } catch(e){ D.fichiers = []; D.enCours = []; toast('Fichiers indisponibles : ' + e.message); }
   depotsDetailDessine();
 };
@@ -97,14 +105,14 @@ function depotsDetailDessine(){
   const p = D.cur; if(!p) return;
   const fs = D.fichiers;
   const total = fs ? fs.reduce((a, f) => a + (f.taille || 0), 0) : 0;
-  const lignes = !fs ? '<div class="ag-hint">Chargement…</div>' : (fs.length ? fs.map((f, i) => '<div class="item-card" style="margin:6px 0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' + miniHtml(f, i) + '<div style="min-width:0;flex:1"><b style="word-break:break-all">' + esc(f.nom) + '</b><div class="ag-hint" style="margin:2px 0 0">' + oct(f.taille) + (f.date ? ' · ' + dateC(f.date) : '') + '</div></div><div style="display:flex;gap:10px;flex-shrink:0;align-items:center">' + (typeFich(f) ? '<button class="btn-ghost ag-ibtn" title="Ouvrir" onclick="depotsOuvrirFichier(' + i + ')">' + agIcon('eye', 17) + '</button>' : '') + '<button class="btn-ghost ag-ibtn" title="Télécharger" onclick="depotsTelecharger(' + i + ')">' + agIcon('download', 17) + '</button><span style="width:1px;height:26px;background:rgba(128,128,128,.4);margin:0 8px"></span><button class="btn-ghost ag-ibtn" title="Supprimer" style="color:var(--danger,#ff6b5a)" onclick="depotsSupprFichier(' + i + ')">' + agIcon('trash', 17) + '</button></div></div></div>').join('') : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>');
+  const lignes = !fs ? '<div class="ag-hint">Chargement…</div>' : (fs.length ? grilleHtml() : '<div class="ag-hint" style="text-align:center;margin:12px 0">Rien reçu pour l\'instant.</div>');
   const cours = '<div id="dpCours">' + coursHtml() + '</div>';
   agSheet('depots', '<h3>' + esc(p.nom) + '</h3>' +
-    '<div class="item-card" style="margin:6px 0"><div class="ag-hint" style="margin:0">Lien</div><div style="word-break:break-all;font-size:13px">' + esc(p.lien) + '</div><div class="ag-hint" style="margin:8px 0 0">Code</div><div style="font-size:26px;letter-spacing:6px;font-weight:700">' + esc(p.code) + '</div></div>' +
+    '<div class="item-card" style="margin:6px 0"><div class="ag-hint" style="margin:0">Lien</div><div style="word-break:break-all;font-size:13px">' + esc(p.lien) + '</div>' + (p.code ? '<div class="ag-hint" style="margin:8px 0 0">Code</div><div style="font-size:26px;letter-spacing:6px;font-weight:700">' + esc(p.code) + '</div>' : '<div class="ag-hint" style="margin:8px 0 0">Sans code : toute personne qui a le lien peut déposer.</div>') + '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn-primary" style="flex:1" onclick="depotsWhatsapp()">Envoyer sur WhatsApp</button><button class="btn-ghost" style="flex:1" onclick="depotsCopier()">Copier</button></div>' +
     '<div class="ag-hint">' + (p.ouvert ? 'Le portail est <b>ouvert</b>' + (p.expire ? ' jusqu\'au ' + dateC(p.expire) : '') + '.' : 'Le portail est <b>fermé</b> : personne ne peut déposer.') + '</div>' +
-    '<h4 style="margin:14px 0 4px">Fichiers reçus' + (fs ? ' (' + fs.length + ' · ' + oct(total) + ')' : '') + '</h4>' + cours + lignes +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-ghost" style="flex:1" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="flex:1" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="flex:1" onclick="depotsNouveauCode()">Nouveau code</button></div>' +
+    '<h4 id="dpTitre" style="margin:14px 0 4px">' + titreFich() + '</h4>' + cours + '<div id="dpBarre">' + (fs && fs.length ? barreHtml() : '') + '</div><div id="dpGrille">' + lignes + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-ghost" style="flex:1" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="flex:1" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="flex:1" onclick="depotsNouveauCode()">' + (p.code ? 'Nouveau code' : 'Ajouter un code') + '</button></div>' + (p.code ? '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRetirerCode()">Retirer le code (le lien suffira)</button>' : '') +
     '<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="depotsSupprPortail()">Supprimer le portail et ses fichiers</button>' +
     '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRecharger2()">Retour à la liste</button>');
   chargeMinis(); suivi();
@@ -114,16 +122,68 @@ function extF(f){ const m = /\.([a-z0-9]+)$/i.exec(f.nom || ''); return m ? m[1]
 function typeFich(f){ const e = extF(f); if(['jpg','jpeg','png','webp','gif'].includes(e)) return 'img'; if(['mp4','mov','m4v','webm'].includes(e)) return 'vid'; if(e === 'pdf') return 'pdf'; return ''; }
 function miniHtml(f, i){
   const t = typeFich(f), e = extF(f).toUpperCase() || 'FICHIER';
-  const box = 'width:56px;height:56px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(128,128,128,.18);font-size:11px;font-weight:700;text-align:center;';
-  if(t === 'img' && (f.taille || 0) <= 15 * 1048576) return '<div class="dp-mini" data-i="' + i + '" style="' + box + '">' + e + '</div>';
-  return '<div style="' + box + '">' + (t === 'vid' ? 'VIDÉO' : e) + '</div>';
+  const box = 'aspect-ratio:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(128,128,128,.18);font-size:12px;font-weight:700;text-align:center;cursor:pointer;';
+  const cl = (t === 'img' && (f.taille || 0) <= 15 * 1048576) ? ' class="dp-mini"' : '';
+  return '<div' + cl + ' data-i="' + i + '" style="' + box + '" onclick="depotsTuile(' + i + ')">' + (t === 'vid' ? 'VIDÉO' : t === 'pdf' ? 'PDF' : e) + '</div>';
 }
+const PAGE = 30; D.sel = new Set(); D.nbVus = PAGE; D.urls = {};
+function grilleHtml(){
+  const fs = D.fichiers, vus = fs.slice(0, D.nbVus); let h = '', jour = null;
+  vus.forEach((f, i) => {
+    const j = f.date ? dateC(f.date) : 'Sans date';
+    if(j !== jour){ if(jour !== null) h += '</div>'; jour = j; h += '<div class="ag-hint" style="margin:14px 2px 6px;font-weight:700">' + esc(j) + '</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'; }
+    h += tuileHtml(f, i);
+  });
+  if(jour !== null) h += '</div>';
+  if(fs.length > D.nbVus) h += '<button class="btn-ghost" style="width:100%;margin-top:12px" onclick="depotsPlus()">Voir plus (' + (fs.length - D.nbVus) + ' autres)</button>';
+  return h;
+}
+function tuileHtml(f, i){
+  const sel = D.sel.has(f.cle);
+  return '<div class="dp-t" data-i="' + i + '" style="position:relative;border-radius:12px;overflow:hidden;background:var(--card);border:1px solid var(--border);' + (sel ? 'outline:2px solid var(--lime,#b6d86a);' : '') + '">' + miniHtml(f, i) +
+    '<button class="dp-ck" aria-label="Sélectionner" onclick="event.stopPropagation();depotsSel(' + i + ')" style="position:absolute;top:6px;left:6px;width:26px;height:26px;min-width:0;border-radius:50%;border:2px solid #fff;padding:0;margin:0;display:grid;place-items:center;font-weight:800;color:#141c16;background:' + (sel ? 'var(--lime,#b6d86a)' : 'rgba(0,0,0,.4)') + '">' + (sel ? '✓' : '') + '</button>' +
+    '<div style="padding:6px 8px"><div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(f.nom) + '</div><div class="ag-hint" style="margin:0;font-size:11px">' + oct(f.taille) + '</div></div></div>';
+}
+function barreHtml(){
+  const n = D.sel.size, fs = D.fichiers || [];
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 2px;padding:6px 0">' +
+    '<button class="btn-ghost" style="flex:1" onclick="depotsToutSel()">' + (n === fs.length ? 'Tout désélectionner' : 'Tout sélectionner') + '</button>' +
+    '<button class="btn-primary" style="flex:1" onclick="depotsTelechargerSel()">' + (n ? 'Télécharger (' + n + ')' : 'Tout télécharger') + '</button>' +
+    (n ? '<button class="btn-ghost" style="flex:1;color:var(--danger,#ff6b5a)" onclick="depotsSupprSel()">Supprimer (' + n + ')</button>' : '') + '</div>';
+}
+function majSel(){
+  document.querySelectorAll('.dp-t').forEach(el => {
+    const f = D.fichiers[+el.dataset.i]; if(!f) return; const sel = D.sel.has(f.cle), b = el.querySelector('.dp-ck');
+    el.style.outline = sel ? '2px solid var(--lime,#b6d86a)' : ''; b.style.background = sel ? 'var(--lime,#b6d86a)' : 'rgba(0,0,0,.4)'; b.textContent = sel ? '✓' : '';
+  });
+  const bar = document.getElementById('dpBarre'); if(bar) bar.innerHTML = barreHtml();
+}
+window.depotsSel = i => { const f = D.fichiers[i]; if(!f) return; D.sel.has(f.cle) ? D.sel.delete(f.cle) : D.sel.add(f.cle); majSel(); };
+window.depotsToutSel = () => { const fs = D.fichiers || []; if(D.sel.size === fs.length) D.sel.clear(); else fs.forEach(f => D.sel.add(f.cle)); majSel(); };
+window.depotsPlus = () => { D.nbVus += PAGE; depotsDetailDessine(); };
+window.depotsTuile = i => { const f = D.fichiers[i]; if(!f) return; if(typeFich(f)) depotsOuvrirFichier(i); else depotsSel(i); };
+async function lienDe(f){ const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); return j.url; }
+window.depotsTelechargerSel = async function(){
+  const fs = D.fichiers || [], l = D.sel.size ? fs.filter(f => D.sel.has(f.cle)) : fs; if(!l.length) return;
+  const tot = l.reduce((a, f) => a + (f.taille || 0), 0);
+  if(l.length > 1 && !(await agConfirm('Télécharger ' + l.length + ' fichiers (' + oct(tot) + ') ? Ton navigateur peut te demander d\'autoriser plusieurs téléchargements : accepte.'))) return;
+  for(let k = 0; k < l.length; k++){
+    try { const a = document.createElement('a'); a.href = await lienDe(l[k]); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); toast('Téléchargement ' + (k + 1) + '/' + l.length); }
+    catch(e){ agAlert('Téléchargement impossible (' + l[k].nom + ') : ' + e.message); return; }
+    if(k < l.length - 1) await new Promise(r => setTimeout(r, 900));
+  }
+};
+window.depotsSupprSel = async function(){
+  const l = (D.fichiers || []).filter(f => D.sel.has(f.cle)); if(!l.length) return;
+  if(!(await agConfirm('Supprimer ' + l.length + ' fichier' + (l.length > 1 ? 's' : '') + ' ? Cette action est définitive.'))) return;
+  try { await api('/' + D.cur.id + '/fichiers', { method: 'DELETE', json: { noms: l.map(f => f.cle) } }); D.sel.clear(); await depotsDetail(D.cur.id); } catch(e){ agAlert('Suppression impossible : ' + e.message); }
+};
 async function chargeMinis(){
   const id = D.cur && D.cur.id; if(!id) return;
   for(const el of Array.from(document.querySelectorAll('.dp-mini'))){
     const f = D.fichiers && D.fichiers[+el.dataset.i]; if(!f) continue;
     try {
-      const j = await api('/' + id + '/lien?f=' + encodeURIComponent(f.cle)); if(!D.cur || D.cur.id !== id || !el.isConnected) return;
+      const u = D.urls[f.cle] || (D.urls[f.cle] = (await api('/' + id + '/lien?f=' + encodeURIComponent(f.cle))).url); const j = { url: u }; if(!D.cur || D.cur.id !== id || !el.isConnected) return;
       const im = new Image(); im.decoding = 'async'; im.alt = ''; im.style.cssText = 'width:100%;height:100%;object-fit:cover';
       im.onload = () => { el.textContent = ''; el.appendChild(im); }; im.src = j.url;
     } catch(e){}
@@ -154,8 +214,13 @@ window.depotsBascule = async function(){
 };
 window.depotsNouveauCode = async function(){
   const p = D.cur; if(!p) return;
-  if(!(await agConfirm('Créer un nouveau code ? L\'ancien code ne marchera plus (le lien reste le même).'))) return;
+  if(p.code && !(await agConfirm('Créer un nouveau code ? L\'ancien code ne marchera plus (le lien reste le même).'))) return;
   try { const j = await api('/' + p.id, { method: 'PUT', json: { nouveauCode: true } }); Object.assign(p, j.depot); depotsDetailDessine(); } catch(e){ agAlert('Impossible : ' + e.message); }
+};
+window.depotsRetirerCode = async function(){
+  const p = D.cur; if(!p) return;
+  if(!(await agConfirm('Retirer le code ? Toute personne qui a le lien pourra déposer des fichiers.'))) return;
+  try { const j = await api('/' + p.id, { method: 'PUT', json: { sansCode: true } }); Object.assign(p, j.depot); depotsDetailDessine(); } catch(e){ agAlert('Impossible : ' + e.message); }
 };
 window.depotsSupprPortail = async function(){
   const p = D.cur; if(!p) return;
