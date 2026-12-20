@@ -1716,7 +1716,7 @@ async function agInstall(){
 agSetupInstall();
 
 // Galerie clients integree (fichier galerie.js)
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie.js?v=27'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie.js?v=28'; document.body.appendChild(sc); })();
 // Clients, relances, promos et tarifs (fichier crm.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'crm.js?v=50'; document.body.appendChild(sc); })();
 // Moodboard : idees de seance (fichier mood.js)

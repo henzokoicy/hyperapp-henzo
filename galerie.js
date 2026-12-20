@@ -138,7 +138,7 @@ function galFiltresHtml(){
   const L = [['toutes', 'Toutes'], ['cours', 'En cours'], ['expirees', 'Expirées'], ['corbeille', 'Corbeille']];
   return `<select id="galFiltreSel" aria-label="Filtre" onchange="galFiltreSet(this.value)">${L.map(([k, t]) => `<option value="${k}"${galFiltre === k ? ' selected' : ''}>Filtre : ${t} (${n[k]})</option>`).join('')}</select>`;
 }
-window.galFiltreSet = function(k){ galFiltre = k; try { localStorage.setItem('galFiltre', k); } catch(e){} galRenderListOnly(); };
+window.galFiltreSet = function(k){ galFiltre = k; galSelMode = false; galSel.clear(); try { localStorage.setItem('galFiltre', k); } catch(e){} galRenderListOnly(); };
 window.galVueSet = function(v){ galVue = v; galAppliqueVue(); };
 window.galAppliqueVue = function(){
   const c = galVue === 'clients', box = id => document.getElementById(id);
@@ -155,12 +155,14 @@ function galRenderListOnly(){
   const f = document.getElementById('galFiltres'); if(f) f.innerHTML = galFiltresHtml();
   galCouvCharge();
 }
+let galSelMode = false; const galSel = new Set(); let galVisibles = [];
+window.galCarteClic = function(code){ if(galSelMode){ galSel.has(code) ? galSel.delete(code) : galSel.add(code); galRenderListOnly(); } else galOpen(code); };
 function galCarte(g, actions){
-  const d = galDaysLeft(g);
+  const d = galDaysLeft(g); const sel = galSelMode && galSel.has(g.code);
   const etat = d === null ? '' : d > 0 ? `${d} jour${d > 1 ? 's' : ''} restant${d > 1 ? 's' : ''}` : 'Expirée';
   const libre = (g.options || {}).type === 'libre';
-  return `<div class="ag-coffre" onclick="galOpen('${agEsc(g.code)}')">
-      <div class="h"><div class="t"><div class="e galmin" data-code="${agEsc(g.code)}" style="width:56px;height:56px;border-radius:14px;overflow:hidden;flex-shrink:0;display:grid;place-items:center">${agIcon(libre ? 'sparkles' : 'image')}</div>
+  return `<div class="ag-coffre" onclick="galCarteClic('${agEsc(g.code)}')" style="${sel ? 'outline:2px solid var(--lime,#b6d86a);' : ''}">
+      <div class="h"><div class="t">${galSelMode ? `<div style="width:26px;height:26px;flex-shrink:0;border-radius:50%;border:2px solid var(--light,#a9b4a0);display:grid;place-items:center;font-weight:800;color:#141c16;background:${sel ? 'var(--lime,#b6d86a)' : 'transparent'}">${sel ? '✓' : ''}</div>` : ''}<div class="e galmin" data-code="${agEsc(g.code)}" style="width:56px;height:56px;border-radius:14px;overflow:hidden;flex-shrink:0;display:grid;place-items:center">${agIcon(libre ? 'sparkles' : 'image')}</div>
         <div style="min-width:0"><div class="nm">${agEsc(galTitre(g))}${libre ? ' <span class="gal-badge">Libre</span>' : ''}</div><div class="tag">Code ${agEsc(g.code)}${g.protege ? ' · protégée' : ''}${etat ? ' · ' + etat : (!g.dateExpiration ? ' · sans limite' : '')}</div></div></div>
       <div><div class="v">${g.nbPhotos || 0}</div><div class="goal">photos</div></div></div>
       ${actions || ''}
@@ -191,30 +193,56 @@ async function galCouvCharge(){
     await Promise.all([tr(), tr(), tr()]);
   } finally { galCouvEnCours = false; }
 }
-function galCarte(g, actions){
-  const d = galDaysLeft(g);
-  const etat = d === null ? '' : d > 0 ? `${d} jour${d > 1 ? 's' : ''} restant${d > 1 ? 's' : ''}` : 'Expirée';
-  const libre = (g.options || {}).type === 'libre';
-  return `<div class="ag-coffre" onclick="galOpen('${agEsc(g.code)}')">
-      <div class="h"><div class="t"><div class="e galmin" data-code="${agEsc(g.code)}" style="width:56px;height:56px;border-radius:14px;overflow:hidden;flex-shrink:0;display:grid;place-items:center">${agIcon(libre ? 'sparkles' : 'image')}</div>
-        <div style="min-width:0"><div class="nm">${agEsc(galTitre(g))}${libre ? ' <span class="gal-badge">Libre</span>' : ''}</div><div class="tag">Code ${agEsc(g.code)}${g.protege ? ' · protégée' : ''}${etat ? ' · ' + etat : (!g.dateExpiration ? ' · sans limite' : '')}</div></div></div>
-      <div><div class="v">${g.nbPhotos || 0}</div><div class="goal">photos</div></div></div>
-      ${actions || ''}
-    </div>`;
-}
 function galListHtml(list){
+  const h = galListeCartes(list);
+  return galBarreHtml() + h;
+}
+function galListeCartes(list){
   const btn = (txt, fn, code, danger) => `<button class="btn-ghost" style="flex:1;padding:8px;font-size:12.5px;${danger ? 'color:var(--danger,#ff6b5a)' : ''}" onclick="event.stopPropagation();${fn}('${agEsc(code)}')">${txt}</button>`;
   const f = galFiltre, vide = t => `<div class="ag-list"><div class="ag-empty">${t}</div></div>`;
   const de = g => galEtatDe(g);
-  let l = list.filter(g => f === 'toutes' ? de(g) !== 'corbeille' : de(g) === f);
+  let l = list.filter(g => f === 'toutes' ? de(g) !== 'corbeille' : de(g) === f); galVisibles = l;
   if(!l.length) return f === 'corbeille' ? vide('La corbeille est vide.') : f === 'expirees' ? vide('Aucune galerie expirée.') : f === 'cours' ? vide('Aucune galerie en cours.') : (galList.length ? vide('Aucune galerie trouvée.') : vide('Aucune galerie. Crée la première avec le bouton Nouvelle.'));
-  if(f === 'expirees') return `<div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn-ghost" style="flex:1" onclick="galToutCorbeille()">Tout mettre à la corbeille</button></div>` +
-    l.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Corbeille', 'galCorbeille', g.code)}${btn('Supprimer pour de bon', 'galSupprDef', g.code, true)}</div>`)).join('');
+  if(f === 'expirees') return (galSelMode ? '' : `<div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn-ghost" style="flex:1" onclick="galToutCorbeille()">Tout mettre à la corbeille</button><button class="btn-ghost" style="flex:1;color:var(--danger,#ff6b5a)" onclick="galToutSupprExp()">Tout supprimer</button></div>`) +
+    l.map(g => galCarte(g, galSelMode ? '' : `<div style="display:flex;gap:8px;margin-top:10px">${btn('Corbeille', 'galCorbeille', g.code)}${btn('Supprimer pour de bon', 'galSupprDef', g.code, true)}</div>`)).join('');
   if(f === 'corbeille') return `<div class="ag-hint" style="margin:0 2px 10px">Rien n'est supprimé tout seul. Restaure une galerie ou supprime-la pour de bon.</div>` +
-    l.map(g => galCarte(g, `<div style="display:flex;gap:8px;margin-top:10px">${btn('Restaurer', 'galRestaurer', g.code)}${btn('Supprimer définitivement', 'galSupprDef', g.code, true)}</div>`)).join('') +
-    `<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="galViderCorbeille()">Vider la corbeille (suppression définitive)</button>`;
+    l.map(g => galCarte(g, galSelMode ? '' : `<div style="display:flex;gap:8px;margin-top:10px">${btn('Restaurer', 'galRestaurer', g.code)}${btn('Supprimer définitivement', 'galSupprDef', g.code, true)}</div>`)).join('') +
+    (galSelMode ? '' : `<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="galViderCorbeille()">Vider la corbeille (suppression définitive)</button>`);
   return l.map(g => galCarte(g)).join('');
 }
+
+
+function galBarreHtml(){
+  const n = galSel.size, tout = galVisibles.length && galVisibles.every(g => galSel.has(g.code));
+  if(!galSelMode) return galList.length ? '<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><button class="btn-ghost" style="width:auto;padding:7px 14px;font-size:13px" onclick="galSelMode=true;galRenderListOnly()">Sélectionner</button></div>' : '';
+  const corb = galFiltre === 'corbeille';
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;position:sticky;top:0;z-index:3;padding:6px 0;background:var(--bg,transparent)">' +
+    '<button class="btn-ghost" style="flex:1" onclick="galSelTout()">' + (tout ? 'Tout désélectionner' : 'Tout sélectionner') + '</button>' +
+    (n ? (corb ? '<button class="btn-primary" style="flex:1" onclick="galSelRestaurer()">Restaurer (' + n + ')</button>' : '<button class="btn-primary" style="flex:1" onclick="galSelCorbeille()">Corbeille (' + n + ')</button>') +
+         '<button class="btn-ghost" style="flex:1;color:var(--danger,#ff6b5a)" onclick="galSelSuppr()">Supprimer définitivement (' + n + ')</button>' : '') +
+    '<button class="btn-ghost" style="flex:0 0 auto;width:auto" onclick="galSelFin()">Annuler</button></div>';
+}
+window.galToutSupprExp = function(){ galSelMode = true; galSel.clear(); galVisibles.forEach(g => galSel.add(g.code)); galSelSuppr(); };
+window.galSelFin = function(){ galSelMode = false; galSel.clear(); galRenderListOnly(); };
+window.galSelTout = function(){ const tout = galVisibles.every(g => galSel.has(g.code)); galVisibles.forEach(g => tout ? galSel.delete(g.code) : galSel.add(g.code)); galRenderListOnly(); };
+const galSelListe = () => galList.filter(g => galSel.has(g.code) && galVisibles.some(v => v.code === g.code));
+window.galSelCorbeille = async function(){
+  const l = galSelListe().filter(g => !g.dateCorbeille); if(!l.length) return;
+  if(!await agConfirm(`Mettre ${l.length} galerie${l.length > 1 ? 's' : ''} à la corbeille ? Tu pourras les restaurer.`)) return;
+  let n = 0; for(const g of l){ if(await galCorbeille(g.code, true)) n++; }
+  galSelMode = false; galSel.clear(); galRenderList(); agToast(n + ' galerie' + (n > 1 ? 's' : '') + ' à la corbeille');
+};
+window.galSelRestaurer = async function(){
+  const l = galSelListe().filter(g => g.dateCorbeille); if(!l.length) return; let n = 0;
+  for(const g of l){ try { await galApi('/api/admin/galeries/' + encodeURIComponent(g.code) + '/restaurer-galerie', { method: 'POST' }); g.dateCorbeille = null; n++; } catch(e){} }
+  galSelMode = false; galSel.clear(); galRenderList(); agToast(n + ' galerie' + (n > 1 ? 's' : '') + ' restaurée' + (n > 1 ? 's' : ''));
+};
+window.galSelSuppr = async function(){
+  const l = galSelListe(); if(!l.length) return; const ph = l.reduce((a, g) => a + (g.nbPhotos || 0), 0);
+  if(!await agConfirm(`Supprimer DÉFINITIVEMENT ${l.length} galerie${l.length > 1 ? 's' : ''} et leurs ${ph} photos ? Impossible à annuler.`)) return;
+  let n = 0; for(const g of l){ try { await galApi('/api/admin/galeries/' + encodeURIComponent(g.code), { method: 'DELETE' }); galList = galList.filter(x => x.code !== g.code); n++; } catch(e){} }
+  galSelMode = false; galSel.clear(); galRenderList(); agToast(n + ' galerie' + (n > 1 ? 's' : '') + ' supprimée' + (n > 1 ? 's' : '') + ' pour de bon');
+};
 
 // ---------- Creation ----------
 function galTitre(g){ return ((g.options || {}).titre) || g.nomClient || ''; }
