@@ -3,6 +3,7 @@
 (function(){
 if(window.__depotsOk) return; window.__depotsOk = true;
 const D = { liste: [], etat: null, cur: null, fichiers: null, enCours: [] };
+const SELECT_DUREE = '<select id="dpExp" onchange="document.getElementById(\'dpExpAutre\').style.display = this.value === \'x\' ? \'\' : \'none\'"><option value="0">Sans délai (jamais d\'expiration)</option><option value="1">1 jour</option><option value="3">3 jours</option><option value="7">7 jours</option><option value="14">14 jours</option><option value="30">30 jours</option><option value="90">90 jours</option><option value="x">Autre nombre de jours…</option></select><input id="dpExpAutre" type="number" min="1" max="3650" inputmode="numeric" placeholder="Nombre de jours" style="display:none;margin-top:8px">';
 const api = (p, o) => { if(typeof galApi !== 'function') throw new Error('La galerie n\'est pas disponible.'); return galApi('/api/admin/depots' + p, o); };
 const oct = n => { n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(2).replace('.', ',') + ' Go' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : n >= 1024 ? Math.round(n / 1024) + ' Ko' : n + ' o'; };
 const dateC = d => { try { return new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }); } catch(e){ return ''; } };
@@ -117,12 +118,24 @@ function depotsDessine(){
     (items || '<div class="ag-hint" style="text-align:center;margin:14px 0">Aucun portail pour l\'instant.</div>') +
     '<button class="btn-primary" style="width:100%;margin-top:10px" onclick="depotsNouveau()">+ Nouveau portail</button>');
 }
+function joursChoisis(){ const v = document.getElementById('dpExp').value; if(v === 'x'){ const n = Math.round(Number(document.getElementById('dpExpAutre').value)); return n >= 1 && n <= 3650 ? n : -1; } return Number(v) || 0; }
+window.depotsDelai = function(){
+  const p = D.cur; if(!p) return;
+  agSheet('depots', '<h3>Délai du portail</h3><div class="ag-hint">' + (p.expire ? 'Expire le ' + dateC(p.expire) + '.' : 'Aucune expiration pour l\'instant.') + ' Le nouveau délai compte à partir d\'aujourd\'hui.</div>' +
+    '<label class="ag-lbl">Durée</label>' + SELECT_DUREE +
+    '<button class="btn-primary" style="width:100%;margin-top:12px" onclick="depotsDelaiOk()">Enregistrer</button><button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsDetailDessine2()">Annuler</button>');
+};
+window.depotsDetailDessine2 = () => depotsDetailDessine();
+window.depotsDelaiOk = async function(){
+  const p = D.cur, n = joursChoisis(); if(!p) return; if(n < 0){ agAlert('Entre un nombre de jours entre 1 et 3650.'); return; }
+  try { const j = await api('/' + p.id, { method: 'PUT', json: { expireJours: n } }); Object.assign(p, j.depot); toast(n ? 'Le portail expirera dans ' + n + ' jour' + (n > 1 ? 's' : '') : 'Plus d\'expiration'); depotsDetailDessine(); } catch(e){ agAlert('Impossible : ' + e.message); }
+};
 window.depotsNouveau = function(){
   agSheet('depots', '<h3>Nouveau portail</h3>' +
     '<label class="ag-lbl">Nom (visible par la personne)</label><input id="dpNom" placeholder="Ex. Rushs mariage Koné" maxlength="80">' +
     '<label class="ag-lbl">Message pour elle (facultatif)</label><textarea id="dpNote" rows="2" maxlength="400" placeholder="Ex. Mets tous les fichiers, même les ratés."></textarea>' +
     '<label class="ag-lbl">Protection</label><select id="dpCode"><option value="1">Avec un code à 6 chiffres (recommandé)</option><option value="0">Sans code : le lien suffit</option></select>' +
-    '<label class="ag-lbl">Durée</label><select id="dpExp"><option value="0">Jusqu\'à ce que je le ferme</option><option value="7">7 jours</option><option value="30">30 jours</option></select>' +
+    '<label class="ag-lbl">Durée</label>' + SELECT_DUREE + '' +
     '<button class="btn-primary" style="width:100%;margin-top:12px" onclick="depotsCreer()">Créer</button>' +
     '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRecharger2()">Retour</button>');
 };
@@ -130,7 +143,7 @@ window.depotsRecharger2 = () => depotsRecharger();
 window.depotsCreer = async function(){
   const nom = (document.getElementById('dpNom').value || '').trim(); if(!nom){ agAlert('Donne un nom au portail.'); return; }
   try {
-    const j = await api('', { method: 'POST', json: { nom, note: document.getElementById('dpNote').value, expireJours: Number(document.getElementById('dpExp').value) || 0, sansCode: document.getElementById('dpCode').value === '0' } });
+    const j = await api('', { method: 'POST', json: { nom, note: document.getElementById('dpNote').value, expireJours: joursChoisis(), sansCode: document.getElementById('dpCode').value === '0' } });
     D.liste.unshift(j.depot); depotsDetail(j.depot.id);
   } catch(e){ agAlert('Création impossible : ' + e.message); }
 };
@@ -152,7 +165,7 @@ function depotsDetailDessine(){
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn-primary" style="flex:1" onclick="depotsWhatsapp()">Envoyer sur WhatsApp</button><button class="btn-ghost" style="flex:1" onclick="depotsCopier()">Copier</button></div>' +
     '<div class="ag-hint">' + (p.ouvert ? 'Le portail est <b>ouvert</b>' + (p.expire ? ' jusqu\'au ' + dateC(p.expire) : '') + '.' : 'Le portail est <b>fermé</b> : personne ne peut déposer.') + '</div>' +
     '<h4 id="dpTitre" style="margin:14px 0 4px">' + titreFich() + '</h4>' + cours + '<div id="dpBarre">' + (fs && fs.length ? barreHtml() : '') + '</div><div id="dpGrille">' + lignes + '</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-ghost" style="flex:1" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="flex:1" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="flex:1" onclick="depotsNouveauCode()">' + (p.code ? 'Nouveau code' : 'Ajouter un code') + '</button></div>' + (p.code ? '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRetirerCode()">Retirer le code (le lien suffira)</button>' : '') +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-ghost" style="flex:1" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="flex:1" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="flex:1" onclick="depotsNouveauCode()">' + (p.code ? 'Nouveau code' : 'Ajouter un code') + '</button></div>' + '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsDelai()">Modifier le délai</button>' + (p.code ? '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRetirerCode()">Retirer le code (le lien suffira)</button>' : '') +
     '<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="depotsSupprPortail()">Supprimer le portail et ses fichiers</button>' +
     '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRecharger2()">Retour à la liste</button>');
   chargeMinis(); suivi();
