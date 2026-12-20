@@ -26,11 +26,51 @@ async function depotsRecharger(){
   depotsDessine();
 }
 setInterval(() => { if(!document.hidden && document.getElementById('depotsEntree') && !document.getElementById('dpCours')) depotsSection(true); }, 8000);
+// ---------- Alertes : début d'un envoi, progression, fin ----------
+// Marche tant que l'application est ouverte (même en arrière-plan sur le téléphone, mais le navigateur peut ralentir ou geler la page).
+// Une vraie notification quand l'appli est fermée demande un serveur de notifications (Web Push), pas encore en place.
+const alerteOn = () => { try { return localStorage.getItem('depNotif') === '1' && 'Notification' in window && Notification.permission === 'granted'; } catch(e){ return false; } };
+async function alerte(titre, corps, tag, muet){
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    const o = { body: corps, icon: '/favicon.ico', badge: '/favicon.ico', tag, renotify: !muet, silent: !!muet, data: { url: location.origin } };
+    if(reg && reg.showNotification) await reg.showNotification(titre, o); else new Notification(titre, o);
+  } catch(e){}
+}
+const VU = {};   // id -> { noms: {nom: pct}, init }
+async function veille(){
+  if(!alerteOn()) return;
+  if(typeof galPwd === 'undefined' || !galPwd) return;
+  let liste = D.liste; if(!liste.length){ try { D.liste = liste = (await api('')).depots || []; } catch(e){ return; } }
+  for(const p of liste.filter(x => x.ouvert)){
+    let j; try { j = await api('/' + p.id + '/fichiers'); } catch(e){ continue; }
+    const cours = j.enCours || [], v = VU[p.id] || (VU[p.id] = { noms: {}, init: false }), maintenant = {};
+    cours.forEach(u => { maintenant[u.nom] = u.taille ? Math.min(99, Math.floor((u.recu || 0) * 100 / u.taille)) : -1; });
+    if(v.init){
+      Object.keys(maintenant).filter(n => !(n in v.noms)).forEach(n => alerte('Envoi en cours · ' + p.nom, n + ' arrive', 'dep-deb-' + p.id + '-' + n));
+      const finis = Object.keys(v.noms).filter(n => !(n in maintenant));
+      if(finis.length) alerte(Object.keys(maintenant).length ? 'Fichier reçu · ' + p.nom : 'Tout est reçu · ' + p.nom, finis.join(', '), 'dep-fin-' + p.id + '-' + Date.now());
+      const ks = Object.keys(maintenant);
+      if(ks.length){ const txt = ks.map(n => n + (maintenant[n] >= 0 ? ' : ' + maintenant[n] + ' %' : '')).join('\n'); if(txt !== v.txt) alerte('Réception · ' + p.nom + ' (' + ks.length + ')', txt, 'dep-prog-' + p.id, true); v.txt = txt; }
+      else if(v.txt){ v.txt = ''; try { const reg = await navigator.serviceWorker.getRegistration(); const l = reg ? await reg.getNotifications({ tag: 'dep-prog-' + p.id }) : []; l.forEach(n => n.close()); } catch(e){} }
+    }
+    v.noms = maintenant; v.init = true;
+  }
+}
+setInterval(veille, 10000);
+window.depotsAlertes = async function(){
+  if(!('Notification' in window)){ agAlert('Ce navigateur ne gère pas les notifications.'); return; }
+  if(alerteOn()){ localStorage.setItem('depNotif', '0'); toast('Alertes de réception désactivées'); depotsSection(); return; }
+  if(Notification.permission === 'denied'){ agAlert('Les notifications sont bloquées pour cette application. Autorise-les dans les réglages du téléphone (Réglages > Applications > ce site ou Chrome > Notifications), puis réessaie.'); return; }
+  const r = await Notification.requestPermission();
+  if(r === 'granted'){ try { localStorage.setItem('depNotif', '1'); } catch(e){} toast('Alertes activées : début, progression et fin des envois'); alerte('Alertes activées', 'Tu seras prévenu quand quelqu\'un t\'envoie des fichiers.', 'dep-test'); veille(); depotsSection(); }
+};
 async function depotsSection(charger){
   const d = document.getElementById('depotsEntree'); if(!d) return;
   if(charger){ try { D.liste = (await api('')).depots || []; D.okSection = true; } catch(e){ D.okSection = false; } }
   const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (D.liste.length ? D.liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + (typeof p.nb === 'number' ? ' · ' + p.nb + ' fichier' + (p.nb > 1 ? 's' : '') + (p.octets ? ' · ' + oct(p.octets) : '') : '') + (p.sansCode ? ' · sans code' : '') + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">Aucun portail. Crée un lien + un code pour qu\'on te dépose de gros fichiers.</div>');
-  d.innerHTML = '<div class="ag-sec"><h3>Réception de fichiers</h3><button onclick="depotsNouveauDirect()">+ Nouveau</button></div>' + items;
+  d.innerHTML = '<div class="ag-sec"><h3>Réception de fichiers</h3><button onclick="depotsNouveauDirect()">+ Nouveau</button></div>' + items +
+    '<button class="btn-ghost" style="width:100%;margin-top:4px" onclick="depotsAlertes()">' + (alerteOn() ? 'Alertes de réception : activées (toucher pour couper)' : 'Me prévenir quand on m\'envoie des fichiers') + '</button>';
 }
 window.depotsOuvrirPortail = async function(id){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsDetail(id); };
 window.depotsNouveauDirect = async function(){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsNouveau(); };
