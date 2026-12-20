@@ -102,7 +102,7 @@ function suivi(){
   if(suiviTimer) return;
   suiviTimer = setInterval(async () => {
     const boite = document.getElementById('dpCours'), id = D.cur && D.cur.id;
-    if(!boite || !id){ clearInterval(suiviTimer); suiviTimer = null; return; }
+    if(!boite || !id){ clearInterval(suiviTimer); suiviTimer = null; const bf = document.getElementById('dpBarreFixe'); if(bf) bf.remove(); return; }
     if(document.hidden) return;
     try {
       const j = await api('/' + id + '/fichiers'); if(!D.cur || D.cur.id !== id) return;
@@ -174,7 +174,7 @@ function depotsDetailDessine(){
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-ghost" style="flex:1" onclick="depotsActualiser()">Actualiser</button><button class="btn-ghost" style="flex:1" onclick="depotsBascule()">' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button><button class="btn-ghost" style="flex:1" onclick="depotsNouveauCode()">' + (p.code ? 'Nouveau code' : 'Ajouter un code') + '</button></div>' + '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsDelai()">Modifier le délai</button>' + (p.code ? '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRetirerCode()">Retirer le code (le lien suffira)</button>' : '') +
     '<button class="btn-ghost" style="width:100%;margin-top:6px;color:var(--danger,#ff6b5a)" onclick="depotsSupprPortail()">Supprimer le portail et ses fichiers</button>' +
     '<button class="btn-ghost" style="width:100%;margin-top:6px" onclick="depotsRecharger2()">Retour à la liste</button>');
-  chargeMinis(); suivi();
+  chargeMinis(); suivi(); barreFixe();
 }
 // Miniatures et ouverture des fichiers reçus (photos, vidéos, PDF). Les RAW ne s'affichent pas dans un navigateur : icône + extension.
 function extF(f){ const m = /\.([a-z0-9]+)$/i.exec(f.nom || ''); return m ? m[1].toLowerCase() : ''; }
@@ -186,6 +186,8 @@ function miniHtml(f, i){
   const cl = ((t === 'img' && (f.taille || 0) <= 15 * 1048576) || (t === 'raw' && (f.taille || 0) <= 200 * 1048576)) ? ' class="dp-mini"' : '';
   return '<div' + cl + ' data-i="' + i + '" style="' + box + '" onclick="depotsTuile(' + i + ')">' + (t === 'vid' ? 'VIDÉO' : t === 'pdf' ? 'PDF' : e) + '</div>';
 }
+const IC = { x: '<path d="M6 6l12 12M18 6L6 18"/>', dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', tr: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', g: '<path d="M15 5l-7 7 7 7"/>', d: '<path d="M9 5l7 7-7 7"/>' };
+const ico = (k, t) => '<svg viewBox="0 0 24 24" width="' + (t || 22) + '" height="' + (t || 22) + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
 const PAGE = 30; D.sel = new Set(); D.nbVus = PAGE; D.urls = {};
 function grilleHtml(){
   const fs = D.fichiers, vus = fs.slice(0, D.nbVus); let h = '', jour = null;
@@ -201,7 +203,7 @@ function grilleHtml(){
 function tuileHtml(f, i){
   const sel = D.sel.has(f.cle);
   return '<div class="dp-t" data-i="' + i + '" style="position:relative;border-radius:12px;overflow:hidden;background:var(--card);border:1px solid var(--border);' + (sel ? 'outline:2px solid var(--lime,#b6d86a);' : '') + '">' + miniHtml(f, i) +
-    '<button class="dp-ck" aria-label="Sélectionner" onclick="event.stopPropagation();depotsSel(' + i + ')" style="position:absolute;top:6px;left:6px;width:26px;height:26px;min-width:0;border-radius:50%;border:2px solid #fff;padding:0;margin:0;display:grid;place-items:center;font-weight:800;color:#141c16;background:' + (sel ? 'var(--lime,#b6d86a)' : 'rgba(0,0,0,.4)') + '">' + (sel ? '✓' : '') + '</button>' +
+    '<button class="dp-ck" aria-label="Sélectionner" onclick="event.stopPropagation();depotsSel(' + i + ')" style="position:absolute;top:4px;left:4px;width:34px;height:34px;min-width:0;box-shadow:0 0 0 3px #0000;border-radius:50%;border:2px solid #fff;padding:0;margin:0;display:grid;place-items:center;font-weight:800;color:#141c16;background:' + (sel ? 'var(--lime,#b6d86a)' : 'rgba(0,0,0,.4)') + '">' + (sel ? '✓' : '') + '</button>' +
     '<div style="padding:6px 8px"><div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(f.nom) + '</div><div class="ag-hint" style="margin:0;font-size:11px">' + oct(f.taille) + '</div></div></div>';
 }
 function barreHtml(){
@@ -217,11 +219,23 @@ function majSel(){
     el.style.outline = sel ? '2px solid var(--lime,#b6d86a)' : ''; b.style.background = sel ? 'var(--lime,#b6d86a)' : 'rgba(0,0,0,.4)'; b.textContent = sel ? '✓' : '';
   });
   const bar = document.getElementById('dpBarre'); if(bar) bar.innerHTML = barreHtml();
+  barreFixe();
 }
+// Barre fixe en bas dès qu'il y a une sélection : toujours visible même au milieu de centaines de fichiers
+function barreFixe(){
+  let b = document.getElementById('dpBarreFixe'); const n = D.sel.size;
+  if(!n || !document.getElementById('dpGrille')){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement('div'); b.id = 'dpBarreFixe'; b.style.cssText = 'position:fixed;left:10px;right:10px;bottom:12px;z-index:2147482000;display:flex;gap:8px;align-items:center;padding:10px;border-radius:16px;background:#1b261e;border:1px solid #3d5830;box-shadow:0 8px 30px #000a'; document.body.appendChild(b); }
+  b.innerHTML = '<div style="flex:1;font-weight:700;color:#eef1e8;font-size:14px">' + n + ' sélectionné' + (n > 1 ? 's' : '') + '</div>' +
+    '<button class="btn-primary" style="width:auto;margin:0;padding:10px 14px" onclick="depotsTelechargerSel()">Télécharger</button>' +
+    '<button class="btn-ghost" style="width:auto;margin:0;padding:10px 14px;color:#ff8a7a" onclick="depotsSupprSel()">Supprimer</button>' +
+    '<button class="btn-ghost" style="width:auto;margin:0;padding:10px 12px" aria-label="Annuler la sélection" onclick="D_selFin()">' + ico('x', 18) + '</button>';
+}
+window.D_selFin = () => { D.sel.clear(); majSel(); };
 window.depotsSel = i => { const f = D.fichiers[i]; if(!f) return; D.sel.has(f.cle) ? D.sel.delete(f.cle) : D.sel.add(f.cle); majSel(); };
 window.depotsToutSel = () => { const fs = D.fichiers || []; if(D.sel.size === fs.length) D.sel.clear(); else fs.forEach(f => D.sel.add(f.cle)); majSel(); };
 window.depotsPlus = () => { D.nbVus += PAGE; depotsDetailDessine(); };
-window.depotsTuile = i => { const f = D.fichiers[i]; if(!f) return; if(typeFich(f)) depotsOuvrirFichier(i); else depotsSel(i); };
+window.depotsTuile = i => { const f = D.fichiers[i]; if(!f) return; if(D.sel.size || !typeFich(f)) depotsSel(i); else depotsOuvrirFichier(i); };
 async function lienDe(f){ const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); return j.url; }
 window.depotsTelechargerSel = async function(){
   const fs = D.fichiers || [], l = D.sel.size ? fs.filter(f => D.sel.has(f.cle)) : fs; if(!l.length) return;
@@ -272,12 +286,13 @@ window.depotsVisu = function(i){
   V.k = Math.max(0, V.liste.indexOf(i)); if(document.getElementById('dpVisu')) return;
   const o = document.createElement('div'); o.id = 'dpVisu';
   o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden';
-  o.innerHTML = '<div id="dpVHaut" style="position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(#000a,#0000)"><button id="dpVX" aria-label="Fermer" style="width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:20px;padding:0;margin:0">✕</button><div style="flex:1;min-width:0"><div id="dpVNom" style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="dpVNb" style="font-size:12px;opacity:.7"></div></div><button id="dpVDl" aria-label="Télécharger" style="width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:18px;padding:0;margin:0">⬇</button></div>' +
+  o.innerHTML = '<div id="dpVHaut" style="position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(#000a,#0000)"><button id="dpVX" aria-label="Fermer" style="width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;padding:0;margin:0;display:grid;place-items:center">' + ico('x') + '</button><div style="flex:1;min-width:0"><div id="dpVNom" style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="dpVNb" style="font-size:12px;opacity:.7"></div></div><button id="dpVSel" aria-label="Sélectionner" style="width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:transparent;color:#141c16;font-weight:800;padding:0;margin:0;display:grid;place-items:center"></button><button id="dpVTr" aria-label="Supprimer" style="width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#ff8a7a;padding:0;margin:0;display:grid;place-items:center">' + ico('tr', 20) + '</button><button id="dpVDl" aria-label="Télécharger" style="width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;padding:0;margin:0;display:grid;place-items:center">' + ico('dl', 20) + '</button></div>' +
     '<div id="dpVScene" style="position:absolute;inset:0;display:grid;place-items:center"></div>' +
-    '<button id="dpVP" aria-label="Précédente" style="position:absolute;left:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:22px;padding:0;z-index:3">‹</button><button id="dpVN" aria-label="Suivante" style="position:absolute;right:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:22px;padding:0;z-index:3">›</button>';
+    '<button id="dpVP" aria-label="Précédente" style="position:absolute;left:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;padding:0;z-index:3;display:grid;place-items:center">' + ico('g', 24) + '</button><button id="dpVN" aria-label="Suivante" style="position:absolute;right:8px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:#fff2;color:#fff;padding:0;z-index:3;display:grid;place-items:center">' + ico('d', 24) + '</button>';
   document.body.appendChild(o);
   const $ = id => document.getElementById(id);
   $('dpVX').onclick = depotsVisuFin; $('dpVP').onclick = () => depotsVisuAller(-1); $('dpVN').onclick = () => depotsVisuAller(1);
+  $('dpVTr').onclick = depotsVisuSuppr; $('dpVSel').onclick = () => { const n = V.liste[V.k], f = D.fichiers[n]; if(f){ D.sel.has(f.cle) ? D.sel.delete(f.cle) : D.sel.add(f.cle); majSel(); depotsVisuBouton(); } };
   $('dpVDl').onclick = () => { const n = V.liste[V.k]; depotsTelechargerUn(n); };
   const sc = $('dpVScene');
   sc.addEventListener('pointerdown', e => { if(e.target.tagName === 'VIDEO') return; sc.setPointerCapture(e.pointerId); V.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); if(V.ptr.size === 2){ const [a, b] = [...V.ptr.values()]; V.d0 = Math.hypot(a.x - b.x, a.y - b.y); V.s0 = V.s; } else { V.dep = { x: e.clientX, y: e.clientY, tx: V.x, ty: V.y, t: Date.now() }; V.dx = 0; } });
@@ -311,6 +326,7 @@ async function depotsVisuCharge(){
   const n = V.liste[V.k], f = D.fichiers[n], sc = document.getElementById('dpVScene'); if(!f || !sc) return;
   V.s = 1; V.x = 0; V.y = 0; V.dx = 0; const mon = ++V.tour || (V.tour = 1);
   document.getElementById('dpVNom').textContent = f.nom; document.getElementById('dpVNb').textContent = (V.k + 1) + ' / ' + V.liste.length + ' · ' + oct(f.taille);
+  depotsVisuBouton();
   document.getElementById('dpVP').style.visibility = V.k > 0 ? '' : 'hidden'; document.getElementById('dpVN').style.visibility = V.k < V.liste.length - 1 ? '' : 'hidden';
   sc.innerHTML = '<div style="opacity:.7;font-size:14px">' + (typeFich(f) === 'raw' ? 'Aperçu du fichier RAW en préparation…' : 'Chargement…') + '</div>';
   try {
@@ -323,6 +339,19 @@ async function depotsVisuCharge(){
     const sui = V.liste[V.k + 1]; if(sui !== undefined && typeFich(D.fichiers[sui]) !== 'vid') urlVisu(D.fichiers[sui]).then(x => { const p = new Image(); p.src = x; }).catch(() => {});
   } catch(e){ if(V.tour === mon) sc.innerHTML = '<div style="opacity:.8;padding:20px;text-align:center">' + esc(typeFich(f) === 'raw' ? 'Pas d\'aperçu dans ce fichier RAW. Tu peux le télécharger.' : 'Impossible : ' + e.message) + '</div>'; }
 }
+function depotsVisuBouton(){ const b = document.getElementById('dpVSel'), f = D.fichiers[V.liste[V.k]]; if(!b || !f) return; const on = D.sel.has(f.cle); b.style.background = on ? 'var(--lime,#b6d86a)' : 'transparent'; b.textContent = on ? '✓' : ''; }
+window.depotsVisuSuppr = async function(){
+  const n = V.liste[V.k], f = D.fichiers[n]; if(!f) return;
+  if(!(await agConfirm('Supprimer « ' + f.nom + ' » ? Cette action est définitive.'))) return;
+  try {
+    await api('/' + D.cur.id + '/fichiers', { method: 'DELETE', json: { noms: [f.cle] } });
+    D.fichiers = D.fichiers.filter(x => x.cle !== f.cle); D.sel.delete(f.cle);
+    V.liste = D.fichiers.map((x, i) => i).filter(i => ['img', 'raw', 'vid'].includes(typeFich(D.fichiers[i])));
+    grilleMaj(); majSel(); toast('Supprimé');
+    if(!V.liste.length){ depotsVisuFin(); return; }
+    V.k = Math.min(V.k, V.liste.length - 1); depotsVisuCharge();
+  } catch(e){ agAlert('Suppression impossible : ' + e.message); }
+};
 window.depotsTelechargerUn = async function(n){
   const f = D.fichiers[n]; if(!f) return;
   try { const a = document.createElement('a'); a.href = await lienDe(f); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch(e){ agAlert('Téléchargement impossible : ' + e.message); }
