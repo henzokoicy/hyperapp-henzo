@@ -282,77 +282,160 @@ function observerPlus(){
 window.depotsPlus = () => { const sc = conteneurScroll(), st = sc ? sc.scrollTop : 0; D.nbVus += PAGE; if(!grilleMaj()) depotsDetailDessine(); if(sc) sc.scrollTop = st; };
 window.depotsTuile = i => { const f = D.fichiers[i]; if(!f) return; if(D.sel.size || !typeFich(f)) depotsSel(i); else depotsOuvrirFichier(i); };
 async function lienDe(f){ const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); return j.url; }
-// ---------- Téléchargement avec progression (comme la galerie client) ----------
-// Ordinateur (Chrome, Edge) : on choisit UN dossier une seule fois, puis tout s'enregistre dedans sans autre question.
-// Téléphone : le fichier arrive en entier avec la barre de progression, puis s'enregistre. Au-delà de 500 Mo sans dossier, on garde le lien direct.
+// ---------- Téléchargement avec progression, reprenable (comme la galerie client) ----------
+// Ordinateur (Chrome, Edge) : on choisit D'ABORD le dossier (retenu pour ce portail). Les fichiers déjà présents et complets sont ignorés :
+// après une erreur, une coupure ou un PC éteint, on relance et ça reprend. Les gros fichiers (256 Mo et plus) sont gardés par morceaux « .partie-0001 »,
+// donc une coupure ne fait perdre que le morceau en cours. Téléphone : pas de dossier possible, le fichier arrive en entier puis s'enregistre.
 const AVEC_DOSSIER = typeof window.showDirectoryPicker === 'function';
-const MAX_MEMOIRE = 500 * 1048576;
-let TL = null;
-async function dossierDl(){
-  if(D.dossierDl){ try { if((await D.dossierDl.queryPermission({ mode: 'readwrite' })) === 'granted' || (await D.dossierDl.requestPermission({ mode: 'readwrite' })) === 'granted') return D.dossierDl; } catch(e){} D.dossierDl = null; }
-  D.dossierDl = await window.showDirectoryPicker({ mode: 'readwrite', id: 'henzo-depot', startIn: 'downloads' });
-  return D.dossierDl;
-}
+const MAX_MEMOIRE = 500 * 1048576, PARTIE = window.__dpPartie || 256 * 1048576, ESSAIS = 6;
+let TL = null, VERROU = null;
+const attente = ms => new Promise(r => setTimeout(r, ms));
+function idb(){ return new Promise((ok, ko) => { const r = indexedDB.open('henzo-depot', 1); r.onupgradeneeded = () => r.result.createObjectStore('dossiers'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); }
+async function dossierSauve(id, h){ try { const db = await idb(); db.transaction('dossiers', 'readwrite').objectStore('dossiers').put(h, id); } catch(e){} }
+async function dossierLu(id){ try { const db = await idb(); return await new Promise(ok => { const q = db.transaction('dossiers').objectStore('dossiers').get(id); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch(e){ return null; } }
+async function permission(h){ try { return (await h.queryPermission({ mode: 'readwrite' })) === 'granted' || (await h.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch(e){ return false; } }
 async function nomLibre(dir, nom){
   const pt = nom.lastIndexOf('.'), base = pt > 0 ? nom.slice(0, pt) : nom, ext = pt > 0 ? nom.slice(pt) : '';
   for(let k = 0; k < 500; k++){ const n = k ? base + ' (' + (k + 1) + ')' + ext : nom; try { await dir.getFileHandle(n); } catch(e){ return n; } }
   return nom;
 }
 function lancerLien(url, nom){ const a = document.createElement('a'); a.href = url; if(nom) a.download = nom; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+window.addEventListener('beforeunload', e => { if(TL && TL.phase === 'cours' && !TL.fini){ e.preventDefault(); e.returnValue = ''; } });
+async function enLigne(t){ while(!navigator.onLine && !t.annule){ t.etat = 'Connexion perdue : reprise automatique dès que le réseau revient…'; tlDessine(); await attente(1500); } if(!t.annule) t.etat = ''; }
 function tlDessine(){
   if(!TL) return;
   let el = document.getElementById('dpTl');
   if(!el){ el = document.createElement('div'); el.id = 'dpTl'; el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000b;display:grid;place-items:center;padding:16px'; document.body.appendChild(el); }
-  const t = TL, fait = t.octetsFaits + t.octetsFichier, pct = t.octetsTotal ? Math.min(100, Math.round(fait / t.octetsTotal * 100)) : Math.round(t.faits / t.total * 100);
-  const fin = t.fini, nbOk = t.faits - t.erreurs.length;
-  el.innerHTML = '<div style="width:100%;max-width:420px;background:#141c16;color:#eaf1e4;border:1px solid #2a382d;border-radius:18px;padding:20px;box-shadow:0 10px 40px #000a">' +
-    '<div style="font-weight:700;font-size:17px;margin-bottom:4px">' + (fin ? (t.annule ? 'Téléchargement arrêté' : 'Terminé') : 'Téléchargement en cours') + '</div>' +
-    '<div style="font-size:13px;opacity:.75;margin-bottom:14px">' + (fin ? nbOk + ' fichier' + (nbOk > 1 ? 's' : '') + ' reçu' + (nbOk > 1 ? 's' : '') + (t.dest ? ' dans le dossier « ' + esc(t.dest) + ' »' : '') : 'Fichier ' + Math.min(t.faits + 1, t.total) + ' sur ' + t.total) + '</div>' +
-    '<div style="font-size:34px;font-weight:800;color:#b6d86a;line-height:1">' + (fin && !t.annule && !t.erreurs.length ? '100' : pct) + ' %</div>' +
-    '<div style="height:10px;border-radius:6px;background:#2a382d;margin:12px 0;overflow:hidden"><i style="display:block;height:100%;width:' + (fin && !t.annule && !t.erreurs.length ? 100 : pct) + '%;background:#b6d86a;transition:width .2s"></i></div>' +
+  const t = TL, bt = (txt, fn, ghost) => '<button class="' + (ghost ? 'btn-ghost' : 'btn-primary') + '" style="flex:1;min-height:44px;margin:0" onclick="' + fn + '">' + txt + '</button>', cadre = h => '<div style="width:100%;max-width:420px;background:#141c16;color:#eaf1e4;border:1px solid #2a382d;border-radius:18px;padding:20px;box-shadow:0 10px 40px #000a">' + h + '</div>';
+  if(t.phase === 'choix'){
+    el.innerHTML = cadre('<div style="font-weight:700;font-size:17px;margin-bottom:6px">Où enregistrer les fichiers ?</div><div style="font-size:13px;opacity:.8;margin-bottom:16px">Choisis le dossier d\'abord. Ce qui est déjà dedans n\'est pas retéléchargé : si ça s\'arrête (erreur, coupure, PC éteint), tu relances et ça reprend où ça s\'était arrêté.</div>' +
+      '<div style="display:flex;flex-direction:column;gap:10px">' + (t.mem ? bt('Continuer dans « ' + esc(t.mem.name) + ' »', 'depotsTlChoisir(true)') : '') + bt('Choisir un dossier', 'depotsTlChoisir(false)', !!t.mem) + bt('Annuler', 'depotsTlFermer()', true) + '</div>');
+    return;
+  }
+  if(t.phase === 'scan'){ el.innerHTML = cadre('<div style="font-weight:700;font-size:17px">Vérification du dossier…</div><div style="font-size:13px;opacity:.7;margin-top:6px">Je regarde ce qui est déjà là.</div>'); return; }
+  const fait = t.octetsFaits + t.octetsFichier, fin = t.fini, ok = !fin || (!t.annule && !t.erreurs.length), pct = fin && ok ? 100 : (t.octetsTotal ? Math.min(100, Math.round(fait / t.octetsTotal * 100)) : Math.round(t.faits / t.total * 100)), nbOk = t.faits - t.erreurs.length;
+  el.innerHTML = cadre(
+    '<div style="font-weight:700;font-size:17px;margin-bottom:4px">' + (fin ? (t.annule ? 'Téléchargement arrêté' : t.erreurs.length ? 'Terminé avec des erreurs' : 'Terminé') : 'Téléchargement en cours') + '</div>' +
+    '<div style="font-size:13px;opacity:.75;margin-bottom:14px">' + (fin ? nbOk + ' fichier' + (nbOk > 1 ? 's' : '') + ' sur ' + t.total + ' en place' + (t.dest ? ' dans « ' + esc(t.dest) + ' »' : '') : 'Fichier ' + Math.min(t.faits + 1, t.total) + ' sur ' + t.total + (t.deja ? ' · ' + t.deja + ' déjà présent' + (t.deja > 1 ? 's' : '') : '')) + '</div>' +
+    '<div style="font-size:34px;font-weight:800;color:#b6d86a;line-height:1">' + pct + ' %</div>' +
+    '<div style="height:10px;border-radius:6px;background:#2a382d;margin:12px 0;overflow:hidden"><i style="display:block;height:100%;width:' + pct + '%;background:#b6d86a;transition:width .2s"></i></div>' +
     '<div style="font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (fin ? '' : esc(t.nomCourant || 'Préparation…')) + '</div>' +
     '<div style="font-size:12px;opacity:.6;margin-top:2px">' + (fin ? '' : oct(fait) + (t.octetsTotal ? ' sur ' + oct(t.octetsTotal) : '') + (t.vitesse ? ' · ' + oct(t.vitesse) + '/s' : '')) + '</div>' +
+    (t.etat && !fin ? '<div style="font-size:13px;color:#e9c46a;margin-top:10px">' + esc(t.etat) + '</div>' : '') +
     (t.erreurs.length ? '<div style="font-size:13px;color:#ff8a7a;margin-top:10px">' + t.erreurs.length + ' fichier' + (t.erreurs.length > 1 ? 's' : '') + ' en échec : ' + esc(t.erreurs.slice(0, 3).join(', ')) + (t.erreurs.length > 3 ? '…' : '') + '</div>' : '') +
-    (!fin && !AVEC_DOSSIER ? '<div style="font-size:12px;opacity:.6;margin-top:10px">Garde cette page ouverte jusqu\'à la fin.</div>' : '') +
-    '<div style="display:flex;margin-top:16px"><button class="btn-primary" style="flex:1;min-height:44px" onclick="depotsTlFermer()">' + (fin ? 'Fermer' : 'Annuler') + '</button></div></div>';
+    (fin && (t.annule || t.erreurs.length) && t.dir ? '<div style="font-size:12px;opacity:.7;margin-top:10px">Rien n\'est perdu : « Reprendre » continue sur ce qui manque, sans retélécharger le reste.</div>' : '') +
+    (!fin && !t.dir ? '<div style="font-size:12px;opacity:.6;margin-top:10px">Garde cette page ouverte jusqu\'à la fin.</div>' : '') +
+    '<div style="display:flex;gap:10px;margin-top:16px">' + (fin && (t.annule || t.erreurs.length) && t.dir ? bt('Reprendre', 'depotsTlReprendre()') : '') + bt(fin ? 'Fermer' : 'Annuler', 'depotsTlFermer()', fin && (t.annule || t.erreurs.length) && !!t.dir) + '</div>');
 }
-window.depotsTlFermer = function(){ const t = TL; if(t && !t.fini){ t.annule = true; try { t.ctrl.abort(); } catch(e){} t.fini = true; t.vitesse = 0; tlDessine(); return; } TL = null; const el = document.getElementById('dpTl'); if(el) el.remove(); };
-async function tlUn(f, dir){
-  const t = TL; t.nomCourant = f.nom; t.octetsFichier = 0; tlDessine();
-  const url = await lienDe(f);
-  if(t.annule) throw new Error('annule');
-  const gros = (f.taille || 0) > MAX_MEMOIRE;
-  if(!dir && gros){ lancerLien(url, f.nom); t.nomCourant = f.nom + ' (lancé par le navigateur, sans barre de progression)'; return; }
-  let r;
-  try { r = await fetch(url, { signal: t.ctrl.signal }); } catch(e){ if(t.annule) throw e; lancerLien(url, f.nom); return; } // stockage qui refuse la lecture directe : lien classique
-  if(!r.ok) throw new Error('serveur ' + r.status);
-  const taille = Number(r.headers.get('content-length')) || f.taille || 0, lect = r.body && r.body.getReader ? r.body.getReader() : null;
-  let ecr = null, morceaux = [], recu = 0, dernier = Date.now(), dernierO = 0;
-  const suivi = n => { recu += n; t.octetsFichier = recu; const m = Date.now(); if(m - dernier > 500){ t.vitesse = Math.round((recu - dernierO) / ((m - dernier) / 1000)); dernier = m; dernierO = recu; tlDessine(); } };
-  const stop = () => { try { if(lect) lect.cancel(); } catch(e){} };
-  t.ctrl.signal.addEventListener('abort', stop);
-  if(dir){ const nom = await nomLibre(dir, f.nom); ecr = await (await dir.getFileHandle(nom, { create: true })).createWritable(); }
+function tlOter(){ TL = null; const el = document.getElementById('dpTl'); if(el) el.remove(); }
+window.depotsTlFermer = function(){
+  const t = TL; if(!t) return;
+  if(t.phase === 'choix' || t.phase === 'scan'){ t.annule = true; tlOter(); return; }
+  if(!t.fini){ t.annule = true; try { t.ctrl.abort(); } catch(e){} t.fini = true; t.vitesse = 0; tlDessine(); return; }
+  tlOter();
+};
+window.depotsTlReprendre = async function(){ const t = TL; if(!t || !t.fini || !t.dir) return; const l = t.liste, d = t.dir; if(!(await permission(d))) return; tlOter(); await demarrer(l, d); };
+window.depotsTlChoisir = async function(memo){
+  const t = TL; if(!t || t.phase !== 'choix') return; let dir = null;
+  try { dir = memo && t.mem && (await permission(t.mem)) ? t.mem : await window.showDirectoryPicker({ mode: 'readwrite', id: 'henzo-depot', startIn: 'downloads' }); } catch(e){ return; }
+  if(D.cur) dossierSauve(D.cur.id, dir);
+  const l = t.liste; tlOter(); await demarrer(l, dir);
+};
+// Petit fichier : téléchargé en une fois (écrit en entier à la fin). Gros fichier : par morceaux de 256 Mo, repris là où il s'est arrêté.
+async function ecrirePetit(f, dir, url, t){
+  const r = await fetch(url, { signal: t.ctrl.signal }); if(!r.ok) throw new Error('serveur ' + r.status);
+  const nom = await nomLibre(dir, f.nom), ecr = await (await dir.getFileHandle(nom, { create: true })).createWritable();
   try {
-    if(lect){ for(;;){ if(t.annule) throw new Error('annule'); const { done, value } = await lect.read(); if(done) break; if(ecr) await ecr.write(value); else morceaux.push(value); suivi(value.length); } }
-    else { const b = await r.blob(); if(ecr) await ecr.write(b); else morceaux.push(b); suivi(b.size); }
-    if(ecr){ await ecr.close(); ecr = null; }
-  } catch(e){ if(ecr){ try { await ecr.abort(); } catch(x){} } throw e; }
-  if(!dir){ const u = URL.createObjectURL(new Blob(morceaux, { type: r.headers.get('content-type') || 'application/octet-stream' })); lancerLien(u, f.nom); setTimeout(() => URL.revokeObjectURL(u), 60000); await new Promise(z => setTimeout(z, 400)); }
-  t.octetsFichier = taille || recu;
+    if(r.body && r.body.getReader){ const lect = r.body.getReader(); for(;;){ if(t.annule) throw new Error('annule'); const { done, value } = await lect.read(); if(done) break; await ecr.write(value); progres(t, value.length); } }
+    else { const b = await r.blob(); await ecr.write(b); progres(t, b.size); }
+    if(f.taille && t.octetsFichier < f.taille) throw new Error('incomplet');
+    await ecr.close();
+  } catch(e){ try { await ecr.abort(); } catch(x){} throw e; }
+}
+function progres(t, n){ t.octetsFichier += n; t.recu += n; const m = Date.now(); if(m - t.dernier > 500){ t.vitesse = Math.round((t.recu - t.dernierO) / ((m - t.dernier) / 1000)); t.dernier = m; t.dernierO = t.recu; tlDessine(); } }
+async function ecrireParties(f, dir, url, t, m){
+  const taille = f.taille, nbP = Math.ceil(taille / PARTIE), nomP = k => f.nom + '.partie-' + String(k).padStart(4, '0'), tp = k => Math.min(PARTIE, taille - (k - 1) * PARTIE);
+  let k = 0; while(k < nbP && m[nomP(k + 1)] === tp(k + 1)) k++;
+  t.octetsFichier = k * PARTIE;
+  if(k < nbP){
+    const r = await fetch(url, { signal: t.ctrl.signal, headers: k ? { Range: 'bytes=' + (k * PARTIE) + '-' } : {} });
+    if(!(r.status === 206 || (r.ok && !k))){
+      if(r.ok && k){ for(let j = 1; j <= k; j++){ try { await dir.removeEntry(nomP(j)); } catch(e){} delete m[nomP(j)]; } k = 0; t.octetsFichier = 0; } // le serveur ignore la reprise : on repart de zéro
+      else throw new Error('serveur ' + r.status);
+    }
+    let idx = k, cur = await (await dir.getFileHandle(nomP(idx + 1), { create: true })).createWritable(), curSz = 0;
+    try {
+      const lect = r.body.getReader();
+      for(;;){
+        if(t.annule) throw new Error('annule');
+        const { done, value } = await lect.read(); if(done) break;
+        let v = value; progres(t, 0);
+        while(v.length){
+          const place = Math.min(PARTIE - curSz, v.length); await cur.write(v.subarray(0, place)); curSz += place; v = v.subarray(place); progres(t, place);
+          if(curSz === PARTIE && (idx + 1) * PARTIE < taille){ await cur.close(); m[nomP(idx + 1)] = PARTIE; idx++; cur = await (await dir.getFileHandle(nomP(idx + 1), { create: true })).createWritable(); curSz = 0; }
+        }
+      }
+      if(idx * PARTIE + curSz !== taille) throw new Error('incomplet');
+      await cur.close(); m[nomP(idx + 1)] = curSz; cur = null;
+    } catch(e){ if(cur){ try { await cur.abort(); } catch(x){} } throw e; }
+  }
+  t.nomCourant = 'Assemblage de ' + f.nom + '…'; tlDessine();
+  const nom = await nomLibre(dir, f.nom), out = await (await dir.getFileHandle(nom, { create: true })).createWritable();
+  try {
+    for(let j = 1; j <= nbP; j++){ const lect = (await (await dir.getFileHandle(nomP(j))).getFile()).stream().getReader(); for(;;){ if(t.annule) throw new Error('annule'); const { done, value } = await lect.read(); if(done) break; await out.write(value); } }
+    await out.close();
+  } catch(e){ try { await out.abort(); } catch(x){} throw e; }
+  for(let j = 1; j <= nbP; j++){ try { await dir.removeEntry(nomP(j)); } catch(e){} delete m[nomP(j)]; }
+  m[nom] = taille;
+}
+async function tlUn(f, dir, m){
+  const t = TL; t.nomCourant = f.nom; t.octetsFichier = 0; t.etat = ''; tlDessine();
+  for(let tent = 0; ; tent++){
+    try {
+      await enLigne(t); if(t.annule) throw new Error('annule');
+      const url = await lienDe(f); if(t.annule) throw new Error('annule');
+      if(t.lien){ lancerLien(url, f.nom); return; }
+      if(!dir){
+        if((f.taille || 0) > MAX_MEMOIRE){ lancerLien(url, f.nom); t.nomCourant = f.nom + ' (lancé par le navigateur, sans barre de progression)'; return; }
+        const r = await fetch(url, { signal: t.ctrl.signal }); if(!r.ok) throw new Error('serveur ' + r.status);
+        const morceaux = []; if(r.body && r.body.getReader){ const lect = r.body.getReader(); for(;;){ const { done, value } = await lect.read(); if(done) break; morceaux.push(value); progres(t, value.length); } } else { const b = await r.blob(); morceaux.push(b); progres(t, b.size); }
+        const u = URL.createObjectURL(new Blob(morceaux, { type: r.headers.get('content-type') || 'application/octet-stream' })); lancerLien(u, f.nom); setTimeout(() => URL.revokeObjectURL(u), 60000); await attente(400);
+      } else if((f.taille || 0) >= PARTIE) await ecrireParties(f, dir, url, t, m);
+      else { await ecrirePetit(f, dir, url, t); m[f.nom] = f.taille; }
+      return;
+    } catch(e){
+      if(t.annule) throw e;
+      if(tent === 0 && e instanceof TypeError && navigator.onLine && !t.nbRecus){ try { t.lien = true; t.dest = ''; lancerLien(await lienDe(f), f.nom); return; } catch(x){} } // stockage qui refuse la lecture directe : lien classique
+      if(tent + 1 >= ESSAIS) throw e;
+      t.etat = 'Problème de connexion : nouvel essai ' + (tent + 1) + '/' + (ESSAIS - 1) + '…'; t.octetsFichier = 0; tlDessine(); await attente(2000 * (tent + 1));
+    }
+  }
+}
+async function scanner(dir){ const m = {}; for await (const [n, h] of dir.entries()){ if(h.kind === 'file'){ try { m[n] = (await h.getFile()).size; } catch(e){} } } return m; }
+async function demarrer(l, dir){
+  if(!l.length || TL) return;
+  TL = { phase: 'scan', liste: l, dir, ctrl: new AbortController(), annule: false };
+  if(dir) tlDessine();
+  let m = {}; if(dir){ try { m = await scanner(dir); } catch(e){ m = {}; } }
+  if(!TL || TL.annule) return;
+  const restant = l.filter(f => !(dir && f.taille && m[f.nom] === f.taille)), deja = l.length - restant.length;
+  TL = { phase: 'cours', liste: l, dir, total: l.length, faits: deja, deja, erreurs: [], octetsTotal: l.reduce((a, f) => a + (f.taille || 0), 0), octetsFaits: l.reduce((a, f) => a + (dir && f.taille && m[f.nom] === f.taille ? f.taille : 0), 0), octetsFichier: 0, recu: 0, dernier: Date.now(), dernierO: 0, nbRecus: 0, ctrl: TL.ctrl, dest: dir ? dir.name : '', fini: false, annule: false };
+  tlDessine();
+  try { if(navigator.wakeLock) VERROU = await navigator.wakeLock.request('screen'); } catch(e){}
+  for(const f of restant){
+    if(TL.annule) break;
+    let ok = true;
+    try { await tlUn(f, dir, m); TL.nbRecus++; }
+    catch(e){ if(TL.annule) break; TL.erreurs.push(f.nom); ok = false; }
+    TL.faits++; if(ok) TL.octetsFaits += f.taille || TL.octetsFichier || 0; TL.octetsFichier = 0;
+  }
+  TL.fini = true; TL.vitesse = 0; TL.etat = ''; try { if(VERROU) VERROU.release(); } catch(e){} VERROU = null; tlDessine();
 }
 async function telecharger(l){
   if(!l.length || TL) return;
-  let dir = null;
-  if(AVEC_DOSSIER){ try { dir = await dossierDl(); } catch(e){ if(e && e.name === 'AbortError') return; dir = null; } }
-  TL = { total: l.length, faits: 0, erreurs: [], octetsTotal: l.reduce((a, f) => a + (f.taille || 0), 0), octetsFaits: 0, octetsFichier: 0, ctrl: new AbortController(), dest: dir ? dir.name : '', fini: false, annule: false };
+  if(!AVEC_DOSSIER){ await demarrer(l, null); return; }
+  TL = { phase: 'choix', liste: l, mem: D.cur ? await dossierLu(D.cur.id) : null, ctrl: new AbortController(), annule: false };
   tlDessine();
-  for(const f of l){
-    if(TL.annule) break;
-    try { await tlUn(f, dir); }
-    catch(e){ if(TL.annule) break; TL.erreurs.push(f.nom); }
-    TL.faits++; TL.octetsFaits += f.taille || TL.octetsFichier || 0; TL.octetsFichier = 0;
-  }
-  TL.fini = true; TL.vitesse = 0; tlDessine();
 }
 window.depotsTelechargerSel = async function(){
   const fs = D.fichiers || [], l = D.sel.size ? fs.filter(f => D.sel.has(f.cle)) : fs;

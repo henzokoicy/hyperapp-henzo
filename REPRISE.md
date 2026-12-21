@@ -752,3 +752,12 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Même moteur** pour « Télécharger » de la sélection, de la visionneuse et d'un fichier seul.
 - **Si le stockage R2 refuse la lecture directe (CORS)** : retour automatique au lien classique, sans barre. À vérifier par Henzo ; réglage CORS GET à ajouter dans Cloudflare si besoin (accord de Henzo).
 - **Testé** : Chromium + faux serveur (mode téléphone, 2 fichiers, annulation). **Non testé** : le vrai choix de dossier sur ordinateur, le vrai R2, le téléphone réel. La suite `tests/tout-lancer.sh` n'a pas fini ici (réseau bloqué), donc à relancer.
+
+## 105. Téléchargement du dépôt : jamais de perte, reprise automatique (décembre 2026, depots.js v18)
+- **Règle de Henzo** : on ne doit JAMAIS perdre un téléchargement (erreur, coupure réseau, PC éteint) : on relance et ça continue sur ce qui manque.
+- **Dossier choisi D'ABORD** (ordinateur) : fenêtre « Où enregistrer ? » avec « Continuer dans [dernier dossier] » (retenu par portail dans IndexedDB `henzo-depot`) ou « Choisir un dossier ».
+- **Détection** : le dossier est scanné ; un fichier de même nom ET même taille est ignoré (« N déjà présents »). Un même nom de taille différente n'est jamais écrasé (« nom (2) »).
+- **Gros fichiers (256 Mo et plus)** : gardés par morceaux `nom.partie-0001`… (requête `Range` pour reprendre), assemblés à la fin puis les morceaux sont supprimés (nos fichiers temporaires seulement). Place disque doublée pendant l'assemblage. Les petits fichiers sont écrits entiers (un fichier coupé en route est refait).
+- **Coupure** : jusqu'à 6 essais automatiques par fichier, attente du retour du réseau (`navigator.onLine`), écran gardé allumé (`wakeLock`), avertissement si on ferme la page. Si ça échoue ou si on annule : bouton « Reprendre » (le reste n'est pas retéléchargé).
+- **Téléphone** : pas de dossier possible, donc pas de reprise après fermeture de la page (limite du navigateur).
+- **Testé** : Chromium + faux serveur + faux dossier en mémoire (coupure à mi-fichier, reprise par `Range`, relance qui ne refait que le manquant, annulation). **Non testé** : le vrai sélecteur de dossier, le vrai R2 (CORS pour l'en-tête `Range`), 300 photos réelles.
