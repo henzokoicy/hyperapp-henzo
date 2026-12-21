@@ -398,6 +398,7 @@ async function tlUn(f, dir, m){
   const t = TL; t.nomCourant = f.nom; t.octetsFichier = 0; t.etat = ''; tlDessine();
   for(let tent = 0; ; tent++){
     try {
+      if(t.cors){ t.echecs = (t.echecs || []).concat([f]); throw new Error('cors'); }
       await enLigne(t); if(t.annule) throw new Error('annule');
       const url = await lienDe(f); if(t.annule) throw new Error('annule');
       if(t.lien){ lancerLien(url, f.nom); return; }
@@ -412,6 +413,8 @@ async function tlUn(f, dir, m){
     } catch(e){
       if(t.annule) throw e;
       if(tent === 0 && e instanceof TypeError && navigator.onLine && !t.nbRecus && !dir){ try { t.lien = true; t.dest = ''; lancerLien(await lienDe(f), f.nom); return; } catch(x){} } // stockage qui refuse la lecture directe : lien classique
+      if(e instanceof TypeError && navigator.onLine && tent === 0 && t.cors === undefined){ try { await fetch(await lienDe(f), { mode: 'no-cors', method: 'HEAD' }); t.cors = true; } catch(x){ t.cors = false; } }
+      if(t.cors){ t.raison = 'Le stockage (Cloudflare R2) n\'autorise pas encore cette application à lire les fichiers. Réglage CORS à ajouter une fois ; en attendant, le bouton « Télécharger les échecs avec le navigateur » fonctionne.'; t.echecs = (t.echecs || []).concat([f]); throw e; }
       if(tent + 1 >= ESSAIS){ t.raison = (e && e.message) || String(e); if(e instanceof TypeError){ try { await fetch(await lienDe(f), { mode: 'no-cors', method: 'HEAD' }); t.raison += ' (le fichier répond, mais le stockage refuse de le donner à l\'app)'; } catch(x){ t.raison += ' (le fichier ne répond pas : introuvable ou réseau coupé)'; } } t.echecs = (t.echecs || []).concat([f]); throw e; }
       t.etat = 'Problème de connexion : nouvel essai ' + (tent + 1) + '/' + (ESSAIS - 1) + '…'; t.octetsFichier = 0; tlDessine(); await attente(2000 * (tent + 1));
     }
