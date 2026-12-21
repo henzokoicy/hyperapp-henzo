@@ -322,7 +322,7 @@ function tlDessine(){
     '<div style="font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (fin ? '' : esc(t.nomCourant || 'Préparation…')) + '</div>' +
     '<div style="font-size:12px;opacity:.6;margin-top:2px">' + (fin ? '' : oct(fait) + (t.octetsTotal ? ' sur ' + oct(t.octetsTotal) : '') + (t.vitesse ? ' · ' + oct(t.vitesse) + '/s' : '')) + '</div>' +
     (t.etat && !fin ? '<div style="font-size:13px;color:#e9c46a;margin-top:10px">' + esc(t.etat) + '</div>' : '') +
-    (t.erreurs.length ? '<div style="font-size:13px;color:#ff8a7a;margin-top:10px">' + t.erreurs.length + ' fichier' + (t.erreurs.length > 1 ? 's' : '') + ' en échec : ' + esc(t.erreurs.slice(0, 3).join(', ')) + (t.erreurs.length > 3 ? '…' : '') + '</div>' : '') +
+    (t.erreurs.length ? '<div style="font-size:13px;color:#ff8a7a;margin-top:10px">' + t.erreurs.length + ' fichier' + (t.erreurs.length > 1 ? 's' : '') + ' en échec : ' + esc(t.erreurs.slice(0, 3).join(', ')) + (t.erreurs.length > 3 ? '…' : '') + (t.raison ? '<br>Raison : ' + esc(t.raison) + (/Failed to fetch|NetworkError|Load failed/i.test(t.raison) ? ' (le stockage refuse peut-être la lecture depuis l\'app : réglage à faire côté Cloudflare)' : '') : '') + '</div>' : '') +
     (fin && (t.annule || t.erreurs.length) && t.dir ? '<div style="font-size:12px;opacity:.7;margin-top:10px">Rien n\'est perdu : « Reprendre » continue sur ce qui manque, sans retélécharger le reste.</div>' : '') +
     (!fin && !t.dir ? '<div style="font-size:12px;opacity:.6;margin-top:10px">Garde cette page ouverte jusqu\'à la fin.</div>' : '') +
     '<div style="display:flex;gap:10px;margin-top:16px">' + (fin && (t.annule || t.erreurs.length) && t.dir ? bt('Reprendre', 'depotsTlReprendre()') : '') + bt(fin ? 'Fermer' : 'Annuler', 'depotsTlFermer()', fin && (t.annule || t.erreurs.length) && !!t.dir) + '</div>');
@@ -405,8 +405,8 @@ async function tlUn(f, dir, m){
       return;
     } catch(e){
       if(t.annule) throw e;
-      if(tent === 0 && e instanceof TypeError && navigator.onLine && !t.nbRecus){ try { t.lien = true; t.dest = ''; lancerLien(await lienDe(f), f.nom); return; } catch(x){} } // stockage qui refuse la lecture directe : lien classique
-      if(tent + 1 >= ESSAIS) throw e;
+      if(tent === 0 && e instanceof TypeError && navigator.onLine && !t.nbRecus && !dir){ try { t.lien = true; t.dest = ''; lancerLien(await lienDe(f), f.nom); return; } catch(x){} } // stockage qui refuse la lecture directe : lien classique
+      if(tent + 1 >= ESSAIS){ t.raison = (e && e.message) || String(e); throw e; }
       t.etat = 'Problème de connexion : nouvel essai ' + (tent + 1) + '/' + (ESSAIS - 1) + '…'; t.octetsFichier = 0; tlDessine(); await attente(2000 * (tent + 1));
     }
   }
