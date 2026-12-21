@@ -744,3 +744,11 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Nettoyage** (`otBackupPrune`) : seules les sauvegardes « fréquentes » de plus de 2 jours sont supprimées, en gardant la dernière de chaque jour. Les « du jour », « Avant remise à niveau », « Automatique avant restauration/réinitialisation » et les manuelles ne sont jamais supprimées automatiquement.
 - Coût : ~1,4 Mo par sauvegarde ; au plus ~4 par jour pendant 2 jours puis 1 par jour.
 - **Test** : `tests/test_sauvegarde_auto.js` (13, fonctions pures). Non testé de bout en bout : le cycle réel avec la base en ligne.
+
+## 104. Dépôt de fichiers lourds : téléchargement avec progression (décembre 2026, depots.js v17)
+- **Problème** : avant, chaque fichier était lancé par un lien : le navigateur redemandait une validation à chaque fois, sans barre de progression ni moyen d'annuler.
+- **`depots.js`** (moteur `telecharger`, fenêtre `#dpTl`) : sur ordinateur (Chrome, Edge : `showDirectoryPicker`), UN seul choix de dossier (gardé pour la session, nom libre « (2) » si existant), puis chaque fichier est écrit en flux dedans, sans autre question. Sur téléphone : le fichier est reçu en entier avec la barre, puis enregistré ; au-delà de 500 Mo sans dossier : lien direct de l'ancien système (sans barre, non annulable).
+- **Fenêtre** : pourcentage global, fichier en cours, octets, vitesse, « fichier N sur M », erreurs listées. **Annuler** coupe la connexion tout de suite (`AbortController` + annulation du flux), aussi pendant la préparation.
+- **Même moteur** pour « Télécharger » de la sélection, de la visionneuse et d'un fichier seul.
+- **Si le stockage R2 refuse la lecture directe (CORS)** : retour automatique au lien classique, sans barre. À vérifier par Henzo ; réglage CORS GET à ajouter dans Cloudflare si besoin (accord de Henzo).
+- **Testé** : Chromium + faux serveur (mode téléphone, 2 fichiers, annulation). **Non testé** : le vrai choix de dossier sur ordinateur, le vrai R2, le téléphone réel. La suite `tests/tout-lancer.sh` n'a pas fini ici (réseau bloqué), donc à relancer.
