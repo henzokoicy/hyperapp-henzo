@@ -282,15 +282,81 @@ function observerPlus(){
 window.depotsPlus = () => { const sc = conteneurScroll(), st = sc ? sc.scrollTop : 0; D.nbVus += PAGE; if(!grilleMaj()) depotsDetailDessine(); if(sc) sc.scrollTop = st; };
 window.depotsTuile = i => { const f = D.fichiers[i]; if(!f) return; if(D.sel.size || !typeFich(f)) depotsSel(i); else depotsOuvrirFichier(i); };
 async function lienDe(f){ const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); return j.url; }
-window.depotsTelechargerSel = async function(){
-  const fs = D.fichiers || [], l = D.sel.size ? fs.filter(f => D.sel.has(f.cle)) : fs; if(!l.length) return;
-  const tot = l.reduce((a, f) => a + (f.taille || 0), 0);
-  if(l.length > 1 && !(await agConfirm('Télécharger ' + l.length + ' fichiers (' + oct(tot) + ') ? Ton navigateur peut te demander d\'autoriser plusieurs téléchargements : accepte.'))) return;
-  for(let k = 0; k < l.length; k++){
-    try { const a = document.createElement('a'); a.href = await lienDe(l[k]); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); toast('Téléchargement ' + (k + 1) + '/' + l.length); }
-    catch(e){ agAlert('Téléchargement impossible (' + l[k].nom + ') : ' + e.message); return; }
-    if(k < l.length - 1) await new Promise(r => setTimeout(r, 900));
+// ---------- Téléchargement avec progression (comme la galerie client) ----------
+// Ordinateur (Chrome, Edge) : on choisit UN dossier une seule fois, puis tout s'enregistre dedans sans autre question.
+// Téléphone : le fichier arrive en entier avec la barre de progression, puis s'enregistre. Au-delà de 500 Mo sans dossier, on garde le lien direct.
+const AVEC_DOSSIER = typeof window.showDirectoryPicker === 'function';
+const MAX_MEMOIRE = 500 * 1048576;
+let TL = null;
+async function dossierDl(){
+  if(D.dossierDl){ try { if((await D.dossierDl.queryPermission({ mode: 'readwrite' })) === 'granted' || (await D.dossierDl.requestPermission({ mode: 'readwrite' })) === 'granted') return D.dossierDl; } catch(e){} D.dossierDl = null; }
+  D.dossierDl = await window.showDirectoryPicker({ mode: 'readwrite', id: 'henzo-depot', startIn: 'downloads' });
+  return D.dossierDl;
+}
+async function nomLibre(dir, nom){
+  const pt = nom.lastIndexOf('.'), base = pt > 0 ? nom.slice(0, pt) : nom, ext = pt > 0 ? nom.slice(pt) : '';
+  for(let k = 0; k < 500; k++){ const n = k ? base + ' (' + (k + 1) + ')' + ext : nom; try { await dir.getFileHandle(n); } catch(e){ return n; } }
+  return nom;
+}
+function lancerLien(url, nom){ const a = document.createElement('a'); a.href = url; if(nom) a.download = nom; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+function tlDessine(){
+  if(!TL) return;
+  let el = document.getElementById('dpTl');
+  if(!el){ el = document.createElement('div'); el.id = 'dpTl'; el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000b;display:grid;place-items:center;padding:16px'; document.body.appendChild(el); }
+  const t = TL, fait = t.octetsFaits + t.octetsFichier, pct = t.octetsTotal ? Math.min(100, Math.round(fait / t.octetsTotal * 100)) : Math.round(t.faits / t.total * 100);
+  const fin = t.fini, nbOk = t.faits - t.erreurs.length;
+  el.innerHTML = '<div style="width:100%;max-width:420px;background:#141c16;color:#eaf1e4;border:1px solid #2a382d;border-radius:18px;padding:20px;box-shadow:0 10px 40px #000a">' +
+    '<div style="font-weight:700;font-size:17px;margin-bottom:4px">' + (fin ? (t.annule ? 'Téléchargement arrêté' : 'Terminé') : 'Téléchargement en cours') + '</div>' +
+    '<div style="font-size:13px;opacity:.75;margin-bottom:14px">' + (fin ? nbOk + ' fichier' + (nbOk > 1 ? 's' : '') + ' reçu' + (nbOk > 1 ? 's' : '') + (t.dest ? ' dans le dossier « ' + esc(t.dest) + ' »' : '') : 'Fichier ' + Math.min(t.faits + 1, t.total) + ' sur ' + t.total) + '</div>' +
+    '<div style="font-size:34px;font-weight:800;color:#b6d86a;line-height:1">' + (fin && !t.annule && !t.erreurs.length ? '100' : pct) + ' %</div>' +
+    '<div style="height:10px;border-radius:6px;background:#2a382d;margin:12px 0;overflow:hidden"><i style="display:block;height:100%;width:' + (fin && !t.annule && !t.erreurs.length ? 100 : pct) + '%;background:#b6d86a;transition:width .2s"></i></div>' +
+    '<div style="font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (fin ? '' : esc(t.nomCourant || 'Préparation…')) + '</div>' +
+    '<div style="font-size:12px;opacity:.6;margin-top:2px">' + (fin ? '' : oct(fait) + (t.octetsTotal ? ' sur ' + oct(t.octetsTotal) : '') + (t.vitesse ? ' · ' + oct(t.vitesse) + '/s' : '')) + '</div>' +
+    (t.erreurs.length ? '<div style="font-size:13px;color:#ff8a7a;margin-top:10px">' + t.erreurs.length + ' fichier' + (t.erreurs.length > 1 ? 's' : '') + ' en échec : ' + esc(t.erreurs.slice(0, 3).join(', ')) + (t.erreurs.length > 3 ? '…' : '') + '</div>' : '') +
+    (!fin && !AVEC_DOSSIER ? '<div style="font-size:12px;opacity:.6;margin-top:10px">Garde cette page ouverte jusqu\'à la fin.</div>' : '') +
+    '<div style="display:flex;margin-top:16px"><button class="btn-primary" style="flex:1;min-height:44px" onclick="depotsTlFermer()">' + (fin ? 'Fermer' : 'Annuler') + '</button></div></div>';
+}
+window.depotsTlFermer = function(){ const t = TL; if(t && !t.fini){ t.annule = true; try { t.ctrl.abort(); } catch(e){} t.fini = true; t.vitesse = 0; tlDessine(); return; } TL = null; const el = document.getElementById('dpTl'); if(el) el.remove(); };
+async function tlUn(f, dir){
+  const t = TL; t.nomCourant = f.nom; t.octetsFichier = 0; tlDessine();
+  const url = await lienDe(f);
+  if(t.annule) throw new Error('annule');
+  const gros = (f.taille || 0) > MAX_MEMOIRE;
+  if(!dir && gros){ lancerLien(url, f.nom); t.nomCourant = f.nom + ' (lancé par le navigateur, sans barre de progression)'; return; }
+  let r;
+  try { r = await fetch(url, { signal: t.ctrl.signal }); } catch(e){ if(t.annule) throw e; lancerLien(url, f.nom); return; } // stockage qui refuse la lecture directe : lien classique
+  if(!r.ok) throw new Error('serveur ' + r.status);
+  const taille = Number(r.headers.get('content-length')) || f.taille || 0, lect = r.body && r.body.getReader ? r.body.getReader() : null;
+  let ecr = null, morceaux = [], recu = 0, dernier = Date.now(), dernierO = 0;
+  const suivi = n => { recu += n; t.octetsFichier = recu; const m = Date.now(); if(m - dernier > 500){ t.vitesse = Math.round((recu - dernierO) / ((m - dernier) / 1000)); dernier = m; dernierO = recu; tlDessine(); } };
+  const stop = () => { try { if(lect) lect.cancel(); } catch(e){} };
+  t.ctrl.signal.addEventListener('abort', stop);
+  if(dir){ const nom = await nomLibre(dir, f.nom); ecr = await (await dir.getFileHandle(nom, { create: true })).createWritable(); }
+  try {
+    if(lect){ for(;;){ if(t.annule) throw new Error('annule'); const { done, value } = await lect.read(); if(done) break; if(ecr) await ecr.write(value); else morceaux.push(value); suivi(value.length); } }
+    else { const b = await r.blob(); if(ecr) await ecr.write(b); else morceaux.push(b); suivi(b.size); }
+    if(ecr){ await ecr.close(); ecr = null; }
+  } catch(e){ if(ecr){ try { await ecr.abort(); } catch(x){} } throw e; }
+  if(!dir){ const u = URL.createObjectURL(new Blob(morceaux, { type: r.headers.get('content-type') || 'application/octet-stream' })); lancerLien(u, f.nom); setTimeout(() => URL.revokeObjectURL(u), 60000); await new Promise(z => setTimeout(z, 400)); }
+  t.octetsFichier = taille || recu;
+}
+async function telecharger(l){
+  if(!l.length || TL) return;
+  let dir = null;
+  if(AVEC_DOSSIER){ try { dir = await dossierDl(); } catch(e){ if(e && e.name === 'AbortError') return; dir = null; } }
+  TL = { total: l.length, faits: 0, erreurs: [], octetsTotal: l.reduce((a, f) => a + (f.taille || 0), 0), octetsFaits: 0, octetsFichier: 0, ctrl: new AbortController(), dest: dir ? dir.name : '', fini: false, annule: false };
+  tlDessine();
+  for(const f of l){
+    if(TL.annule) break;
+    try { await tlUn(f, dir); }
+    catch(e){ if(TL.annule) break; TL.erreurs.push(f.nom); }
+    TL.faits++; TL.octetsFaits += f.taille || TL.octetsFichier || 0; TL.octetsFichier = 0;
   }
+  TL.fini = true; TL.vitesse = 0; tlDessine();
+}
+window.depotsTelechargerSel = async function(){
+  const fs = D.fichiers || [], l = D.sel.size ? fs.filter(f => D.sel.has(f.cle)) : fs;
+  await telecharger(l);
 };
 window.depotsSupprSel = async function(){
   const l = (D.fichiers || []).filter(f => D.sel.has(f.cle)); if(!l.length) return;
@@ -399,7 +465,7 @@ window.depotsVisuSuppr = async function(){
 };
 window.depotsTelechargerUn = async function(n){
   const f = D.fichiers[n]; if(!f) return;
-  try { const a = document.createElement('a'); a.href = await lienDe(f); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch(e){ agAlert('Téléchargement impossible : ' + e.message); }
+  await telecharger([f]);
 };
 
 window.depotsOuvrirFichier = function(i){ const f = D.fichiers && D.fichiers[i]; if(!f) return; if(typeFich(f) === 'pdf'){ depotsOuvrirPdf(i); return; } depotsVisu(i); };
@@ -414,8 +480,7 @@ window.depotsWhatsapp = function(){ if(D.cur) window.open('https://wa.me/?text='
 window.depotsCopier = async function(){ if(!D.cur) return; try { await navigator.clipboard.writeText(msgPartage(D.cur)); toast('Lien et code copiés'); } catch(e){ agAlert(msgPartage(D.cur)); } };
 window.depotsTelecharger = async function(i){
   const f = D.fichiers && D.fichiers[i]; if(!f) return;
-  try { const j = await api('/' + D.cur.id + '/lien?f=' + encodeURIComponent(f.cle)); const a = document.createElement('a'); a.href = j.url; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
-  catch(e){ agAlert('Téléchargement impossible : ' + e.message); }
+  await telecharger([f]);
 };
 window.depotsSupprFichier = async function(i){
   const f = D.fichiers && D.fichiers[i]; if(!f) return;
