@@ -322,9 +322,10 @@ function tlDessine(){
     '<div style="font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (fin ? '' : esc(t.nomCourant || 'Préparation…')) + '</div>' +
     '<div style="font-size:12px;opacity:.6;margin-top:2px">' + (fin ? '' : oct(fait) + (t.octetsTotal ? ' sur ' + oct(t.octetsTotal) : '') + (t.vitesse ? ' · ' + oct(t.vitesse) + '/s' : '')) + '</div>' +
     (t.etat && !fin ? '<div style="font-size:13px;color:#e9c46a;margin-top:10px">' + esc(t.etat) + '</div>' : '') +
-    (t.erreurs.length ? '<div style="font-size:13px;color:#ff8a7a;margin-top:10px">' + t.erreurs.length + ' fichier' + (t.erreurs.length > 1 ? 's' : '') + ' en échec : ' + esc(t.erreurs.slice(0, 3).join(', ')) + (t.erreurs.length > 3 ? '…' : '') + (t.raison ? '<br>Raison : ' + esc(t.raison) + (/Failed to fetch|NetworkError|Load failed/i.test(t.raison) ? ' (le stockage refuse peut-être la lecture depuis l\'app : réglage à faire côté Cloudflare)' : '') : '') + '</div>' : '') +
+    (t.erreurs.length ? '<div style="font-size:13px;color:#ff8a7a;margin-top:10px">' + t.erreurs.length + ' fichier' + (t.erreurs.length > 1 ? 's' : '') + ' en échec : ' + esc(t.erreurs.slice(0, 3).join(', ')) + (t.erreurs.length > 3 ? '…' : '') + (t.raison ? '<br>Raison : ' + esc(t.raison) : '') + '</div>' : '') +
     (fin && (t.annule || t.erreurs.length) && t.dir ? '<div style="font-size:12px;opacity:.7;margin-top:10px">Rien n\'est perdu : « Reprendre » continue sur ce qui manque, sans retélécharger le reste.</div>' : '') +
     (!fin && !t.dir ? '<div style="font-size:12px;opacity:.6;margin-top:10px">Garde cette page ouverte jusqu\'à la fin.</div>' : '') +
+    (fin && t.echecs && t.echecs.length ? '<div style="margin-top:12px">' + bt('Télécharger les échecs avec le navigateur', 'depotsTlNavigateur()', true) + '</div>' : '') +
     '<div style="display:flex;gap:10px;margin-top:16px">' + (fin && (t.annule || t.erreurs.length) && t.dir ? bt('Reprendre', 'depotsTlReprendre()') : '') + bt(fin ? 'Fermer' : 'Annuler', 'depotsTlFermer()', fin && (t.annule || t.erreurs.length) && !!t.dir) + '</div>');
 }
 function tlOter(){ TL = null; const el = document.getElementById('dpTl'); if(el) el.remove(); }
@@ -333,6 +334,11 @@ window.depotsTlFermer = function(){
   if(t.phase === 'choix' || t.phase === 'scan'){ t.annule = true; tlOter(); return; }
   if(!t.fini){ t.annule = true; try { t.ctrl.abort(); } catch(e){} t.fini = true; t.vitesse = 0; tlDessine(); return; }
   tlOter();
+};
+window.depotsTlNavigateur = async function(){
+  const t = TL; if(!t || !t.echecs) return;
+  for(const f of t.echecs){ try { const a = document.createElement('a'); a.href = await lienDe(f); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch(e){ agAlert('Impossible : ' + f.nom + ' (' + e.message + ')'); } await attente(1200); }
+  toast('Lancé dans le navigateur : regarde ses téléchargements');
 };
 window.depotsTlReprendre = async function(){ const t = TL; if(!t || !t.fini || !t.dir) return; const l = t.liste, d = t.dir; if(!(await permission(d))) return; tlOter(); await demarrer(l, d); };
 window.depotsTlChoisir = async function(memo){
@@ -406,7 +412,7 @@ async function tlUn(f, dir, m){
     } catch(e){
       if(t.annule) throw e;
       if(tent === 0 && e instanceof TypeError && navigator.onLine && !t.nbRecus && !dir){ try { t.lien = true; t.dest = ''; lancerLien(await lienDe(f), f.nom); return; } catch(x){} } // stockage qui refuse la lecture directe : lien classique
-      if(tent + 1 >= ESSAIS){ t.raison = (e && e.message) || String(e); throw e; }
+      if(tent + 1 >= ESSAIS){ t.raison = (e && e.message) || String(e); if(e instanceof TypeError){ try { await fetch(await lienDe(f), { mode: 'no-cors', method: 'HEAD' }); t.raison += ' (le fichier répond, mais le stockage refuse de le donner à l\'app)'; } catch(x){ t.raison += ' (le fichier ne répond pas : introuvable ou réseau coupé)'; } } t.echecs = (t.echecs || []).concat([f]); throw e; }
       t.etat = 'Problème de connexion : nouvel essai ' + (tent + 1) + '/' + (ESSAIS - 1) + '…'; t.octetsFichier = 0; tlDessine(); await attente(2000 * (tent + 1));
     }
   }
