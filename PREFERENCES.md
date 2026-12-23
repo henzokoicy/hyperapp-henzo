@@ -2,6 +2,28 @@
 
 À LIRE AVANT de toucher à l'interface. Valable pour toute IA. Règle d'or : quand Henzo corrige quelque chose et que le résultat est accepté, ajoute ici la règle générale (une ligne).
 
+## La méthode de Henzo (ne pas lui faire répéter)
+Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écran, passer toute cette liste.
+
+### Un nouvel écran se compare à la « Galerie clients » (le modèle)
+- Avant de coder : ouvrir l'écran équivalent de la galerie clients (`galerie.js`) et noter tout ce qu'il a. Le nouvel écran doit avoir les mêmes actions, sans que Henzo le demande.
+- Fiche d'un élément : actions en tuiles (Actualiser, Fermer/Rouvrir, Voir, Renommer, code, délai...), envoi WhatsApp et Copier.
+- **Supprimer doit se voir** sur la fiche, comme dans la galerie : « Mettre à la corbeille (récupérable) » puis « Supprimer définitivement » (rouge, avec confirmation). Ne pas les cacher dans « Plus d'options ».
+- Liste : filtre avec « Corbeille » ; dans la corbeille : « Restaurer » et « Supprimer définitivement ».
+- Fichiers : sélection multiple, barre du bas, vraies miniatures, visionneuse, progression en direct.
+
+### Gros transferts (téléchargement, envoi)
+- On ne perd JAMAIS un transfert : erreur, coupure ou PC éteint, on relance et ça continue sur ce qui manque.
+- Une seule autorisation au début (choisir le dossier d'abord), jamais une question par fichier.
+- Ce qui est déjà dans le dossier n'est pas retéléchargé.
+- Toujours : barre de progression, fichier N sur M, bouton Annuler qui coupe vraiment, bouton Reprendre.
+- En cas d'échec, afficher la raison en français simple.
+
+### Essais et explications
+- Tester sur ordinateur ET en taille téléphone. Dire ce qui n'a été testé qu'avec un faux serveur.
+- Réglage à faire par Henzo (Cloudflare, Render, Supabase) : donner le bloc complet à coller, une étape à la fois, avec l'adresse réelle : `https://superapp.henzostudio.com` (app) et `https://galerie-client.henzostudio.com` (galerie).
+- Henzo envoie des captures : répondre à ce qu'on voit dessus.
+
 ## Façon de parler et de travailler
 - Français simple, phrases courtes, sans emojis.
 - Dire honnêtement ce qui n'est pas vérifié (le bac à sable ne joint pas Render ni galerie-client.henzostudio.com).

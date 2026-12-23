@@ -69,11 +69,11 @@ window.depotsAlertes = async function(){
 async function depotsSection(charger){
   const d = document.getElementById('depotsEntree'); if(!d) return;
   if(charger){ try { D.liste = (await api('')).depots || []; D.okSection = true; } catch(e){ D.okSection = false; } }
-  const etatP = p => p.ouvert ? 'ouverts' : (p.actif === false ? 'fermes' : 'expires');
-  const cnt = { tous: D.liste.length, ouverts: 0, fermes: 0, expires: 0 }; D.liste.forEach(p => cnt[etatP(p)]++);
-  const filtres = '<div style="margin:0 0 12px"><select id="depFiltreSel" aria-label="Filtre" onchange="depotsFiltre(this.value)">' + [['tous', 'Tous'], ['ouverts', 'Ouverts'], ['fermes', 'Fermés'], ['expires', 'Expirés']].map(([k, t]) => '<option value="' + k + '"' + (D.filtre === k ? ' selected' : '') + '>Filtre : ' + t + ' (' + cnt[k] + ')</option>').join('') + '</select></div>';
-  const liste = D.filtre === 'tous' ? D.liste : D.liste.filter(p => etatP(p) === D.filtre);
-  const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (liste.length ? liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + (typeof p.nb === 'number' ? ' · ' + p.nb + ' fichier' + (p.nb > 1 ? 's' : '') + (p.octets ? ' · ' + oct(p.octets) : '') : '') + (p.sansCode ? ' · sans code' : '') + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">' + (D.liste.length ? 'Aucun portail dans cette catégorie.' : 'Aucun portail. Crée un lien (avec ou sans code) pour qu\'on te dépose de gros fichiers.') + '</div>');
+  const etatP = p => p.dateCorbeille ? 'corbeille' : p.ouvert ? 'ouverts' : (p.actif === false ? 'fermes' : 'expires');
+  const cnt = { tous: 0, ouverts: 0, fermes: 0, expires: 0, corbeille: 0 }; D.liste.forEach(p => { const e = etatP(p); cnt[e]++; if(e !== 'corbeille') cnt.tous++; });
+  const filtres = '<div style="margin:0 0 12px"><select id="depFiltreSel" aria-label="Filtre" onchange="depotsFiltre(this.value)">' + [['tous', 'Tous'], ['ouverts', 'Ouverts'], ['fermes', 'Fermés'], ['expires', 'Expirés'], ['corbeille', 'Corbeille']].map(([k, t]) => '<option value="' + k + '"' + (D.filtre === k ? ' selected' : '') + '>Filtre : ' + t + ' (' + cnt[k] + ')</option>').join('') + '</select></div>';
+  const liste = D.filtre === 'tous' ? D.liste.filter(p => etatP(p) !== 'corbeille') : D.liste.filter(p => etatP(p) === D.filtre);
+  const items = D.okSection === false ? '<div class="ag-hint">Liste indisponible (serveur hors ligne ou pas à jour).</div>' : (liste.length ? liste.map(p => '<div class="ag-coffre" onclick="depotsOuvrirPortail(\'' + p.id + '\')"><div class="h"><div class="t"><div class="e">' + agIcon('download') + '</div><div style="min-width:0"><div class="nm">' + esc(p.nom) + '</div><div class="tag">' + (p.dateCorbeille ? 'Corbeille' : p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + (typeof p.nb === 'number' ? ' · ' + p.nb + ' fichier' + (p.nb > 1 ? 's' : '') + (p.octets ? ' · ' + oct(p.octets) : '') : '') + (p.sansCode ? ' · sans code' : '') + '</div></div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('') : '<div class="ag-hint" style="margin:0 2px 10px">' + (D.liste.length ? 'Aucun portail dans cette catégorie.' : 'Aucun portail. Crée un lien (avec ou sans code) pour qu\'on te dépose de gros fichiers.') + '</div>');
   d.innerHTML = '<div class="ag-sec"><h3>Dépôt de fichiers lourds</h3><button onclick="depotsNouveauDirect()">+ Nouveau</button></div>' + filtres + items +
     '<button class="btn-ghost" style="width:100%;margin-top:4px" onclick="depotsAlertes()">' + (alerteOn() ? 'Alertes de réception : activées (toucher pour couper)' : 'Me prévenir quand on m\'envoie des fichiers') + '</button>';
   if(typeof galAppliqueVue === 'function') galAppliqueVue();
@@ -150,7 +150,7 @@ function suivi(){
 function depotsDessine(){
   depotsSection();
   const r2 = D.etat && D.etat.r2;
-  const items = D.liste.map(p => '<div class="item-card" style="margin:8px 0;cursor:pointer" onclick="depotsDetail(\'' + p.id + '\')"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>' + esc(p.nom) + '</b><div class="ag-hint" style="margin:2px 0 0">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + ' · créé le ' + dateC(p.cree) + '</div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('');
+  const items = D.liste.filter(p => !p.dateCorbeille).map(p => '<div class="item-card" style="margin:8px 0;cursor:pointer" onclick="depotsDetail(\'' + p.id + '\')"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>' + esc(p.nom) + '</b><div class="ag-hint" style="margin:2px 0 0">' + (p.ouvert ? 'Ouvert' : (p.actif === false ? 'Fermé' : 'Expiré')) + ' · créé le ' + dateC(p.cree) + '</div></div><span class="ag-hint" style="margin:0">›</span></div></div>').join('');
   agSheet('depots', '<h3>Dépôt de fichiers</h3>' +
     '<div class="ag-hint">Crée un lien + un code, donne-les à ton équipe ou à un proche : ils déposent leurs fichiers, tu les récupères ici. Gros fichiers acceptés, l\'envoi reprend tout seul après une coupure.</div>' +
     (r2 ? '' : '<div class="ag-hint warn">Le stockage R2 n\'est pas encore branché sur le serveur de la galerie : le portail ne marchera qu\'après avoir ajouté les variables R2 sur Render.</div>') +
@@ -201,19 +201,42 @@ function depotsDetailDessine(){
   const cours = '<div id="dpCours">' + coursHtml() + '</div>';
   agSheet('depots', '<div style="display:flex;align-items:center;gap:10px"><button class="btn-ghost" aria-label="Retour à la liste" style="width:40px;height:40px;padding:0;margin:0;flex-shrink:0;display:grid;place-items:center" onclick="depotsRecharger2()">' + ico('g', 20) + '</button><h3 style="margin:0;flex:1;min-width:0;word-break:break-word">' + esc(p.nom) + '</h3></div>' +
     '<div class="item-card" style="margin:10px 0 6px"><div class="ag-hint" style="margin:0">Lien</div><div style="word-break:break-all;font-size:13px">' + esc(p.lien) + '</div>' + (p.code ? '<div class="ag-hint" style="margin:8px 0 0">Code</div><div style="font-size:26px;letter-spacing:6px;font-weight:700">' + esc(p.code) + '</div>' : '<div class="ag-hint" style="margin:8px 0 0">Sans code : toute personne qui a le lien peut déposer.</div>') + '</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn-primary" style="flex:1" onclick="depotsWhatsapp()">Envoyer sur WhatsApp</button><button class="btn-ghost" style="flex:1" onclick="depotsCopier()">Copier</button></div>' +
-    '<div class="ag-hint">' + (p.ouvert ? 'Le portail est <b>ouvert</b>' + (p.expire ? ' jusqu\'au ' + dateC(p.expire) : '') + '.' : 'Le portail est <b>fermé</b> : personne ne peut déposer.') + '</div>' +
-    '<div class="ag-actions" style="margin:10px 0 12px">' +
-      '<button class="ag-act" onclick="depotsActualiser()"><span>' + agIcon('refresh') + '</span>Actualiser</button>' +
-      '<button class="ag-act" onclick="depotsBascule()"><span>' + agIcon(p.actif === false ? 'unlock' : 'lock') + '</span>' + (p.actif === false ? 'Rouvrir' : 'Fermer') + '</button>' +
-      '<button class="ag-act" onclick="depotsNouveauCode()"><span>' + agIcon('key') + '</span>' + (p.code ? 'Nouveau code' : 'Ajouter code') + '</button>' +
-      '<button class="ag-act" onclick="depotsDelai()"><span>' + agIcon('calendar') + '</span>Délai</button></div>' +
-    '<details style="margin:0 0 6px"><summary class="ag-hint" style="cursor:pointer;margin:0">Plus d\'options</summary><div style="display:grid;gap:6px;margin-top:8px">' + (p.code ? '<button class="btn-ghost" style="margin:0" onclick="depotsRetirerCode()">Retirer le code (le lien suffira)</button>' : '') + '<button class="btn-ghost" style="margin:0;color:var(--danger,#ff6b5a)" onclick="depotsSupprPortail()">Supprimer le portail et ses fichiers</button></div></details>' +
+    actionsHtml(p) +
     '<div id="dpApercus">' + apercusHtml() + '</div>' +
     '<h4 id="dpTitre" style="margin:12px 0 4px">' + titreFich() + '</h4>' + cours + '<div id="dpBarre">' + (fs && fs.length ? barreHtml() : '') + '</div><div id="dpGrille">' + lignes + '</div>');
   if(!D.apercus) chargeMinis();
   suivi(); barreFixe(); observerPlus();
 }
+// Actions d'un portail, comme la fiche d'une galerie client : tuiles, puis corbeille (récupérable) et suppression définitive bien visibles
+function actionsHtml(p){
+  const rouge = 'color:var(--danger,#ff6b5a)', b = (txt, fn, st) => '<button class="btn-ghost" style="width:100%;margin:0;min-height:44px;' + (st || '') + '" onclick="' + fn + '">' + txt + '</button>';
+  if(p.dateCorbeille) return '<div class="ag-hint warn">Ce portail est dans la corbeille depuis le ' + dateC(p.dateCorbeille) + ' : personne ne peut y déposer. Les fichiers sont gardés.</div>' +
+    '<div style="display:grid;gap:8px;margin:8px 0 14px"><button class="btn-primary" style="width:100%;margin:0" onclick="depotsRestaurer()">Restaurer</button>' + b('Supprimer définitivement', 'depotsSupprPortail()', rouge) + '</div>';
+  const t = (ic, nom, fn) => '<button class="ag-act" onclick="' + fn + '"><span>' + agIcon(ic) + '</span>' + nom + '</button>';
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn-primary" style="flex:1" onclick="depotsWhatsapp()">Envoyer sur WhatsApp</button><button class="btn-ghost" style="flex:1" onclick="depotsCopier()">Copier</button></div>' +
+    '<div class="ag-hint">' + (p.ouvert ? 'Le portail est <b>ouvert</b>' + (p.expire ? ' jusqu\'au ' + dateC(p.expire) : '') + '.' : 'Le portail est <b>fermé</b> : personne ne peut déposer.') + '</div>' +
+    '<div class="ag-actions" style="margin:10px 0 12px">' + t('refresh', 'Actualiser', 'depotsActualiser()') + t(p.actif === false ? 'unlock' : 'lock', p.actif === false ? 'Rouvrir' : 'Fermer', 'depotsBascule()') +
+      t('eye', 'Voir', 'depotsVoir()') + t('edit', 'Renommer', 'depotsRenommer()') + t('key', p.code ? 'Nouveau code' : 'Ajouter code', 'depotsNouveauCode()') + t('calendar', 'Délai', 'depotsDelai()') + '</div>' +
+    (p.code ? '<details style="margin:0 0 6px"><summary class="ag-hint" style="cursor:pointer;margin:0">Plus d\'options</summary><div style="margin-top:8px">' + b('Retirer le code (le lien suffira)', 'depotsRetirerCode()') + '</div></details>' : '') +
+    '<div style="display:grid;gap:8px;margin:8px 0 14px">' + b('Mettre à la corbeille (récupérable)', 'depotsCorbeille()') + b('Supprimer définitivement', 'depotsSupprPortail()', rouge) + '</div>';
+}
+window.depotsVoir = () => { if(D.cur) window.open(D.cur.lien, '_blank'); };
+window.depotsRenommer = async function(){
+  const p = D.cur; if(!p) return;
+  const nom = await agPrompt('Nouveau nom du portail', p.nom); if(!nom || !nom.trim()) return;
+  try { const j = await api('/' + p.id, { method: 'PUT', json: { nom: nom.trim() } }); Object.assign(p, j.depot); depotsDetailDessine(); } catch(e){ agAlert('Impossible : ' + e.message); }
+};
+async function rangerPortail(corbeille){
+  const p = D.cur; if(!p) return;
+  try {
+    const j = await api('/' + p.id, { method: 'PUT', json: { corbeille } });
+    if(!j.depot || !('dateCorbeille' in j.depot)){ agAlert('La corbeille n\'est pas encore sur le serveur de la galerie : il faut le mettre à jour sur Render. Rien n\'a été changé.'); return; }
+    Object.assign(p, j.depot); toast(corbeille ? 'Portail mis à la corbeille' : 'Portail restauré'); depotsDetailDessine(); depotsSection();
+  } catch(e){ agAlert('Impossible : ' + e.message); }
+}
+window.depotsCorbeille = async function(){ if(D.cur && await agConfirm('Mettre « ' + D.cur.nom + ' » à la corbeille ? Le dépôt sera fermé, les fichiers sont gardés et tu pourras le restaurer.')) await rangerPortail(true); };
+window.depotsRestaurer = async function(){ await rangerPortail(false); };
+
 // Miniatures et ouverture des fichiers reçus (photos, vidéos, PDF). Les RAW ne s'affichent pas dans un navigateur : icône + extension.
 function extF(f){ const m = /\.([a-z0-9]+)$/i.exec(f.nom || ''); return m ? m[1].toLowerCase() : ''; }
 const RAW_EXT = ['dng','cr2','cr3','crw','nef','nrw','arw','srf','sr2','orf','rw2','rwl','raf','pef','srw','x3f','3fr','fff','iiq','mrw','erf','mef','mos','kdc','dcr','raw','gpr','cap','rwz','bay','ari','braw'];
@@ -596,7 +619,8 @@ window.depotsRetirerCode = async function(){
 };
 window.depotsSupprPortail = async function(){
   const p = D.cur; if(!p) return;
-  if(!(await agConfirm('Supprimer le portail « ' + p.nom + ' » ET tous ses fichiers ? Définitif.'))) return;
+  const nb = (D.fichiers || []).length;
+  if(!(await agConfirm('Supprimer DÉFINITIVEMENT « ' + p.nom + ' »' + (nb ? ' et ses ' + nb + ' fichiers' : '') + ' ? Impossible à annuler.'))) return;
   try { await api('/' + p.id, { method: 'DELETE' }); D.liste = D.liste.filter(x => x.id !== p.id); D.cur = null; depotsDessine(); toast('Portail supprimé'); } catch(e){ agAlert('Suppression impossible : ' + e.message); }
 };
 

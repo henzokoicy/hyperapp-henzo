@@ -773,3 +773,9 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Panneau trop large sur petit écran** : `box-sizing:border-box` ajouté.
 - **Testé** (Chromium émulé Pixel 7, faux serveur) : pas de choix de dossier, 3 fichiers reçus par le navigateur avec barre de progression, un fichier coupé refait automatiquement (2 requêtes), annulation immédiate, boutons de 44 px, panneau dans l'écran. Gros fichier de 600 Mo : coupure à 400 Mo, reprise par `Range` depuis 256 Mo, contenu identique octet par octet. Refus CORS réel toujours détecté.
 - **Non testé** : un vrai téléphone (iPhone/Android), le vrai R2 pour `Range`, les fichiers de plus de 500 Mo sur téléphone (lien direct du navigateur, sans barre ni annulation).
+
+## 108. Dépôt : mêmes actions que la galerie clients (23 décembre 2026, depots.js v23)
+- Fiche d'un portail : tuiles Actualiser, Fermer, Voir, Renommer, Code, Délai ; boutons visibles « Mettre à la corbeille (récupérable) » et « Supprimer définitivement ». Filtre « Corbeille » avec Restaurer.
+- Serveur galerie (`galerie-clients`, `depot.js`) : champ `dateCorbeille` (portail fermé, fichiers gardés). **Henzo doit déployer sur Render** ; sinon l'app le dit et ne change rien.
+- Méthode de Henzo écrite dans `PREFERENCES.md`.
+- `tests/test_depot_page.js` (galerie-clients) : 1 échec sur la reprise d'envoi, déjà présent avant ce changement, à regarder.
