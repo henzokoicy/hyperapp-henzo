@@ -72,3 +72,4 @@ Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écra
 ## Messages aux clients : toujours « vous »
 - Tout message ou page que lit un client vouvoie, du début à la fin (jamais de mélange avec « tu »).
 - Les messages à l’équipe et aux proches ne sont pas concernés.
+- Galerie clients : pas de protection anti-vol (la galerie est privée, envoyée au client). Ne pas la proposer, sauf pour des photos montrées avant paiement.
