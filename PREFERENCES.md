@@ -22,6 +22,8 @@ Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écra
 ### Galerie clients : ce qui est décidé
 - Photos toujours en qualité **originale** seulement : les exports Photoshop sont déjà optimisés. Ne pas proposer de « qualité moyenne ».
 - La sélection du client, ce sont les **cœurs** (puis « Télécharger » dans le bandeau). Ne pas ajouter un deuxième système de cases à cocher.
+- Un seul nom pour le client : « Ma sélection » (avec le cœur), et on lui explique à quoi il sert.
+- Sur téléphone, aucun bouton ne doit être coupé ni recouvert : vérifier à 320, 360 et 412 px.
 - Avant d'ajouter une fonction, vérifier si elle existe déjà sous un autre nom et le dire à Henzo.
 
 ### Essais et explications
