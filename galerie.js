@@ -111,6 +111,7 @@ function galRenderList(){
   const list = galList.filter(g => !q || (galTitre(g) + ' ' + g.nomClient + ' ' + g.code).toLowerCase().includes(q))
     .sort((a, b) => String(b.dateCreation).localeCompare(String(a.dateCreation)));
   galBody().innerHTML = `
+    <div id="galStockage"></div>
     <div class="ag-total">
       <div class="lbl">Galeries clients</div>
       <div class="amt">${vives.length} <small>galerie${vives.length > 1 ? 's' : ''}</small></div>
@@ -126,7 +127,7 @@ function galRenderList(){
     <div id="galFiltres" style="margin:0 0 10px"></div>
     <input id="galQ" placeholder="Rechercher un client ou un code" value="${agEsc(galSearch)}" oninput="galSearch=this.value;galRenderListOnly()" style="margin-bottom:12px">
     <div id="galListBox">${galListHtml(list)}</div>`;
-  galAppliqueVue(); galCouvCharge();
+  galAppliqueVue(); galCouvCharge(); typeof galStockageMaj === 'function' && galStockageMaj();
 }
 // ---------- Menu : Galeries clients / Fichiers reçus, et filtres ----------
 let galVue = 'clients', galFiltre = 'toutes';
@@ -512,6 +513,7 @@ async function galOpen(code){
   const el = galBody();
   el.innerHTML = `
     <button class="ag-back" onclick="galCurrent=null;galRenderList()">${agIcon('chev', 16)} Toutes les galeries</button>
+    <div id="galStockage"></div>
     <div class="ag-total">
       <div class="lbl">${(g.options || {}).type === 'libre' ? 'Galerie libre' : 'Galerie de'}</div>
       <div class="amt" style="font-size:28px">${agEsc(galTitre(g))}</div>
@@ -556,7 +558,7 @@ async function galOpen(code){
     <button class="btn-danger" style="width:100%;padding:12px;margin-top:8px" onclick="galDelete('${agEsc(code)}')">Supprimer définitivement</button>`;
   const tab0 = window.__galTab || 'photos';
   if(tab0 !== 'photos'){ const bt = el.querySelector(`.ag-gal-tabs button[data-t="${tab0}"]`); if(bt) agPick(bt); }
-  galShowTab(tab0);
+  galShowTab(tab0); typeof galStockageMaj === 'function' && galStockageMaj();
 }
 function galTab(btn){ agPick(btn); galShowTab(btn.dataset.t); }
 
@@ -700,8 +702,8 @@ async function galUpload(code, files){
   files = [...(files || [])];
   if(!files.length) return;
   if(typeof guAjouter !== 'function'){ agToast('Un instant, chargement...'); return; }
+  const inp = document.getElementById('galFiles'); if(inp) inp.value = '';   // on peut rechoisir les mêmes photos après « Annuler »
   await guAjouter(code, files);
-  const inp = document.getElementById('galFiles'); if(inp) inp.value = '';
 }
 async function galDelPhoto(code, f){
   if(!await agConfirm('Supprimer cette photo de la galerie ?')) return;
@@ -1260,4 +1262,5 @@ async function galTestPush(){
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-photos.js?v=1'; document.body.appendChild(sc); })();
 // Reconnaissance des visages (fichier galerie-visages.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=7'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=2'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=3'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-stockage.js?v=1'; document.body.appendChild(sc); })();

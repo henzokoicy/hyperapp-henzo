@@ -8,7 +8,7 @@ let index = { v: 1, p: {} }; let nbPutIndex = 0;
 const reglage = { delai: 0, echecs: {} };
 const PAGE = `<!doctype html><meta charset="utf-8"><body><div id="galTabBody"></div><input id="galFiles" type="file"><script>
 window.__toasts=[];window.agToast=m=>window.__toasts.push(m);window.agConfirm=async()=>true;window.agEsc=s=>String(s).replace(/[&<>"']/g,'');
-window.agSheet=(id,h)=>{let e=document.getElementById(id);if(e)e.remove();e=document.createElement('div');e.id=id;e.innerHTML=h;document.body.appendChild(e)};
+window.agSheet=(id,h)=>{let e=document.getElementById(id);if(e)e.remove();e=document.createElement('div');e.id=id;e.innerHTML=h;document.body.appendChild(e);if(id==='guOpt'&&!window.__manuel)setTimeout(()=>e.querySelector('#guOptOui').click(),0)};
 window.agCloseSheet=id=>{const e=document.getElementById(id);if(e)e.remove()};
 window.galApiBase=()=>'';window.galPwd='mdp';window.galCurrent=null;
 window.galApi=async(u,o)=>{o=o||{};const h={'x-admin-password':'mdp'};if(o.json)h['Content-Type']='application/json';const r=await fetch(u,{method:o.method||'GET',headers:h,body:o.json?JSON.stringify(o.json):undefined});return r.json()};
@@ -69,6 +69,13 @@ const srv = http.createServer((q, r) => {
   await p.evaluate(() => guListe());
   await p.waitForSelector('.gu-ph');
   t('liste des photos en cours', await p.$$eval('.gu-ph', e => e.length) === 3);
+  // Détail en direct : ça bouge chaque seconde, même quand on attend le serveur
+  reglage.delai = 700;
+  await p.waitForFunction(() => /2\. Le serveur fabrique les miniatures/.test(document.querySelector('.gu-detail').innerText), null, { timeout: 5000 });
+  t('détail : on voit que c\'est le serveur qui travaille', true);
+  await p.waitForFunction(() => /Reste environ .*par photo/.test(document.querySelector('.gu-detail').innerText), null, { timeout: 8000 });
+  t('détail : temps restant et cause de la lenteur', (await p.textContent('.gu-detail')).includes('Le plus long : le serveur'));
+  t('journal : chaque étape est notée', /départ/.test(await p.textContent('#guJournal')) && /enregistrée \(envoi/.test(await p.textContent('#guJournal')));
   await p.evaluate(() => document.querySelectorAll('.gu-ph')[1].click());
   t('aperçu plein écran ouvert', await p.$('#guVue img') !== null);
   await p.evaluate(() => document.querySelector('#guVue .gu-x').click());
@@ -155,6 +162,23 @@ const srv = http.createServer((q, r) => {
   await p.evaluate(() => { guDupCocher('tout'); guDupRetirer(); });
   await new Promise(r => setTimeout(r, 500));
   t('b.jpg retirée : jamais envoyée deux fois', recus.filter(x => x === 'b.jpg').length === 1 && await p.evaluate(() => GU.items.length === 0));
+  // 8) choix avant l'envoi : rien ne part sans « Envoyer », et seules les cases cochées sont faites
+  await p.evaluate(() => { window.__manuel = true; window.__gv = []; window.__gt = []; window.gvLancer = c => window.__gv.push(c); window.gtLancer = c => window.__gt.push(c); });
+  const choisir = async (noms) => { await donner(noms); await p.evaluate(() => { guAjouter('C2', window.__f); }); await p.waitForSelector('#guOptOui'); };
+  recus.length = 0;
+  await choisir([['z1.jpg', 'B']]);
+  t('de base, les 3 cases sont cochées', (await p.$$eval('#guOpt input', l => l.map(x => x.checked).join())) === 'true,true,true');
+  await p.click('#guOptNon'); await new Promise(r => setTimeout(r, 500));
+  t('« Annuler » : rien n\'est envoyé', recus.length === 0 && await p.evaluate(() => GU.items.length === 0));
+  await choisir([['z2.jpg', 'B']]);
+  await p.uncheck('#guOpt_doublons'); await p.uncheck('#guOpt_visages'); await p.uncheck('#guOpt_tri'); await p.click('#guOptOui');
+  await new Promise(r => setTimeout(r, 4000));
+  t('rien de coché : envoi direct, aucune analyse', recus.join() === 'z2.jpg' && await p.$('#guDup') === null && await p.evaluate(() => window.__gv.length === 0 && window.__gt.length === 0));
+  await choisir([['z3.jpg', 'C']]);
+  t('à l\'envoi suivant, tout est de nouveau coché', (await p.$$eval('#guOpt input', l => l.map(x => x.checked).join())) === 'true,true,true');
+  await p.uncheck('#guOpt_doublons'); await p.click('#guOptOui');
+  await new Promise(r => setTimeout(r, 4000));
+  t('visages et tri cochés : les deux se lancent', await p.evaluate(() => window.__gv.join() === 'C2' && window.__gt.join() === 'C2'));
   t('aucune erreur JS', errs.length === 0); if (errs.length) console.log(errs);
   await br.close(); srv.close();
   console.log(ok + ' OK, ' + ko + ' ECHEC');

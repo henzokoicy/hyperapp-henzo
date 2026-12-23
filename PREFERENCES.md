@@ -24,6 +24,11 @@ Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écra
 - La sélection du client, ce sont les **cœurs** (puis « Télécharger » dans le bandeau). Ne pas ajouter un deuxième système de cases à cocher.
 - Un seul nom pour le client : « Ma sélection » (avec le cœur), et on lui explique à quoi il sert.
 - Sur téléphone, aucun bouton ne doit être coupé ni recouvert : vérifier à 320, 360 et 412 px.
+
+## Envoi et stockage : ce qui est décidé
+- Avant un envoi, une fenêtre propose les traitements (doublons, visages, tri) : tous cochés de base, Henzo décoche.
+- Pendant toute attente, l'écran dit ce qui se passe, seconde par seconde.
+- La place restante est visible en haut de la galerie.
 - Avant d'ajouter une fonction, vérifier si elle existe déjà sous un autre nom et le dire à Henzo.
 
 ### Essais et explications
