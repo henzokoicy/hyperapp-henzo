@@ -483,7 +483,7 @@
 
 <!-- Bandeau pour les navigateurs intégrés (WhatsApp, Facebook, Instagram...) -->
 <div id="inAppBanner" style="display:none; position: fixed; top: 0; left: 0; right: 0; background: var(--accent); color: var(--on-accent,#fff); padding: 14px; text-align: center; z-index: 9999; box-shadow: 0 8px 24px rgba(0,0,0,.4);">
-  <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px;">📱 Ouvre dans Chrome pour payer</div>
+  <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px;">📱 Ouvrez dans Chrome pour payer</div>
   <div style="font-size: 12px; opacity: 0.92; margin-bottom: 10px;">WhatsApp ne peut pas finaliser le paiement</div>
   <button onclick="ouvrirDansNavigateur()" style="background: #fff; color: #000; border: none; padding: 10px 22px; border-radius: 22px; font-weight: 700; font-size: 13px; cursor: pointer;">Ouvrir dans Chrome</button>
 </div>
@@ -544,7 +544,7 @@
     <div class="steps" style="margin-bottom: 20px;">
       <div class="step">
         <div class="step-num">1</div>
-        <div class="step-text">Clique sur le bouton <strong>"Payer avec Wave"</strong> ci-dessous</div>
+        <div class="step-text">Cliquez sur le bouton <strong>"Payer avec Wave"</strong> ci-dessous</div>
       </div>
       <div class="step">
         <div class="step-num">2</div>
@@ -552,7 +552,7 @@
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <div class="step-text">Valide avec ton <strong>code PIN Wave</strong></div>
+        <div class="step-text">Validez avec votre <strong>code PIN Wave</strong></div>
       </div>
       <div class="step">
         <div class="step-num">4</div>
@@ -572,8 +572,8 @@
       <summary><span>📷 Payer en scannant le QR code Wave<small>Sur un ordinateur, ou avec un autre téléphone</small></span></summary>
       <div class="qr-corps">
         <ol class="qr-etapes">
-          <li>Prends <b>un autre téléphone</b> qui a l'application <b>Wave</b>.</li>
-          <li>Ouvre Wave et touche <b>« Scanner un code QR »</b>.</li>
+          <li>Prenez <b>un autre téléphone</b> qui a l'application <b>Wave</b>.</li>
+          <li>Ouvrez Wave et touchez <b>« Scanner un code QR »</b>.</li>
           <li><b>Scanne le QR code</b> ci-dessous : le montant est déjà rempli.</li>
         </ol>
         <div id="qrImage"></div>
@@ -590,7 +590,7 @@
       <summary><span class="s-texte">📱 Payer autrement<small>Orange Money ou Moov Money</small></span></summary>
       <div class="corps">
         <div id="listeMoyens"></div>
-        <div class="m-note">Ton paiement est confirmé quand nous recevons la <strong>capture</strong> de ton paiement. Sans capture, rien n'est envoyé.</div>
+        <div class="m-note">Votre paiement est confirmé quand nous recevons la <strong>capture</strong> de votre paiement. Sans capture, rien n'est envoyé.</div>
       </div>
     </details>
 
@@ -602,9 +602,9 @@
       <button type="button" class="aide-btn" id="btnCopierMontant">📋 Copier le montant</button>
       <div class="aide-ok" id="aideOk"></div>
       <ol>
-        <li>Ouvre <strong>Chrome</strong> et colle le lien Wave dans la barre d'adresse.</li>
-        <li>Wave s'ouvre avec le montant, valide avec ton code PIN.</li>
-        <li>Une difficulté ? Écris-nous, on t'aide tout de suite.</li>
+        <li>Ouvrez <strong>Chrome</strong> et collez le lien Wave dans la barre d'adresse.</li>
+        <li>Wave s'ouvre avec le montant, validez avec votre code PIN.</li>
+        <li>Une difficulté ? Écrivez-nous, on vous aide tout de suite.</li>
       </ol>
       <button type="button" class="aide-btn" id="btnVersAutres">📱 Payer avec Orange Money ou Moov Money</button>
       <a class="aide-btn" id="btnAideWa" href="https://wa.me/2250170998964" target="_blank" rel="noopener">💬 Écrire à Henzo Studio sur WhatsApp</a>
@@ -791,7 +791,7 @@
     }
     const fraisEl = document.getElementById('fraisDisplay');
     if(fraisEl) {
-      fraisEl.textContent = info.frais > 0 ? 'Frais ' + (info.methode || 'Wave') + (info.taux > 0 ? ' (' + String(Math.round(info.taux * 10) / 10).replace('.', ',') + ' %)' : '') + ' inclus : ' + new Intl.NumberFormat('fr-FR').format(info.frais) + ' FCFA (à ta charge)' : '';
+      fraisEl.textContent = info.frais > 0 ? 'Frais ' + (info.methode || 'Wave') + (info.taux > 0 ? ' (' + String(Math.round(info.taux * 10) / 10).replace('.', ',') + ' %)' : '') + ' inclus : ' + new Intl.NumberFormat('fr-FR').format(info.frais) + ' FCFA (à votre charge)' : '';
       fraisEl.style.display = info.frais > 0 ? 'block' : 'none';
     }
 
@@ -814,7 +814,7 @@
       if(ligneW) {
         ligneW.innerHTML = 'Avec Wave : <b></b>' + (fraisW > 0 ? '<div class="wl-frais"></div>' : '');
         ligneW.querySelector('b').textContent = nf(montantWave) + ' FCFA';
-        if(fraisW > 0) ligneW.querySelector('.wl-frais').textContent = 'Frais Wave (' + fmtPct(tauxW) + ') inclus : ' + nf(fraisW) + ' FCFA (à ta charge)';
+        if(fraisW > 0) ligneW.querySelector('.wl-frais').textContent = 'Frais Wave (' + fmtPct(tauxW) + ') inclus : ' + nf(fraisW) + ' FCFA (à votre charge)';
         ligneW.style.display = 'block';
       }
       aideEtat.lien = cleanLink; aideEtat.montant = montantWave; aideEtat.ref = info.ref;
@@ -928,17 +928,17 @@
       const montantTxt = nf(calcM.total) + ' FCFA';
       const mont = document.createElement('div'); mont.className = 'm-montant';
       const fraisTxt = calcM.frais > 0 ? nf(calcM.frais) + ' FCFA' : '';
-      mont.innerHTML = '<div class="m-label">Envoie exactement</div><div class="m-valeur"></div>' +
-        (fraisTxt ? '<div class="m-frais">Frais ' + m.nom + ' (' + fmtPct(calcM.taux) + ') inclus : <span class="m-fv"></span> (à ta charge)</div>' : '') +
-        '<div class="m-regle">Ni plus, ni moins : envoie ce montant complet, frais compris' + (m.nomAffiche ? ', à <b class="m-na"></b>' : '') + '. Un montant plus petit rend ton paiement incomplet.</div>';
+      mont.innerHTML = '<div class="m-label">Envoyez exactement</div><div class="m-valeur"></div>' +
+        (fraisTxt ? '<div class="m-frais">Frais ' + m.nom + ' (' + fmtPct(calcM.taux) + ') inclus : <span class="m-fv"></span> (à votre charge)</div>' : '') +
+        '<div class="m-regle">Ni plus, ni moins : envoyez ce montant complet, frais compris' + (m.nomAffiche ? ', à <b class="m-na"></b>' : '') + '. Un montant plus petit rend votre paiement incomplet.</div>';
       mont.querySelector('.m-valeur').textContent = montantTxt;
       if(fraisTxt) mont.querySelector('.m-fv').textContent = fraisTxt;
       if(m.nomAffiche) mont.querySelector('.m-na').textContent = m.nomAffiche;
 
       const etapes = document.createElement('ol'); etapes.className = 'm-etapes';
-      etapes.innerHTML = '<li><strong>Copie</strong> le numéro et le montant ci-dessous.</li>' +
-        '<li><strong>Paie</strong> normalement avec ton application ' + m.nom + '.</li>' +
-        '<li><strong>Reviens ici</strong> et touche « Envoyer la capture du paiement ».</li>';
+      etapes.innerHTML = '<li><strong>Copiez</strong> le numéro et le montant ci-dessous.</li>' +
+        '<li><strong>Payez</strong> normalement avec votre application ' + m.nom + '.</li>' +
+        '<li><strong>Revenez ici</strong> et touchez « Envoyer la capture du paiement ».</li>';
 
       const copier1 = document.createElement('button'); copier1.type = 'button'; copier1.className = 'm-btn'; copier1.textContent = '📋 Copier le numéro';
       copier1.addEventListener('click', function(){ copierDirect(m.numero.replace(/^\+225\s*/, '').replace(/\s+/g, ''), copier1, '✓ Numéro copié'); });
@@ -961,7 +961,7 @@
         const f = fichier.files && fichier.files[0];
         etat.className = 'm-etat'; etat.textContent = '';
         if(!f) return;
-        if(!/^image\//i.test(f.type)) { etat.className = 'm-etat err'; etat.textContent = 'Choisis une image (capture d\'écran ou photo).'; return; }
+        if(!/^image\//i.test(f.type)) { etat.className = 'm-etat err'; etat.textContent = 'Choisissez une image (capture d\'écran ou photo).'; return; }
         if(f.size > 20 * 1024 * 1024) { etat.className = 'm-etat err'; etat.textContent = 'Image trop lourde (20 Mo maximum).'; return; }
         fichierChoisi = f;
         imgApercu.src = URL.createObjectURL(f); apercu.style.display = 'block';
@@ -991,7 +991,7 @@
         const urlWa = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(texte);
 
         if(depose) {
-          etat.className = 'm-etat ok'; etat.textContent = '✅ Capture envoyée. Nous confirmons ton paiement très vite.';
+          etat.className = 'm-etat ok'; etat.textContent = '✅ Capture envoyée. Nous confirmons votre paiement très vite.';
           envoyer.style.display = 'none'; choisir.style.display = 'none';
           setTimeout(function(){ window.location.href = urlWa; }, 900);
         } else {
@@ -1004,7 +1004,7 @@
           } catch(e) { partage = false; }
           if(partage) { etat.className = 'm-etat ok'; etat.textContent = '✅ Capture partagée.'; }
           else {
-            etat.className = 'm-etat'; etat.textContent = 'On ouvre WhatsApp : joins ta capture au message.';
+            etat.className = 'm-etat'; etat.textContent = 'On ouvre WhatsApp : joignez votre capture au message.';
             setTimeout(function(){ window.location.href = urlWa; }, 900);
           }
           envoyer.disabled = false; choisir.disabled = false;

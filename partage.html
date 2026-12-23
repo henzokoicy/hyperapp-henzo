@@ -49,9 +49,9 @@
   if(!/^[A-Za-z0-9_-]{20,64}$/.test(id) || !/^[A-Za-z0-9_-]{40,50}$/.test(keyStr)){ show('Lien invalide', "Cette adresse est incomplète. Demande à la personne de t'envoyer le lien en entier.", 'err'); return; }
 
   m.replaceChildren(
-    el('h1', { textContent: '🔐 Quelqu\'un partage un secret avec toi' }),
+    el('h1', { textContent: '🔐 Quelqu\'un partage un secret avec vous' }),
     el('p', { textContent: "Il est chiffré : seul ce lien peut l'ouvrir, et il ne marche qu'UNE seule fois. Une fois affiché, il sera effacé du serveur." }),
-    el('p', { textContent: "Ouvre-le seulement quand tu es prêt à le noter ou le copier." }),
+    el('p', { textContent: "Ouvrez-le seulement quand vous êtes prêt à le noter ou à le copier." }),
     Object.assign(el('button', { className: 'pri', textContent: 'Afficher le secret' }), { onclick: reveal })
   );
 
@@ -78,7 +78,7 @@
   }
 
   function render(d){
-    m.replaceChildren(el('h1', { textContent: String(d.name || 'Partage') }), el('p', { className: 'ok', textContent: 'Ce lien est maintenant effacé. Copie ce dont tu as besoin tout de suite.' }));
+    m.replaceChildren(el('h1', { textContent: String(d.name || 'Partage') }), el('p', { className: 'ok', textContent: 'Ce lien est maintenant effacé. Copiez ce dont vous avez besoin tout de suite.' }));
     (d.fields || []).forEach(f => {
       const secret = !!f.s; let shown = !secret;
       const val = el('div', { className: 'v', textContent: shown ? String(f.v) : '••••••••••••' });
@@ -93,7 +93,7 @@
       row.append(cp);
       m.append(row);
     });
-    m.append(el('div', { className: 'warn', textContent: "Ne garde pas ce secret dans un message ou un e-mail. Range-le dans ton gestionnaire de mots de passe." }));
+    m.append(el('div', { className: 'warn', textContent: "Ne gardez pas ce secret dans un message ou un e-mail. Rangez-le dans votre gestionnaire de mots de passe." }));
   }
 })();
 </script>

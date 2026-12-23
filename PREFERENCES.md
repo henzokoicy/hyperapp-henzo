@@ -68,3 +68,7 @@ Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écra
 
 ## Déploiement
 - App : Vercel déploie depuis `main` automatiquement. Serveur galerie : Render, déploiement manuel par Henzo uniquement.
+
+## Messages aux clients : toujours « vous »
+- Tout message ou page que lit un client vouvoie, du début à la fin (jamais de mélange avec « tu »).
+- Les messages à l’équipe et aux proches ne sont pas concernés.

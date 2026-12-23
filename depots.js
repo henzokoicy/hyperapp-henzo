@@ -186,7 +186,7 @@ window.depotsCreer = async function(){
     D.liste.unshift(j.depot); depotsDetail(j.depot.id);
   } catch(e){ agAlert('Création impossible : ' + e.message); }
 };
-function msgPartage(p){ return 'Bonjour 👋 Voici le lien pour déposer les fichiers (' + p.nom + ') :\n' + p.lien + (p.code ? '\nCode : ' + p.code : '') + '\nTu peux envoyer de gros fichiers, si ça coupe ça reprend.'; }
+function msgPartage(p){ return 'Bonjour 👋 Voici le lien pour déposer les fichiers (' + p.nom + ') :\n' + p.lien + (p.code ? '\nCode : ' + p.code : '') + '\nVous pouvez envoyer de gros fichiers : si ça coupe, l\'envoi reprend.'; }
 window.depotsDetail = async function(id){
   D.cur = D.liste.find(x => x.id === id); if(!D.cur) return;
   D.fichiers = null; D.sel = new Set(); D.nbVus = PAGE; D.urls = {}; depotsDetailDessine();

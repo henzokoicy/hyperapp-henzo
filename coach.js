@@ -143,7 +143,7 @@ function coachAnalyzeClients(){
   const prix = Number(sh.price || 0);
   const recu = Number(sh.montant_recu || 0);
   const reste = Math.max(0, prix - recu);
-  const msg = `Bonjour ${clientName} 👋,\n\nJ'espère que tu vas bien. Je voulais prendre des nouvelles concernant ton shooting "${sh.type}". Il reste ${fmt(reste)} à régler. Veux-tu qu'on en parle ? 📸`;
+  const msg = `Bonjour ${clientName} 👋,\n\nJ'espère que vous allez bien. Je voulais prendre des nouvelles concernant votre séance "${sh.type}". Il reste ${fmt(reste)} à régler. Voulez-vous qu'on en parle ? 📸`;
         const url = phone
           ? `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`
           : `https://wa.me/?text=${encodeURIComponent(msg)}`;
@@ -179,7 +179,7 @@ function coachAnalyzeClients(){
           fn: () => {
             const phone = c.phone ? c.phone.replace(/[^0-9]/g, '') : '';
             const fullPhone = phone.startsWith('225') ? phone : '225' + phone;
-            const msg = `Bonjour ${window.hzPrenom ? hzPrenom(c) : c.name} 👋,\n\nJ'espère que tu vas bien ! Je pensais à toi, et je me disais qu'on pourrait peut-être refaire un shooting ensemble bientôt 📸\n\nDes nouvelles idées en tête ?\n\nHENZO STUDIO`;
+            const msg = `Bonjour ${window.hzPrenom ? hzPrenom(c) : c.name} 👋,\n\nJ'espère que vous allez bien ! Je pensais à vous, et je me disais qu'on pourrait peut-être refaire une séance ensemble bientôt 📸\n\nDes nouvelles idées en tête ?\n\nHENZO STUDIO`;
             const url = phone ? `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
             window.open(url, '_blank');
             coachNextStep();
@@ -355,7 +355,7 @@ function coachAnalyzeNetwork(){
             if(i.phone){
               const phone = i.phone.replace(/[^0-9]/g, '');
               const fullPhone = phone.startsWith('225') ? phone : '225' + phone;
-              const msg = `Bonjour ${i.name} 👋,\n\nJ'espère que tu vas bien ! Je suis Henzo, photographe en Côte d'Ivoire. J'admire ton travail et je voulais échanger quelques idées avec toi 📸`;
+              const msg = `Bonjour ${i.name} 👋,\n\nJ'espère que vous allez bien ! Je suis Henzo, photographe en Côte d'Ivoire. J'admire votre travail et je voulais échanger quelques idées avec toi 📸`;
               window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, '_blank');
               coachNextStep();
             }

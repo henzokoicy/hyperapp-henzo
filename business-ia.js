@@ -125,7 +125,7 @@ BLOCS SPÉCIAUX (tout à la fin, format exact : trois accents graves + nom, JSON
 \`\`\`plan
 [{"titre":"court, commence par un verbe","detail":"pour qui, comment, combien","gain":"ex : 30 000 à 60 000 F","delai":"AAAA-MM-JJ"}]
 \`\`\`
-2) Quand tu prépares un message à envoyer (relance de client, de devis, de paiement, offre), un bloc par message, texte prêt à copier, humain, court, sans formule robotique, avec le prénom du client :
+2) Quand tu prépares un message à envoyer (relance de client, de devis, de paiement, offre), un bloc par message, texte prêt à copier, humain, court, sans formule robotique, avec le prénom du client, TOUJOURS en vouvoyant le client du début à la fin :
 \`\`\`message
 {"client_id":12,"titre":"Relance paiement Awa","texte":"Bonjour Awa, ..."}
 \`\`\`
