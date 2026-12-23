@@ -19,6 +19,11 @@ Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écra
 - Toujours : barre de progression, fichier N sur M, bouton Annuler qui coupe vraiment, bouton Reprendre.
 - En cas d'échec, afficher la raison en français simple.
 
+### Galerie clients : ce qui est décidé
+- Photos toujours en qualité **originale** seulement : les exports Photoshop sont déjà optimisés. Ne pas proposer de « qualité moyenne ».
+- La sélection du client, ce sont les **cœurs** (puis « Télécharger » dans le bandeau). Ne pas ajouter un deuxième système de cases à cocher.
+- Avant d'ajouter une fonction, vérifier si elle existe déjà sous un autre nom et le dire à Henzo.
+
 ### Essais et explications
 - Tester sur ordinateur ET en taille téléphone. Dire ce qui n'a été testé qu'avec un faux serveur.
 - Réglage à faire par Henzo (Cloudflare, Render, Supabase) : donner le bloc complet à coller, une étape à la fois, avec l'adresse réelle : `https://superapp.henzostudio.com` (app) et `https://galerie-client.henzostudio.com` (galerie).
