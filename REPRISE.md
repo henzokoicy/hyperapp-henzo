@@ -779,3 +779,11 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - Serveur galerie (`galerie-clients`, `depot.js`) : champ `dateCorbeille` (portail fermé, fichiers gardés). **Henzo doit déployer sur Render** ; sinon l'app le dit et ne change rien.
 - Méthode de Henzo écrite dans `PREFERENCES.md`.
 - `tests/test_depot_page.js` (galerie-clients) : 1 échec sur la reprise d'envoi, déjà présent avant ce changement, à regarder.
+
+## 109. Nouveau logo « Option 2 » partout (24 décembre 2026, identite.js v4, argent.js v203)
+- **Kit reçu de Henzo** (`Henzo-Studio-Kit-Option2`) : seul le SYMBOLE change (double fente horizontale dans l'anneau, angles arrondis). Couleurs et polices identiques.
+- **Remplacés** : les 16 fichiers de `logos/`, les 4 modèles, les 2 guides PDF, les favicons et icônes de l'app, `notif-badge.png`, `notif-banniere.png`, les 16 images `notif-<theme>-<type>.jpg` (logo officiel en haut à gauche, à la place de « HENZO STUDIO » écrit en lettres), les images Android (visibles seulement après une nouvelle fabrication de l'APK), `Henzo-Studio-Kit-Complet.zip` (nouveau kit + les 3 polices). Les anciens fichiers restent dans l'historique git.
+- **Défaut du kit corrigé** : `favicon-16.png` (et la taille 16 de `favicon.ico`) était décalé et coupé ; refait depuis le symbole. Les autres fichiers sont ceux du kit, tels quels.
+- **Cache** : `henzo-shell-v3` et `?v=2` sur les icônes, pour que le nouveau logo s'affiche sans attendre.
+- **Galerie clients** (dépôt `galerie-clients`) : logos, filigranes et icônes remplacés. `public/icon-192.png` ajouté : l'icône d'onglet était introuvable en ligne (404). **Henzo doit déployer sur Render.**
+- **À savoir** : un logo ajouté à la main dans « Ma marque » (Studio) reste l'ancien tant que Henzo ne le change pas ; les filigranes déjà incrustés dans des photos ne changent pas.

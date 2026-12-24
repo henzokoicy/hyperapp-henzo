@@ -52,7 +52,7 @@ const set = (p, corps, delai) => new Promise(ok => http.get('http://localhost:87
   await set('/app.js?v=2', 'window.__app="v2";', 0);
   const a5 = await lire('/app.js?v=2');
   await new Promise(r => setTimeout(r, 500));
-  const cles = await dans(async () => { const c = await caches.open('henzo-shell-v2'); return (await c.keys()).map(k => new URL(k.url).pathname + new URL(k.url).search).filter(x => x.startsWith('/app.js')); });
+  const cles = await dans(async () => { const c = await caches.open('henzo-shell-v3'); return (await c.keys()).map(k => new URL(k.url).pathname + new URL(k.url).search).filter(x => x.startsWith('/app.js')); });
   t('Nouvelle version du fichier récupérée', a5.c.includes('v2'));
   t('Une seule version gardée par fichier (v2 oui, v1 retirée)', cles.length === 1 && cles[0] === '/app.js?v=2');
 
@@ -70,7 +70,7 @@ const set = (p, corps, delai) => new Promise(ok => http.get('http://localhost:87
   const api = await lire('/api/donnees');
   t('Les adresses /api/ ne sont jamais gardées (toujours le serveur)', api.c === 'secret-2');
   const inconnu = await pg.evaluate(async () => { const r = await fetch('/n-existe-pas.js?v=1'); return r.status; });
-  t('Une erreur du serveur (404) n\'est pas gardée comme si tout allait bien', inconnu === 404 && !(await dans(async () => !!(await (await caches.open('henzo-shell-v2')).match('/n-existe-pas.js?v=1')))));
+  t('Une erreur du serveur (404) n\'est pas gardée comme si tout allait bien', inconnu === 404 && !(await dans(async () => !!(await (await caches.open('henzo-shell-v3')).match('/n-existe-pas.js?v=1')))));
   const post = await pg.evaluate(async () => { const r = await fetch('/app.js?v=2', { method: 'POST' }).catch(() => ({ status: 0 })); return r.status; });
   t('Les envois (POST) ne passent jamais par la mémoire', post === 404 || post === 0 || post === 200);
 

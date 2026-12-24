@@ -10,7 +10,7 @@
 // 2) Notifications push : fournies par OneSignal (la ligne importScripts tout en bas
 //    doit rester là, c'est elle qui fait marcher les rappels sur le téléphone).
 // ============================================================
-const HZ_CACHE = 'henzo-shell-v2';
+const HZ_CACHE = 'henzo-shell-v3';
 const HZ_CDN = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com'];
 const HZ_ATTENTE = 2000; // page d'accueil : au bout de 2 s sans réponse du réseau, on sert la version gardée
 

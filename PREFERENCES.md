@@ -49,6 +49,7 @@ Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écra
 ## Look
 - Style sombre « Vert profond » (accent lime #b6d86a, fond #141c16). Réutiliser les composants existants : cartes `.ag-coffre` / `.item-card`, pastilles `.ag-pills`, tuiles d'actions `.ag-actions` + `.ag-act` (icône ronde + petit nom dessous).
 - Pas de logo IA / étincelles ajouté par nous.
+- Logo : seulement les fichiers de `logos/` (symbole « Option 2 » à double fente, toujours vert olive, filigranes à part). Ne jamais écrire HENZO en lettres à la place du logo, ni redessiner le symbole.
 
 ## Rangement des boutons (important)
 - Boutons d'action d'un écran : en tuiles d'icônes alignées (`.ag-actions`, 4 par ligne), JAMAIS une pile ou une grille de gros boutons texte.
