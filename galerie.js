@@ -165,7 +165,7 @@ function galCarte(g, actions){
   return `<div class="ag-coffre" onclick="galCarteClic('${agEsc(g.code)}')" style="${sel ? 'outline:2px solid var(--lime,#b6d86a);' : ''}">
       <div class="h"><div class="t">${galSelMode ? `<div style="width:26px;height:26px;flex-shrink:0;border-radius:50%;border:2px solid var(--light,#a9b4a0);display:grid;place-items:center;font-weight:800;color:#141c16;background:${sel ? 'var(--lime,#b6d86a)' : 'transparent'}">${sel ? '✓' : ''}</div>` : ''}<div class="e galmin" data-code="${agEsc(g.code)}" style="width:56px;height:56px;border-radius:14px;overflow:hidden;flex-shrink:0;display:grid;place-items:center">${agIcon(libre ? 'sparkles' : 'image')}</div>
         <div style="min-width:0"><div class="nm">${agEsc(galTitre(g))}${libre ? ' <span class="gal-badge">Libre</span>' : ''}</div><div class="tag">Code ${agEsc(g.code)}${g.protege ? ' · protégée' : ''}${etat ? ' · ' + etat : (!g.dateExpiration ? ' · sans limite' : '')}</div></div></div>
-      <div><div class="v">${g.nbPhotos || 0}</div><div class="goal">photos</div></div></div>
+      <div><div class="v">${g.nbPhotos || 0}</div><div class="goal">photos</div>${g.nbVideos ? `<div class="goal">${g.nbVideos} vidéo${g.nbVideos > 1 ? 's' : ''}</div>` : ''}</div></div>
       ${actions || ''}
     </div>`;
 }
@@ -240,7 +240,7 @@ window.galSelRestaurer = async function(){
 };
 window.galSelSuppr = async function(){
   const l = galSelListe(); if(!l.length) return; const ph = l.reduce((a, g) => a + (g.nbPhotos || 0), 0);
-  if(!await agConfirm(`Supprimer DÉFINITIVEMENT ${l.length} galerie${l.length > 1 ? 's' : ''} et leurs ${ph} photos ? Impossible à annuler.`)) return;
+  if(!await agConfirm(`Supprimer DÉFINITIVEMENT ${l.length} galerie${l.length > 1 ? 's' : ''} et leurs ${ph} photos${l.some(g => g.nbVideos) ? ' et vidéos' : ''} ? Impossible à annuler.`)) return;
   let n = 0; for(const g of l){ try { await galApi('/api/admin/galeries/' + encodeURIComponent(g.code), { method: 'DELETE' }); galList = galList.filter(x => x.code !== g.code); n++; } catch(e){} }
   galSelMode = false; galSel.clear(); galRenderList(); agToast(n + ' galerie' + (n > 1 ? 's' : '') + ' supprimée' + (n > 1 ? 's' : '') + ' pour de bon');
 };
@@ -517,15 +517,16 @@ async function galOpen(code){
     <div class="ag-total">
       <div class="lbl">${(g.options || {}).type === 'libre' ? 'Galerie libre' : 'Galerie de'}</div>
       <div class="amt" style="font-size:28px">${agEsc(galTitre(g))}</div>
-      <div class="split"><div>Code<b>${agEsc(g.code)}</b></div><div>Photos<b id="galNb">${g.nbPhotos || 0}</b></div><div>Disponible<b>${d === null ? 'Sans limite' : d > 0 ? d + ' j' : 'Expirée'}</b></div></div>
+      <div class="split"><div>Code<b>${agEsc(g.code)}</b></div><div>Photos<b id="galNb">${g.nbPhotos || 0}</b></div><div>Vidéos<b id="galNbV">${g.nbVideos || 0}</b></div><div>Disponible<b>${d === null ? 'Sans limite' : d > 0 ? d + ' j' : 'Expirée'}</b></div></div>
     </div>
     <div class="ag-actions">
       <button class="ag-act main" onclick="document.getElementById('galFiles').click()"><span>${agIcon('plus')}</span>Photos</button>
+      <button class="ag-act main" onclick="document.getElementById('galVids').click()"><span>${agIcon('play')}</span>Vidéos</button>
       <button class="ag-act" onclick="galWhatsApp('${agEsc(code)}')"><span>${agIcon('chat')}</span>WhatsApp</button>
-      <button class="ag-act" onclick="galCopy('${agEsc(code)}')"><span>${agIcon('copy')}</span>Message</button>
       <button class="ag-act" onclick="window.open(galPreviewLink('${agEsc(code)}'),'_blank')"><span>${agIcon('eye')}</span>Voir</button>
     </div>
     <div class="ag-btns" style="margin:-2px 0 10px">
+      <button class="btn-ghost" onclick="galCopy('${agEsc(code)}')">${agIcon('copy', 15)} Copier le message</button>
       <button class="btn-ghost" onclick="galEnvoyerCode('${agEsc(code)}')">${agIcon('chat', 15)} Envoyer juste le code</button>
       <button class="btn-ghost" onclick="galApparence('${agEsc(code)}')">${agIcon('sparkles', 15)} Apparence</button>
       <button class="btn-ghost" onclick="typeof gvMenu === 'function' ? gvMenu('${agEsc(code)}') : agToast('Module des visages en chargement...')">${agIcon('user', 15)} Visages</button>
@@ -545,10 +546,12 @@ async function galOpen(code){
         <button class="ag-ibtn" title="Modifier la galerie" onclick="galOpenEdit('${agEsc(g.code)}')">${agIcon('edit', 17)}</button></div>
     </div>
     <input type="file" id="galFiles" accept="image/*" multiple style="display:none" onchange="galUpload('${agEsc(code)}', this.files)">
-    <div class="ot-dropzone" onclick="document.getElementById('galFiles').click()">${agIcon('download', 20)}<div><b>Glisse tes photos ici</b><span>ou touche pour les choisir</span></div></div>
+    <input type="file" id="galVids" accept="video/*,.mkv,.mts,.m2ts,.avi" multiple style="display:none" onchange="typeof gvdAjouter === 'function' ? gvdAjouter('${agEsc(code)}', this.files) : agToast('Un instant, chargement...')">
+    <div class="ot-dropzone" onclick="document.getElementById('galFiles').click()">${agIcon('download', 20)}<div><b>Glisse tes photos et vidéos ici</b><span>ou touche pour choisir des photos</span></div></div>
     <div id="galUp"></div>
     <div class="seg-bar ag-gal-tabs" style="display:flex">
       <button class="on" data-t="photos" onclick="galTab(this)">Photos</button>
+      <button data-t="videos" onclick="galTab(this)">Vidéos</button>
       <button data-t="choix" onclick="galTab(this)">Choix du client</button>
       <button data-t="tirages" onclick="galTab(this)">Tirages</button>
       <button data-t="stats" onclick="galTab(this)">Statistiques</button>
@@ -654,7 +657,7 @@ async function galSaveEdit(code){
   const btn = document.getElementById('geBtn'); btn.disabled = true; btn.textContent = 'Enregistrement...';
   try {
     const r = await galApi('/api/admin/galeries/' + encodeURIComponent(code), { method: 'PUT', json: body });
-    Object.assign(g, r && r.code ? r : body, { nbPhotos: g.nbPhotos });
+    Object.assign(g, r && r.code ? r : body, { nbPhotos: g.nbPhotos, nbVideos: g.nbVideos });
     agCloseSheet('galEdit'); agToast('Galerie modifiée'); galOpen(code);
   } catch(e){ alert(e.message); btn.disabled = false; btn.textContent = 'Enregistrer'; }
 }
@@ -674,6 +677,9 @@ async function galShowTab(t){
       g.nbPhotos = photos.length; const nb = document.getElementById('galNb'); if(nb) nb.textContent = photos.length;
       galOrder = photos.slice(); galDossier = r.dossier; galOrderDirty = false;
       galRenderPhotos();
+    } else if(t === 'videos'){
+      if(typeof gvdOnglet !== 'function') throw new Error('Un instant, chargement... Touche de nouveau « Vidéos ».');
+      await gvdOnglet();
     } else if(t === 'choix'){
       const list = await galApi('/api/admin/selections/' + encodeURIComponent(g.dossier));
       box.innerHTML = list.length ? list.map(s => `<div class="ag-list" style="padding:12px 14px">
@@ -700,6 +706,11 @@ async function galShowTab(t){
 async function galUpload(code, files){
   // Envoi fiable (galerie-envoi.js) : file d'attente gardée sur le téléphone, reprise après coupure, barre toujours visible
   files = [...(files || [])];
+  // Vidéos glissées avec les photos : elles ont leur propre envoi (galerie-videos.js)
+  if(typeof gvdEstVideo === 'function'){
+    const vids = files.filter(gvdEstVideo);
+    if(vids.length){ files = files.filter(f => !gvdEstVideo(f)); await gvdAjouter(code, vids); }
+  }
   if(!files.length) return;
   if(typeof guAjouter !== 'function'){ agToast('Un instant, chargement...'); return; }
   const inp = document.getElementById('galFiles'); if(inp) inp.value = '';   // on peut rechoisir les mêmes photos après « Annuler »
@@ -712,7 +723,7 @@ async function galDelPhoto(code, f){
 }
 async function galDelete(code){
   const g = galList.find(x => x.code === code);
-  if(!await agConfirm(`Supprimer définitivement la galerie de ${g ? g.nomClient : code} et toutes ses photos ?`)) return;
+  if(!await agConfirm(`Supprimer définitivement la galerie de ${g ? g.nomClient : code} et toutes ses photos${g && g.nbVideos ? ' et vidéos' : ''} ?`)) return;
   try {
     await galApi('/api/admin/galeries/' + encodeURIComponent(code), { method: 'DELETE' });
     galList = galList.filter(x => x.code !== code); galCurrent = null; galRenderList(); agToast('Galerie supprimée');
@@ -732,7 +743,7 @@ async function galRestaurer(code){
 }
 async function galSupprDef(code){
   const g = galList.find(x => x.code === code); if(!g) return;
-  if(!await agConfirm(`Supprimer DÉFINITIVEMENT la galerie « ${galTitre(g)} » et ses ${g.nbPhotos || 0} photos ? Impossible à annuler.`)) return;
+  if(!await agConfirm(`Supprimer DÉFINITIVEMENT la galerie « ${galTitre(g)} » et ses ${galContenu(g)} ? Impossible à annuler.`)) return;
   try { await galApi('/api/admin/galeries/' + encodeURIComponent(code), { method: 'DELETE' }); galList = galList.filter(x => x.code !== code); galRenderList(); agToast('Galerie supprimée pour de bon'); }
   catch(e){ alert(e.message); }
 }
@@ -745,12 +756,15 @@ async function galToutCorbeille(){
 async function galViderCorbeille(){
   const l = galList.filter(g => g.dateCorbeille); if(!l.length) return;
   const ph = l.reduce((a, g) => a + (g.nbPhotos || 0), 0);
-  if(!await agConfirm(`Supprimer DÉFINITIVEMENT les ${l.length} galerie${l.length > 1 ? 's' : ''} de la corbeille (${ph} photos) ? Impossible à annuler.`)) return;
+  if(!await agConfirm(`Supprimer DÉFINITIVEMENT les ${l.length} galerie${l.length > 1 ? 's' : ''} de la corbeille (${ph} photos${l.some(g => g.nbVideos) ? ' et les vidéos' : ''}) ? Impossible à annuler.`)) return;
   let n = 0; for(const g of l){ try { await galApi('/api/admin/galeries/' + encodeURIComponent(g.code), { method: 'DELETE' }); galList = galList.filter(x => x.code !== g.code); n++; } catch(e){} }
   galRenderList(); agToast(n + ' galerie' + (n > 1 ? 's' : '') + ' supprimée' + (n > 1 ? 's' : '') + ' pour de bon');
 }
 
 // ---------- Message au client ----------
+// « photos », « vidéos » ou « photos et vidéos » : ce que le client trouvera vraiment dans sa galerie
+function galQuoi(g){ return !g.nbVideos ? 'photos' : g.nbPhotos ? 'photos et vidéos' : g.nbVideos > 1 ? 'vidéos' : 'vidéo'; }
+function galContenu(g){ return `${g.nbPhotos || 0} photos${g.nbVideos ? ` et ${g.nbVideos} vidéo${g.nbVideos > 1 ? 's' : ''}` : ''}`; }
 function galMessage(code){
   const g = galList.find(x => x.code === code); if(!g) return '';
   const cats = (g.categories || []).filter(c => c && c !== 'Tout');
@@ -758,18 +772,18 @@ function galMessage(code){
   const exp = g.dateExpiration ? new Date(g.dateExpiration).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const o = g.options || {};
   if(o.type === 'libre'){
-    return `Bonjour !\n\nLes photos de "${galTitre(g)}" sont en ligne 📸\n\nTouchez ce lien pour les voir : ${galPreviewLink(code)}` +
+    return `Bonjour !\n\nLes ${g.nbVideos ? galQuoi(Object.assign({}, g, { nbVideos: 2 })) : 'photos'} de "${galTitre(g)}" sont en ligne 📸\n\nTouchez ce lien pour les voir : ${galPreviewLink(code)}` +
       `\n(Si on vous demande un code : ${code}${g.protege ? (g.mdpClair ? `, mot de passe : ${g.mdpClair}` : '') : ''})` +
       `${o.telechargement !== false ? '\n\nVous pouvez aussi les télécharger. Le bouton "? Aide" en bas de la page explique tout.' : ''}` +
       `${d > 0 ? `\nDisponible jusqu'au ${exp}.` : ''}${g.message ? '\n\n' + g.message : ''}\n\nHenzo Studio`;
   }
-  return `Bonjour ${(window.hzPrenomDeNom ? hzPrenomDeNom((g.nomClient || '').trim()) : (g.nomClient || '').trim()) || 'vous'},\n\nVos photos sont prêtes !${cats.length ? '\nSéance : ' + cats.join(', ') : ''}\n\n` +
-    `Pour les voir et les télécharger :\n1. Touchez ce lien : ${galClientLink(code)}\n2. Votre code d'accès se remplit tout seul (sinon tapez : ${code})` +
+  return `Bonjour ${(window.hzPrenomDeNom ? hzPrenomDeNom((g.nomClient || '').trim()) : (g.nomClient || '').trim()) || 'vous'},\n\n${galQuoi(g) === 'vidéo' ? 'Votre vidéo est prête' : 'Vos ' + galQuoi(g) + ' sont prêtes'} !${cats.length ? '\nSéance : ' + cats.join(', ') : ''}\n\n` +
+    `Pour ${galQuoi(g) === 'vidéo' ? 'la voir et la' : 'les voir et les'} télécharger :\n1. Touchez ce lien : ${galClientLink(code)}\n2. Votre code d'accès se remplit tout seul (sinon tapez : ${code})` +
     `${g.protege ? (g.mdpClair ? `\n3. Mot de passe : ${g.mdpClair}` : '\n3. Entrez le mot de passe que je vous ai communiqué') : ''}` +
-    `\n${g.protege ? '4' : '3'}. Touchez "Télécharger les photos"` +
+    `\n${g.protege ? '4' : '3'}. Touchez "Télécharger${g.nbVideos ? '' : ' les photos'}"${g.nbVideos ? ' (de préférence en Wi-Fi pour ' + (g.nbVideos > 1 ? 'les vidéos' : 'la vidéo') + ')' : ''}` +
     `\n\nLe bouton "? Aide" en bas de la page explique tout, étape par étape.` +
     `${d > 0 ? `\nDisponible encore ${d} jour${d > 1 ? 's' : ''} (jusqu'au ${exp}).` : ''}` +
-    `${g.message ? '\n\n' + g.message : ''}\n\nN'hésitez pas à laisser votre avis et à choisir vos photos préférées avec le cœur, directement dans la galerie !\n\nÀ bientôt,\nHenzo Studio`;
+    `${g.message ? '\n\n' + g.message : ''}\n\nN'hésitez pas à laisser votre avis${g.nbPhotos || !g.nbVideos ? ' et à choisir vos photos préférées avec le cœur' : ''}, directement dans la galerie !\n\nÀ bientôt,\nHenzo Studio`;
 }
 function galWhatsApp(code){
   const g = galList.find(x => x.code === code);
@@ -785,7 +799,7 @@ async function galCopy(code){
 // ---------- Envoyer juste le code (court) ----------
 function galMessageCode(code){
   const g = galList.find(x => x.code === code); if(!g) return '';
-  return `Bonjour,\n\nVoici votre accès à la galerie photo :\n\nLien direct : ${galPreviewLink(code)}\nCode : ${code}` +
+  return `Bonjour,\n\nVoici votre accès à la galerie${g.nbVideos ? '' : ' photo'} :\n\nLien direct : ${galPreviewLink(code)}\nCode : ${code}` +
     `${g.protege && g.mdpClair ? `\nMot de passe : ${g.mdpClair}` : ''}\n\nHenzo Studio`;
 }
 function galEnvoyerCode(code){
@@ -810,7 +824,7 @@ async function galNouveauCodeOk(code){
   try {
     const r = await galApi('/api/admin/galeries/' + encodeURIComponent(code) + '/nouveau-code', { method: 'POST', json: { code: document.getElementById('galNCv').value.trim() } });
     const g = galList.find(x => x.code === code);
-    if(g && r && r.code){ Object.assign(g, r, { nbPhotos: g.nbPhotos }); }
+    if(g && r && r.code){ Object.assign(g, r, { nbPhotos: g.nbPhotos, nbVideos: g.nbVideos }); }
     agCloseSheet('galNC');
     galCurrent = r.code; galOpen(r.code);
     const envoyer = await agConfirm(`Nouveau code : ${r.code}\n\nL'envoyer au client sur WhatsApp maintenant ?`, { ok: 'Envoyer', no: 'Plus tard' });
@@ -1172,7 +1186,7 @@ function galWidgetPreview(){
 // ---------- Statistiques d'une galerie ----------
 const GAL_EV = {
   ouverture: ['eye', 'a ouvert la galerie'], telechargement_tout: ['download', 'a téléchargé toutes les photos'],
-  telechargement_photo: ['download', 'a téléchargé'], like: ['heart', 'a aimé'], commentaire: ['chat', 'a commenté'],
+  telechargement_photo: ['download', 'a téléchargé'], telechargement_video: ['download', 'a téléchargé une vidéo'], like: ['heart', 'a aimé'], commentaire: ['chat', 'a commenté'],
   selection: ['check', 'a envoyé sa sélection'], tirage: ['image', 'a demandé un tirage'], avis: ['star', 'a laissé un avis'],
   partage: ['link', 'a partagé une photo'], diaporama: ['image', 'a lancé le diaporama']
 };
@@ -1218,6 +1232,7 @@ async function galStats(g, box){
     let txt = lbl;
     if(x.t === 'telechargement_photo') txt = `a téléchargé ${x.n} photo${x.n > 1 ? 's' : ''} (${[...x.q].map(galQual).join(', ') || 'originale'})`;
     if(x.t === 'telechargement_tout') txt = `a téléchargé toutes ses photos : ${x.x.nb || '?'} (${galQual(x.x.qualite)})`;
+    if(x.t === 'telechargement_video') txt = 'a téléchargé la vidéo' + (x.x.video ? ' « ' + agEsc(x.x.video) + ' »' : '');
     if(x.t === 'like') txt = `a aimé ${x.n} photo${x.n > 1 ? 's' : ''}`;
     if(x.t === 'commentaire') txt = `a commenté : « ${agEsc(x.x.contenu || '')} »`;
     if(x.t === 'selection') txt = `a choisi ${x.x.nb} photo${x.x.nb > 1 ? 's' : ''}${x.x.message ? ' : « ' + agEsc(x.x.message) + ' »' : ''}`;
@@ -1263,4 +1278,6 @@ async function galTestPush(){
 // Reconnaissance des visages (fichier galerie-visages.js)
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-visages.js?v=7'; document.body.appendChild(sc); })();
 (function(){ const sc = document.createElement('script'); sc.src = 'galerie-envoi.js?v=3'; document.body.appendChild(sc); })();
-(function(){ const sc = document.createElement('script'); sc.src = 'galerie-stockage.js?v=1'; document.body.appendChild(sc); })();
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-stockage.js?v=2'; document.body.appendChild(sc); })();
+// Vidéos livrées au client (fichier galerie-videos.js)
+(function(){ const sc = document.createElement('script'); sc.src = 'galerie-videos.js?v=1'; document.body.appendChild(sc); })();

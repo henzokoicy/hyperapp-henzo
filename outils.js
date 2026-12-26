@@ -882,7 +882,7 @@ function otDropTarget(){
   const p = otActivePage();
   if(p === 'galerie' && typeof galCurrent !== 'undefined' && galCurrent && galCurrent !== '__avis__' && typeof galUpload === 'function'){
     const g = (typeof galList !== 'undefined' ? galList : []).find(x => x.code === galCurrent);
-    return { label: 'Galerie de ' + (g ? g.nomClient : galCurrent), run: files => galUpload(galCurrent, files) };
+    return { label: 'Galerie de ' + (g ? g.nomClient : galCurrent), videos: true, run: files => galUpload(galCurrent, files) };
   }
   if(p === 'mood' && typeof MB !== 'undefined' && MB.cur && typeof mbUpload === 'function'){
     const b = mbBoard(MB.cur);
@@ -904,7 +904,7 @@ function otDropTarget(){
     const t = otDropTarget(); if(!t) return;
     e.preventDefault(); depth++;
     const o = overlay();
-    o.innerHTML = `<div class="ot-drop-in">${agIcon('download', 34)}<b>Dépose tes photos</b><span>${agEsc(t.label)}</span></div>`;
+    o.innerHTML = `<div class="ot-drop-in">${agIcon('download', 34)}<b>Dépose tes photos${t.videos ? ' ou vidéos' : ''}</b><span>${agEsc(t.label)}</span></div>`;
     o.classList.add('show');
   });
   document.addEventListener('dragover', e => { if(hasFiles(e) && otDropTarget()){ e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
@@ -914,8 +914,8 @@ function otDropTarget(){
     const t = otDropTarget(); hide();
     if(!t) return;
     e.preventDefault();
-    const files = [...e.dataTransfer.files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
-    if(!files.length){ agToast('Dépose des photos (JPG, PNG...)'); return; }
+    const files = [...e.dataTransfer.files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name) || (t.videos && typeof gvdEstVideo === 'function' && gvdEstVideo(f)));
+    if(!files.length){ agToast(t.videos ? 'Dépose des photos ou des vidéos' : 'Dépose des photos (JPG, PNG...)'); return; }
     t.run(files);
   });
 })();

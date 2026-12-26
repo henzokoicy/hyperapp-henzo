@@ -15,7 +15,7 @@ function gsLigne(titre, x){
 function gsDessiner(){
   const e = document.getElementById('galStockage'); if(!e) return;
   e.innerHTML = GS.data
-    ? gsLigne('Photos des galeries', GS.data.galeries) + gsLigne('Gros fichiers reçus', GS.data.depot)
+    ? gsLigne('Photos des galeries', GS.data.galeries) + gsLigne('Vidéos et gros fichiers', GS.data.depot)
     : `<div class="gs-l"><small>${GS.message || 'Mesure du stockage...'}</small></div>`;
 }
 async function galStockageMaj(frais){

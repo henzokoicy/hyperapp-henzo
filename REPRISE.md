@@ -787,3 +787,14 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **Cache** : `henzo-shell-v3` et `?v=2` sur les icônes, pour que le nouveau logo s'affiche sans attendre.
 - **Galerie clients** (dépôt `galerie-clients`) : logos, filigranes et icônes remplacés. `public/icon-192.png` ajouté : l'icône d'onglet était introuvable en ligne (404). **Henzo doit déployer sur Render.**
 - **À savoir** : un logo ajouté à la main dans « Ma marque » (Studio) reste l'ancien tant que Henzo ne le change pas ; les filigranes déjà incrustés dans des photos ne changent pas.
+
+## 110. Vidéos dans la galerie clients (26 décembre 2026, galerie-videos.js v1, galerie.js v31)
+- **Demande de Henzo** : une cliente a une prestation vidéo, et la galerie ne savait envoyer que des photos.
+- **Studio** : dans une galerie, tuile « Vidéos » (ou glisser-déposer, photos et vidéos mélangées), onglet « Vidéos » : lire, renommer, sélectionner, corbeille, restaurer, supprimer définitivement (avec confirmation). Barre d'envoi avec pause, reprise, annulation. Le message client et le compteur disent « photos », « vidéos » ou les deux. « Copier le message » est passé des tuiles aux boutons du dessous.
+- **Client** : section « Vidéos » dans la même galerie (même lien, même code) : lecture dans la page et téléchargement de l'original.
+- **Envoi** : du navigateur vers R2 directement, par morceaux de 16 Mo ; rien ne passe par Render. Page fermée en plein envoi : rechoisir le même fichier, seuls les morceaux manquants partent. R2 efface par défaut les envois inachevés après 7 jours : reprendre avant.
+- **Serveur** (`galerie-clients`, `videos.js`) : aucune base de données. Clés R2 : `_videos/<dossier>/`, `_videos-affiches/<dossier>/`, `_videos-etat/<dossier>.json` (corbeille et titres). Corbeille = vidéo cachée au client, jamais effacée toute seule. Limite : 50 Go par vidéo (`VIDEO_MAX_GO`).
+- **Mise en ligne** : `galerie-clients` d'abord, **déployé par Henzo sur Render**, puis la Super App. Aucun réglage Cloudflare à faire (CORS déjà bon, section 106).
+- **À savoir** : R2 gratuit = 10 Go pour les vidéos ET les dépôts ; l'app prévient avant l'envoi si la place manque. Exporter en MP4 (H.264) : HEVC et ProRes partent, mais beaucoup de téléphones ne les lisent pas dans la page (avertissement avant l'envoi).
+- **Testé** (Chromium, 320 à 1280 px, faux R2) : `tests/test_galerie_videos.js` (25 OK), `galerie-clients/tests/test_videos.js` (62 OK). **Non testé** : le vrai R2, un vrai téléphone (iPhone surtout), une vraie vidéo H.264, le serveur Render.
+- **Échecs déjà présents avant ce travail** : `test_deroule_look` (1), `test_depots` (délai dépassé), `test_publication` (jspdf non installé), `galerie-clients/tests/test_depot_page.js` (1).
