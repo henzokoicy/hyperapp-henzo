@@ -74,3 +74,5 @@ Henzo valide une fois ; la règle vaut ensuite partout. Avant de livrer un écra
 - Tout message ou page que lit un client vouvoie, du début à la fin (jamais de mélange avec « tu »).
 - Les messages à l’équipe et aux proches ne sont pas concernés.
 - Galerie clients : pas de protection anti-vol (la galerie est privée, envoyée au client). Ne pas la proposer, sauf pour des photos montrées avant paiement.
+- **Choix des photos à distance** (avant livraison) : le client ne reçoit jamais le RAW ni l'original. Les protections (filigrane, taille, clic droit, nom affiché, flou, code, délai) sont réglables par Henzo, portail par portail.
+- Quand un client agit sur un lien (choix de photos), Henzo doit savoir QUI (nom + WhatsApp) et le voir en direct, avec statistiques et notifications.

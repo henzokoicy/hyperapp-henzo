@@ -798,3 +798,13 @@ Le « devis » existe : c'est la **Facture pro forma** (Factures > Nouveau docum
 - **À savoir** : R2 gratuit = 10 Go pour les vidéos ET les dépôts ; l'app prévient avant l'envoi si la place manque. Exporter en MP4 (H.264) : HEVC et ProRes partent, mais beaucoup de téléphones ne les lisent pas dans la page (avertissement avant l'envoi).
 - **Testé** (Chromium, 320 à 1280 px, faux R2) : `tests/test_galerie_videos.js` (25 OK), `galerie-clients/tests/test_videos.js` (62 OK). **Non testé** : le vrai R2, un vrai téléphone (iPhone surtout), une vraie vidéo H.264, le serveur Render.
 - **Échecs déjà présents avant ce travail** : `test_deroule_look` (1), `test_depots` (délai dépassé), `test_publication` (jspdf non installé), `galerie-clients/tests/test_depot_page.js` (1).
+
+## 111. Choix des photos par le client depuis un dépôt (1er janvier 2027, depots-choix.js v1, depots.js v25)
+- **Demande de Henzo** : depuis un dépôt (RAW reçus ou ajoutés par lui), envoyer un lien au client pour qu'il choisisse ses photos à distance, sans jamais accéder aux RAW ; savoir qui fait quoi, en direct ; protections réglables.
+- **Studio** : fiche d'un portail > « Créer le lien de choix » (nombre, message, code, délai, protections), puis « Suivi en direct et sélections » : une carte par personne (en ligne, photo regardée, choisies, ouvertes, retirées, temps), journal « En direct » (cœurs mis et retirés), « Voir ses photos » (filtre et coche dans la grille), Télécharger, Copier les noms (Lightroom), WhatsApp, Rouvrir son choix, Retirer / Remettre. Mise à jour toutes les 3 s ; alertes partout dans l'app toutes les 5 s.
+- **Client** : `choix.html?c=...` (lien DIFFÉRENT du lien de dépôt) : nom + WhatsApp + code, cœurs, visionneuse, « J'ai fini ». Une personne = un numéro = une sélection. Coupure internet : les cœurs sont gardés sur le téléphone et partent au retour.
+- **Serveur** (`galerie-clients/choix.js`, branché par `depot.js`) : aperçus JPEG avec filigrane incrusté (900, 1200 ou 1600 px), rangés sous `depots/_choix/`. Un RAW et son JPEG de même nom = une photo. Changer le filigrane ou la taille efface les anciennes images. Vidéos, HEIC et documents ne sont pas montrés au client.
+- **Notification application fermée** : `supabase/notifier-choix.ts` (à déployer avec l'accord de Henzo, `verify_jwt` false). Tant qu'elle n'est pas déployée, les alertes ne marchent que si l'app est ouverte.
+- **Limite à dire** : aucune page web ne peut empêcher une capture d'écran.
+- **Mise en ligne** : `galerie-clients` d'abord (déployé par Henzo sur Render), puis la Super App.
+- **Tests** : `galerie-clients/tests/test_choix.js` (49), `tests/test_depots_choix.js` (24), faux R2 et faux serveur. **Non testé** : vrai R2, vrais RW2, vrai téléphone, vraie notification.

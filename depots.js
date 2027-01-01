@@ -79,7 +79,7 @@ async function depotsSection(charger){
   if(typeof galAppliqueVue === 'function') galAppliqueVue();
 }
 window.depotsFiltre = k => { D.filtre = k; try { localStorage.setItem('depFiltre', k); } catch(e){} depotsSection(); };
-window.depotsOuvrirPortail = async function(id){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsDetail(id); };
+window.depotsOuvrirPortail = async function(id){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } await depotsDetail(id); };
 window.depotsNouveauDirect = async function(){ if(!(await pret())) return; if(!D.etat){ try { D.etat = await api('/etat'); } catch(e){} } depotsNouveau(); };
 function titreFich(){ const fs = D.fichiers; return 'Fichiers reçus' + (fs ? ' (' + fs.length + ' · ' + oct(fs.reduce((a, f) => a + (f.taille || 0), 0)) + ')' : ''); }
 function grilleMaj(){
@@ -189,7 +189,7 @@ window.depotsCreer = async function(){
 function msgPartage(p){ return 'Bonjour 👋 Voici le lien pour déposer les fichiers (' + p.nom + ') :\n' + p.lien + (p.code ? '\nCode : ' + p.code : '') + '\nVous pouvez envoyer de gros fichiers : si ça coupe, l\'envoi reprend.'; }
 window.depotsDetail = async function(id){
   D.cur = D.liste.find(x => x.id === id); if(!D.cur) return;
-  D.fichiers = null; D.sel = new Set(); D.nbVus = PAGE; D.urls = {}; depotsDetailDessine();
+  D.fichiers = null; D.choixVu = null; D.sel = new Set(); D.nbVus = PAGE; D.urls = {}; depotsDetailDessine();
   try { const j = await api('/' + id + '/fichiers'); D.fichiers = j.fichiers || []; D.enCours = j.enCours || []; D.apercus = j.apercus || null; } catch(e){ D.fichiers = []; D.enCours = []; toast('Fichiers indisponibles : ' + e.message); }
   depotsDetailDessine();
 };
@@ -201,7 +201,7 @@ function depotsDetailDessine(){
   const cours = '<div id="dpCours">' + coursHtml() + '</div>';
   agSheet('depots', '<div style="display:flex;align-items:center;gap:10px"><button class="btn-ghost" aria-label="Retour à la liste" style="width:40px;height:40px;padding:0;margin:0;flex-shrink:0;display:grid;place-items:center" onclick="depotsRecharger2()">' + ico('g', 20) + '</button><h3 style="margin:0;flex:1;min-width:0;word-break:break-word">' + esc(p.nom) + '</h3></div>' +
     '<div class="item-card" style="margin:10px 0 6px"><div class="ag-hint" style="margin:0">Lien</div><div style="word-break:break-all;font-size:13px">' + esc(p.lien) + '</div>' + (p.code ? '<div class="ag-hint" style="margin:8px 0 0">Code</div><div style="font-size:26px;letter-spacing:6px;font-weight:700">' + esc(p.code) + '</div>' : '<div class="ag-hint" style="margin:8px 0 0">Sans code : toute personne qui a le lien peut déposer.</div>') + '</div>' +
-    actionsHtml(p) +
+    actionsHtml(p) + '<div id="dpChoix">' + (window.depChoixCarte ? depChoixCarte(p) : '') + '</div>' +
     '<div id="dpApercus">' + apercusHtml() + '</div>' +
     '<h4 id="dpTitre" style="margin:12px 0 4px">' + titreFich() + '</h4>' + cours + '<div id="dpBarre">' + (fs && fs.length ? barreHtml() : '') + '</div><div id="dpGrille">' + lignes + '</div>');
   if(!D.apercus) chargeMinis();
@@ -251,8 +251,9 @@ function miniHtml(f, i){
   return '<div class="dp-ph' + (legacy ? ' dp-mini' : '') + '" data-i="' + i + '" style="' + box + '" onclick="depotsTuile(' + i + ')">' + contenu + '</div>';
 }
 function grilleHtml(){
-  const fs = D.fichiers, vus = fs.slice(0, D.nbVus); let h = '', jour = null;
-  vus.forEach((f, i) => {
+  const cv = D.choixVu, fs = D.fichiers.map((f, i) => [f, i]).filter(x => !cv || cv.cles.has(x[0].cle)), vus = fs.slice(0, D.nbVus); let jour = null;
+  let h = cv ? '<div class="item-card" style="margin:8px 0;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><b>Choix de ' + esc(cv.nom) + '</b><div class="ag-hint" style="margin:0">' + fs.length + ' fichier' + (fs.length > 1 ? 's' : '') + '</div></div><button class="btn-ghost" style="width:auto;margin:0;min-height:44px" onclick="depotsToutVoir()">Tout afficher</button></div>' : '';
+  vus.forEach(([f, i]) => {
     const j = f.date ? dateC(f.date) : 'Sans date';
     if(j !== jour){ if(jour !== null) h += '</div>'; jour = j; h += '<div class="ag-hint" style="margin:14px 2px 6px;font-weight:700">' + esc(j) + '</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'; }
     h += tuileHtml(f, i);
@@ -623,6 +624,13 @@ window.depotsSupprPortail = async function(){
   if(!(await agConfirm('Supprimer DÉFINITIVEMENT « ' + p.nom + ' »' + (nb ? ' et ses ' + nb + ' fichiers' : '') + ' ? Impossible à annuler.'))) return;
   try { await api('/' + p.id, { method: 'DELETE' }); D.liste = D.liste.filter(x => x.id !== p.id); D.cur = null; depotsDessine(); toast('Portail supprimé'); } catch(e){ agAlert('Suppression impossible : ' + e.message); }
 };
+
+// Choix des photos par le client (depots-choix.js) : une vue filtrée sur la sélection d'une personne
+window.depotsToutVoir = () => { D.choixVu = null; D.sel.clear(); D.nbVus = PAGE; majSel(); grilleMaj(); };
+window.__dep = { D, api, esc, toast, alerte, alerteOn, telecharger, redessiner: () => { if(document.getElementById('dpGrille')) depotsDetailDessine(); },
+  montrerChoix(nom, cles){ D.choixVu = { nom, cles: new Set(cles) }; D.sel = new Set((D.fichiers || []).filter(f => D.choixVu.cles.has(f.cle)).map(f => f.cle)); D.nbVus = PAGE; grilleMaj(); barreFixe(); const t = document.getElementById('dpTitre'); if(t) t.scrollIntoView({ block: 'start' }); },
+  async ouvrirPortail(id){ if(!D.liste.length){ try { D.liste = (await api('')).depots || []; } catch(e){ toast('Liste indisponible : ' + e.message); return; } } await window.depotsOuvrirPortail(id); } };
+(function(){ const c = document.createElement('script'); c.src = 'depots-choix.js?v=1'; document.head.appendChild(c); })();
 
 // Bouton d'entrée en haut de l'onglet Galerie (liste des galeries)
 (function entree(){

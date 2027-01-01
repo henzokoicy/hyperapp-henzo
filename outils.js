@@ -1190,6 +1190,7 @@ showTab = function(name, btn){
   const q = new URLSearchParams(location.search), tab = q.get('tab');
   if(!tab) return;
   if(q.get('g')) window.__galDeep = q.get('g');
+  if(q.get('depot')) window.__depotDeep = q.get('depot');
   if(q.get('mb')) window.__mbDeep = Number(q.get('mb'));
   if(q.get('bilan')) window.__bilanDeep = q.get('bilan');
   if(q.get('dettes')) window.__dettesDeep = 1;
